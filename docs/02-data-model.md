@@ -1,0 +1,280 @@
+# 02. 데이터 모델 · 수집 설계
+
+> 스텝 1 산출물 / 상태: 초안(검토 필요)
+
+> **⚠️ 이 문서의 위치**
+> 1차 구현은 **Google Sheets 기준**이며, 구현의 유일한 기준은 `docs/04-sheet-spec.md`다.
+> 이 문서는 **나중에 DB로 옮길 때의 논리 모델**과 수집 어댑터 설계를 담는다.
+> 따라서 아래 표의 "테이블"은 현재 시트 탭과 1:1로 대응하지 않는다.
+> 두 문서가 충돌하면 `04-sheet-spec.md`가 우선한다.
+
+## 1. 설계 원칙
+
+1. **구독(workspace)을 1급 엔티티로 둔다.** 구독이 5개이고 제공사·플랜·API 지원 범위가 제각각이라,
+   "Claude 테이블 / ChatGPT 테이블"로 나누면 구독이 늘 때마다 스키마가 흔들린다.
+2. **사람(employee)과 구독 계정(employee_account)을 분리한다.** 한 사람이 Claude Enterprise와
+   ChatGPT Enterprise 좌석을 동시에 가질 수 있고, 구독마다 이메일이 다를 수 있다.
+3. **원본 사실(fact)과 집계(rollup)를 분리한다.** 조회 성능과 재계산 가능성을 동시에 확보한다.
+4. **멱등 적재.** 같은 달을 몇 번 수집해도 결과가 같아야 한다.
+   (기존 GAS는 "시트 전체를 지우고 다시 쓰는" 방식이라 실패 시 데이터가 날아갈 수 있었다)
+5. **금액은 USD 소수로 정규화해 저장하고, 원화는 조회 시 환산한다.** 환율은 스냅샷으로 함께 기록.
+
+## 2. 테이블 (1차에는 스프레드시트 탭 1개 = 테이블 1개)
+
+### `companies`
+
+법인 구분. 본사 / teammint.
+
+| 컬럼   | 타입   | 비고             |
+| ------ | ------ | ---------------- |
+| `id`   | string | `hq`, `teammint` |
+| `name` | string |                  |
+
+### `workspaces`
+
+관리자콘솔 계정 = 구독 단위.
+
+| 컬럼                 | 타입                                   | 비고                                             |
+| -------------------- | -------------------------------------- | ------------------------------------------------ |
+| `id`                 | string                                 | `claude-ent`, `chatgpt-biz` 등                   |
+| `company_id`         | FK                                     |                                                  |
+| `provider`           | `'anthropic' \| 'openai'`              |                                                  |
+| `plan`               | `'enterprise' \| 'team' \| 'business'` |                                                  |
+| `external_org_id`    | string?                                | 제공사 조직 ID                                   |
+| `secret_key_name`    | string                                 | **키 값이 아니라 Script Property의 이름만 저장** |
+| `ingest_mode`        | `'api' \| 'csv' \| 'manual'`           | 구독별 수집 방식                                 |
+| `seat_total`         | number                                 | 계약 좌석 수                                     |
+| `seat_unit_cost_usd` | number?                                | 좌석 과금형 플랜용                               |
+| `is_active`          | boolean                                |                                                  |
+
+### `employees`
+
+인사 마스터. (기존 `Employee_Master` 대체)
+
+| 컬럼                                            | 타입                 | 비고                                  |
+| ----------------------------------------------- | -------------------- | ------------------------------------- |
+| `id`                                            | EmployeeId           | 사번 권장                             |
+| `company_id`                                    | FK                   |                                       |
+| `email`                                         | string               | 정규화 저장(소문자, 제로폭 문자 제거) |
+| `name` / `division` / `department` / `position` | string               |                                       |
+| `status`                                        | `'active' \| 'left'` |                                       |
+| `joined_at` / `left_at`                         | date?                |                                       |
+
+> 기존 코드처럼 **열 위치(K열)로 값을 읽지 않는다.** 모든 접근은 컬럼명 기준.
+
+### `employee_accounts`
+
+사람 ↔ 구독 좌석 매핑. **사용량은 이 키로 집계한다.**
+
+| 컬럼                         | 타입                                   | 비고                                 |
+| ---------------------------- | -------------------------------------- | ------------------------------------ |
+| `id`                         | string                                 |                                      |
+| `employee_id`                | FK?                                    | 미매칭(미등록) 허용 → `null`         |
+| `workspace_id`               | FK                                     |                                      |
+| `external_user_id`           | string?                                | 제공사의 user id (이메일보다 안정적) |
+| `account_email`              | string                                 |                                      |
+| `seat_status`                | `'assigned' \| 'invited' \| 'removed'` |                                      |
+| `assigned_at` / `removed_at` | date?                                  |                                      |
+
+### `usage_facts`
+
+일 단위 원본 사실.
+
+| 컬럼                                       | 타입                         | 비고                                                                      |
+| ------------------------------------------ | ---------------------------- | ------------------------------------------------------------------------- |
+| `workspace_id`                             | FK                           |                                                                           |
+| `employee_account_id`                      | FK                           |                                                                           |
+| `usage_date`                               | date                         |                                                                           |
+| `product`                                  | string                       | `chat`, `claude_code`, `claude_design`, `cowork`, `other`                 |
+| `model`                                    | string?                      | **기존 GAS는 저장만 하고 집계에 쓰지 않았음 → 이번엔 집계 차원으로 사용** |
+| `artifact_type`                            | string?                      | 제공 여부 미확인(§5 참조). 없으면 `null`                                  |
+| `requests`                                 | number                       |                                                                           |
+| `input_tokens` / `output_tokens`           | number                       |                                                                           |
+| `cache_read_tokens` / `cache_write_tokens` | number                       |                                                                           |
+| `spend_usd`                                | number                       |                                                                           |
+| `credits`                                  | number?                      | ChatGPT 크레딧제용                                                        |
+| `code_lines`                               | number?                      |                                                                           |
+| `source`                                   | `'api' \| 'csv' \| 'manual'` |                                                                           |
+| `ingested_at`                              | datetime                     |                                                                           |
+
+**유니크 키**: `(workspace_id, usage_date, employee_account_id, product, model)` → upsert로 멱등 보장.
+
+### `usage_rollup_monthly`
+
+사전 집계. **조회는 원칙적으로 이 테이블만 읽는다.**
+
+| 컬럼                                                             | 비고                                                                                 |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `month`                                                          | `YYYY-MM`                                                                            |
+| `workspace_id`                                                   |                                                                                      |
+| `scope_type`                                                     | `'company' \| 'division' \| 'department' \| 'employee'`                              |
+| `company_id`                                                     | **항상 채운다.** 법인 간 본부명이 중복될 수 있어 `division`만으로는 키가 되지 않는다 |
+| `scope_key`                                                      | 본부명 / 부서키 / employee_id (`company_id`와 묶어서 식별)                           |
+| `product` / `model`                                              | 집계 차원(`*`는 전체)                                                                |
+| `requests` / `tokens` / `spend_usd` / `credits` / `active_users` | 지표                                                                                 |
+| `computed_at`                                                    |                                                                                      |
+
+> 연간 집계는 월 롤업의 합으로 계산한다(별도 테이블 없음). 기존 GAS의 "전체 누적"은
+> **연도 구분이 없어 의미가 모호했으므로 폐기**하고, `기간 선택(월/분기/연)`으로 대체한다.
+
+### `spend_limits`
+
+구독별·개인별 한도.
+
+| 컬럼                           | 비고                                      |
+| ------------------------------ | ----------------------------------------- |
+| `workspace_id` / `employee_id` |                                           |
+| `period_type`                  | `'monthly'`                               |
+| `limit_usd`                    | `is_unlimited=true`면 무시                |
+| `is_unlimited`                 | **제공사 API에서 `null`은 무제한을 의미** |
+| `source`                       | `'api' \| 'manual'`                       |
+| `synced_at`                    |                                           |
+
+### `admin_tasks`
+
+관리자의 모든 쓰기 액션(라이선스 부여/해지, 한도 증액/감액)을 **작업으로 만든 뒤 확인 단계를 거쳐**
+실행한다. 즉시 실행하지 않는다.
+
+| 컬럼                                                            | 비고                                                                  |
+| --------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `id`                                                            |                                                                       |
+| `type`                                                          | `'license_grant' \| 'license_revoke' \| 'limit_change'`               |
+| `workspace_id` / `employee_id`                                  |                                                                       |
+| `payload`                                                       | 변경 내용 (예: `{ limitUsd: 500 }`)                                   |
+| `status`                                                        | `'pending' \| 'executing' \| 'awaiting_manual' \| 'done' \| 'failed'` |
+| `execution_mode`                                                | `'api' \| 'manual'` — 구독의 API 지원 여부로 결정                     |
+| `requested_by` / `confirmed_by` / `executed_by` / `executed_at` |                                                                       |
+| `error_message`                                                 |                                                                       |
+
+> `awaiting_manual`은 **API가 해당 액션을 지원하지 않을 때**의 상태다(D-4).
+> 관리자가 콘솔에서 직접 처리한 뒤 완료 체크하면 `done`이 된다.
+> API가 나중에 열리면 실행 단계만 자동 경로로 바꾸면 되고, 화면·감사 로그는 그대로 쓴다.
+
+### `audit_logs`
+
+모든 쓰기 액션 기록.
+
+| 컬럼                                  | 비고                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------ |
+| `actor_user_id`                       |                                                                                |
+| `action`                              | `LOGIN`, `LIMIT_UPDATE`, `LICENSE_GRANT`, `LICENSE_REVOKE`, `EXPORT`, `INGEST` |
+| `workspace_id` / `target_employee_id` |                                                                                |
+| `before` / `after`                    | JSON 스냅샷                                                                    |
+| `result`                              | `'success' \| 'failed'`                                                        |
+| `request_id` / `created_at`           |                                                                                |
+
+### `users` / `sessions`
+
+로그인 계정.
+
+| 컬럼                               | 비고                                                              |
+| ---------------------------------- | ----------------------------------------------------------------- |
+| `id`                               |                                                                   |
+| `employee_id`                      | FK                                                                |
+| `role`                             | `'ADMIN' \| 'EMPLOYEE'` (`MANAGER`는 보류, 유니온만 확장하면 됨)  |
+| `password_hash`                    | scrypt                                                            |
+| `must_change_password`             | **관리자 발급 임시 비밀번호면 `true`** → 최초 로그인 시 변경 강제 |
+| `password_updated_at`              |                                                                   |
+| `failed_attempts` / `locked_until` | 로그인 시도 제한                                                  |
+| `last_login_at`                    |                                                                   |
+
+`sessions`는 GAS `CacheService`에 저장한다(`session:<token>`, TTL 6시간 — CacheService 상한).
+
+### `ingest_runs`
+
+수집 실행 이력. `workspace_id`, `period`, `status`, `row_count`, `started_at`, `finished_at`, `error`.
+
+## 3. 기존 시트 → 새 모델 매핑
+
+| 기존                        | 신규                                                                        |
+| --------------------------- | --------------------------------------------------------------------------- |
+| `Employee_Master`           | `employees` + `users` + `spend_limits`(K·L열) + `admin_tasks`(완료 체크 열) |
+| `Usage_Raw_Monthly`         | `usage_facts` (`source='api'`)                                              |
+| `Usage_Raw_ChatGPT_Monthly` | `usage_facts` (`source='csv'`)                                              |
+| `ChatGPT_Account_Map`       | `employee_accounts`                                                         |
+| `API연동` 탭                | `workspaces` + GAS Script Properties(키) + 앱 설정                          |
+| `Division_Export_Map`       | `export_targets` (스텝 9에서 정의)                                          |
+
+**버리는 것**: 시트 셀의 API 키, "전체 누적" 개념, `총시트수` 등 수기 관리 값(API 동기화로 대체).
+
+## 4. Provider 어댑터
+
+구독마다 수집 방식이 다르므로 **하나의 인터페이스에 여러 구현**을 둔다.
+
+```ts
+/** 제공사별 사용량 수집 어댑터. 저장소를 알지 못하며, 정규화된 사실만 반환한다. */
+export interface UsageProvider {
+  readonly workspaceId: WorkspaceId;
+  /** 지정 기간의 사용 실적을 정규화해 반환한다. */
+  fetchUsage(range: DateRange): Promise<UsageFact[]>;
+  /** 구독의 개인별 한도 목록을 반환한다. 미지원이면 null. */
+  fetchSpendLimits?(): Promise<SpendLimitSnapshot[] | null>;
+  /** 좌석 배정 현황을 반환한다. */
+  fetchSeatUsage?(): Promise<SeatUsage | null>;
+}
+```
+
+구현 예정: `AnthropicApiProvider`, `OpenAiApiProvider`, `CsvUploadProvider`.
+어떤 구독에 어떤 구현을 붙일지는 `workspaces.ingest_mode`로 결정한다.
+
+### 이식할 검증된 규약 (기존 GAS에서 확인된 것)
+
+- Anthropic 금액 필드는 **센트 단위** → `/100`으로 USD 변환
+- 한도 `amount`가 `null`이면 **무제한**
+- Analytics 데이터는 하루 이상 지연될 수 있고, 지연일은 고정이 아니다
+  → 오류 응답의 "Latest available data ..." 날짜로 재시도하는 로직을 그대로 가져온다
+- 사용량/비용이 **다른 엔드포인트로 나뉘어** 있어 `(user, product, model)` 키로 머지 필요
+- 페이지네이션은 `next_page` 커서 방식
+
+## 5. 검증 필요 (실제 키로 확인 후 이 표를 채운다)
+
+| #   | 확인 사항                                                           | 영향                                                                          | 상태 |
+| --- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---- |
+| V-1 | Claude **Team Premium** 플랜에서 Admin/Analytics API 사용 가능 여부 | 불가 시 해당 2개 구독은 CSV 수집                                              | ⬜   |
+| V-2 | 자회사(teammint) 계정의 키 발급 가능 여부                           | 불가 시 수동 업로드                                                           | ⬜   |
+| V-3 | **한도 변경(쓰기) API** 제공 여부                                   | 미제공 시 "증액/감액"은 작업 목록 생성 + 콘솔 수동 반영으로 대체              | ⬜   |
+| V-4 | ChatGPT **Enterprise** 사용량 API 실제 경로·응답                    | 기존 GAS 구현은 추측이라 신뢰 불가                                            | ⬜   |
+| V-5 | ChatGPT **Business** 플랜의 API 지원 여부                           | 미지원 가능성 높음 → CSV 전제                                                 | ⬜   |
+| V-6 | **아티팩트 종류별** 지표 제공 여부                                  | 미제공 시 최소 단위는 `product`. 화면 문구도 그에 맞게 조정                   | ⬜   |
+| V-7 | ChatGPT 크레딧 → USD 환산 근거                                      | 기존 설정값(1100크레딧=$77)이 코드에서 미사용이었음. 실제 계약 기준 확인 필요 | ⬜   |
+
+> **원칙**: 검증되지 않은 엔드포인트는 구현하지 않는다. 확인 전까지 해당 구독은 `ingest_mode='csv'`로 둔다.
+
+## 5-1. 한도 결정 규칙 (2026-12-01 확정)
+
+명부의 개인별 한도 열이 **현재 전원 공백**이다(Q-15 확인됨). 그래서 한도를 개인 열에만
+의존하면 전원이 "미배정"으로 떨어져 한도 대비율을 하나도 계산할 수 없다.
+
+**적용 순서 (fallback)**
+
+1. **개인 한도** — 명부의 해당 구독 `한도` 열. 값이 있으면 이것이 최우선
+2. **구독 기본 한도** — `API연동`의 `한도_프리미엄_USD` 등 (Claude Ent $50 / Premium $125 / Standard $25)
+3. 둘 다 없으면 `null` (대비율 계산 제외)
+
+> 개인 열은 **"예외 한도"** 로 쓴다. 전사 공통 한도는 구독 설정에서 오고,
+> 특정 인원만 다르게 줄 때 개인 열에 적는 구조다. 이렇게 두면 명부가 비어 있어도 집계가 돌아가고,
+> 나중에 Admin API로 개인 한도를 채우면 자동으로 그쪽이 우선한다.
+
+**좌석 보유 판정도 같은 문제를 안고 있다.** 명부 `라이센스` 열이 비어 있어
+"누가 어느 구독 좌석을 갖고 있는지"를 명부만으로는 알 수 없다. 보완 순서:
+
+1. 명부 `라이센스` 열 (현재 비어 있음)
+2. **사용량 탭에 이메일이 등장하면 그 구독의 좌석 보유자로 간주** (사용 이력이 곧 증거)
+3. Admin API의 멤버 목록 (스텝 5에서 키 발급 후)
+
+→ 2번만으로는 **사용량 0인 좌석 보유자**를 놓친다. 총 좌석 수는 `API연동`의
+`할당시트수`(Claude Ent 409석)로 보정한다.
+
+## 6. 비용·지표 계산 규칙 (shared/domain에 구현)
+
+| 지표           | 정의                                                                                    |
+| -------------- | --------------------------------------------------------------------------------------- |
+| 사용금액       | `sum(spend_usd)`. 좌석 과금형은 `seat_unit_cost_usd × 좌석수`를 별도 항목으로 분리 표기 |
+| 한도 대비율    | `spend_usd / limit_usd × 100`. 개인 한도 우선, 없으면 구독 기본 한도. 무제한이면 `null` |
+| 도입률         | `활성 사용자 / 명부 인원 × 100` (명부 인원 = 재직자 기준)                               |
+| 활성 사용자    | 해당 기간 `requests > 0`인 사람 수                                                      |
+| 제품/모델 비중 | `제품별 spend / 전체 spend × 100`                                                       |
+| 원화 환산      | `spend_usd × rate`. 적용 환율과 기준 시각을 화면에 함께 표기                            |
+
+> 기존 GAS의 "사용 인원" KPI는 내부적으로 **좌석 수로 덮어써져** 활성 사용자와 혼용됐다.
+> 신규에서는 `좌석 배정 수`와 `활성 사용자 수`를 **항상 별도 지표로 표기**한다.
