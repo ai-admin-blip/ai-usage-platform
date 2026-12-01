@@ -1,0 +1,305 @@
+/**
+ * ===================================================================
+ * AI 사용량 관리 플랫폼 — GAS 백엔드 진입점
+ * ===================================================================
+ * 이 파일에는 **라우팅만** 둔다. 비즈니스 로직은 `services/`·`auth/`에 둔다 (CLAUDE.md 3절).
+ *
+ * 배포 설정 (Apps Script → 배포 → 새 배포 → 웹 앱)
+ *   - 실행 계정: 나 (시트·외부 API 접근 권한이 필요하므로)
+ *   - 액세스 권한: 모든 사용자
+ *
+ * ⚠️ "모든 사용자"로 배포되므로 URL을 아는 누구나 호출할 수 있다.
+ *    따라서 **모든 action의 인증·권한을 이 파일에서 검증**한다. URL 비공개에 의존하지 않는다.
+ */
+
+/** 배포 버전. 연결 확인(`ping`) 응답에 포함되어 프론트와의 버전 불일치를 눈치채게 한다. */
+var APP_VERSION = '0.2.0';
+
+/**
+ * 인증이 필요 없는 action.
+ *
+ * 라우트가 `access`를 적지 않으면 **관리자 전용으로 간주**한다(아래 `resolveAccess_`).
+ * 기본값을 가장 좁게 두는 이유: 새 action을 추가하면서 권한 선언을 깜빡해도
+ * 조용히 공개되지 않게 하기 위함이다.
+ */
+var ACCESS_PUBLIC = 'PUBLIC';
+
+/**
+ * 프론트(GitHub Pages)에서 보내는 POST 요청을 처리한다.
+ *
+ * 요청 본문이 `text/plain`인 이유:
+ * `application/json`이나 커스텀 헤더를 쓰면 브라우저가 CORS 프리플라이트(`OPTIONS`)를 보내는데
+ * GAS 웹앱은 `OPTIONS`를 처리하지 못한다. 그래서 JSON을 문자열로 받아 여기서 파싱한다.
+ * @param {GoogleAppsScript.Events.DoPost} e POST 이벤트
+ * @returns {GoogleAppsScript.Content.TextOutput} JSON 봉투 응답
+ */
+function doPost(e) {
+  var requestId = Utilities.getUuid();
+
+  try {
+    var request = parseRequest_(e);
+    if (!request.action) {
+      return jsonError_('BAD_REQUEST', 'action이 지정되지 않았습니다.', requestId);
+    }
+
+    var route = ROUTES[request.action];
+    if (!route) {
+      return jsonError_('UNKNOWN_ACTION', '알 수 없는 action입니다: ' + request.action, requestId);
+    }
+
+    var session = authorize_(route, request.token);
+    var data = route.handler(request.payload || {}, {
+      session: session,
+      token: request.token,
+      requestId: requestId,
+    });
+    return jsonOk_(data);
+  } catch (error) {
+    return handleError_(error, requestId);
+  }
+}
+
+/**
+ * 라우트의 요구 권한을 적용하고 세션을 돌려준다.
+ *
+ * 비밀번호 강제 변경을 여기서 막는 이유: 임시 비밀번호 상태로 조회 API를 쓸 수 있으면
+ * "최초 로그인 시 변경 강제"(D-1)가 사실상 선택 사항이 된다.
+ * @param {Object} route 라우트 정의
+ * @param {string|null} token 세션 토큰
+ * @returns {Object|null} 세션. 공개 라우트면 null
+ * @throws {Error} 인증·권한·비밀번호 변경 요구 위반
+ */
+function authorize_(route, token) {
+  var access = resolveAccess_(route);
+  if (access === ACCESS_PUBLIC) return null;
+
+  var session = auth_readSession(token);
+  if (session === null) {
+    throw auth_error_(AUTH_ERRORS.UNAUTHORIZED, '로그인이 필요하거나 세션이 만료되었습니다.');
+  }
+
+  auth_requireRole(session, access);
+
+  if (session.mustChangePassword && !route.allowPasswordChangePending) {
+    throw auth_error_(
+      AUTH_ERRORS.PASSWORD_CHANGE_REQUIRED,
+      '최초 로그인입니다. 비밀번호를 먼저 변경하세요.',
+    );
+  }
+  return session;
+}
+
+/**
+ * 라우트의 접근 등급을 결정한다. 선언이 없으면 **관리자 전용**이다.
+ * @param {Object} route 라우트 정의
+ * @returns {string} `ACCESS_PUBLIC` 또는 `ROLES`의 값
+ */
+function resolveAccess_(route) {
+  return route.access || ROLES.ADMIN;
+}
+
+/**
+ * 오류를 응답으로 바꾼다.
+ *
+ * 코드가 붙은 오류(`auth_error_`)만 메시지를 그대로 내보낸다. 그 외에는
+ * 내부 메시지에 시트 이름·행 번호 같은 구조 정보가 섞일 수 있어 숨기고 로그에만 남긴다.
+ * @param {*} error 발생한 오류
+ * @param {string} requestId 추적용 요청 ID
+ * @returns {GoogleAppsScript.Content.TextOutput} JSON 봉투 응답
+ */
+function handleError_(error, requestId) {
+  if (error && error.code) {
+    return jsonError_(error.code, error.message, requestId);
+  }
+  Logger.log('[' + requestId + '] ' + (error && error.stack ? error.stack : error));
+  return jsonError_('INTERNAL_ERROR', '서버 처리 중 오류가 발생했습니다.', requestId);
+}
+
+/**
+ * GET 요청 처리.
+ *
+ * 프론트는 GitHub Pages가 서빙하므로 GAS는 화면을 반환하지 않는다.
+ * 배포 상태를 눈으로 확인할 용도로만 둔다.
+ * @returns {GoogleAppsScript.Content.TextOutput} 상태 JSON
+ */
+function doGet() {
+  return jsonOk_({ service: 'ai-usage-platform', version: APP_VERSION });
+}
+
+/**
+ * 요청 본문을 파싱한다.
+ * @param {GoogleAppsScript.Events.DoPost} e POST 이벤트
+ * @returns {{action: string, token: string|null, payload: Object}} 파싱된 요청
+ * @throws {Error} 본문이 JSON이 아닌 경우
+ */
+function parseRequest_(e) {
+  if (!e || !e.postData || !e.postData.contents) {
+    return { action: '', token: null, payload: {} };
+  }
+  var parsed = JSON.parse(e.postData.contents);
+  return {
+    action: String(parsed.action || ''),
+    token: parsed.token ? String(parsed.token) : null,
+    payload: parsed.payload || {},
+  };
+}
+
+/**
+ * action 이름 → 라우트 정의.
+ *
+ * 각 라우트는 `{access?, allowPasswordChangePending?, handler}` 형태다.
+ * `access`를 생략하면 관리자 전용이며, 핸들러는 `(payload, context) => data`로 호출된다.
+ * 던진 예외는 `doPost`가 일괄 처리한다.
+ */
+var ROUTES = {
+  // ── 공개 ──────────────────────────────────────────────────────
+  /** 연결 확인용. 민감한 정보를 담지 않는다. */
+  ping: {
+    access: ACCESS_PUBLIC,
+    handler: function () {
+      return {
+        pong: true,
+        serverTime: Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'),
+        version: APP_VERSION,
+      };
+    },
+  },
+
+  /** 로그인. 실패해도 사유를 구분해 알려주지 않는다. */
+  login: {
+    access: ACCESS_PUBLIC,
+    handler: function (payload, context) {
+      return svc_login(payload, context.requestId);
+    },
+  },
+
+  // ── 로그인한 모든 사용자 ───────────────────────────────────────
+  /** 로그아웃. 비밀번호 변경 대기 상태에서도 허용한다. */
+  logout: {
+    access: ROLES.EMPLOYEE,
+    allowPasswordChangePending: true,
+    handler: function (payload, context) {
+      return svc_logout(context.session, context.token, context.requestId);
+    },
+  },
+
+  /** 현재 로그인 사용자 정보. 새로고침 시 세션 복원에 쓴다. */
+  me: {
+    access: ROLES.EMPLOYEE,
+    allowPasswordChangePending: true,
+    handler: function (payload, context) {
+      return svc_me(context.session);
+    },
+  },
+
+  /** 비밀번호 변경. 강제 변경 플로우의 유일한 출구다. */
+  changePassword: {
+    access: ROLES.EMPLOYEE,
+    allowPasswordChangePending: true,
+    handler: function (payload, context) {
+      return svc_changePassword(context.session, payload, context.requestId);
+    },
+  },
+
+  // ── 관리자 전용 (access 생략 = ADMIN) ─────────────────────────
+  /** 시트 구조가 코드의 기대와 맞는지 점검한다. */
+  verifySheets: {
+    handler: function () {
+      return { results: svc_verifySheetStructure() };
+    },
+  },
+
+  /** 자동 생성 탭에 헤더를 기록한다. (멱등) */
+  setupAutoSheets: {
+    handler: function () {
+      return svc_setupAutoSheets();
+    },
+  },
+
+  /** 본부 사전이 명부를 얼마나 덮고 있는지 점검한다. */
+  checkOrgMapping: {
+    handler: function () {
+      return svc_checkOrgMappingCoverage();
+    },
+  },
+
+  /** 본부 사전 전체를 돌려준다. (관리자 설정 화면용) */
+  listOrgMapping: {
+    handler: function () {
+      return { rows: svc_listDivisionDictionary() };
+    },
+  },
+
+  /** 계정 목록. 솔트·해시는 포함되지 않는다. */
+  listAccounts: {
+    handler: function () {
+      return svc_listAccounts();
+    },
+  },
+
+  /** 계정 생성. 임시 비밀번호는 이 응답에만 1회 실린다. */
+  createAccount: {
+    handler: function (payload, context) {
+      return svc_createAccount(payload, context.session, context.requestId);
+    },
+  },
+
+  /** 비밀번호 초기화. 대상자의 기존 세션은 모두 끊긴다. */
+  resetPassword: {
+    handler: function (payload, context) {
+      return svc_resetPassword(payload, context.session, context.requestId);
+    },
+  },
+
+  /** 역할 변경. 대상자의 기존 세션은 모두 끊긴다. */
+  setAccountRole: {
+    handler: function (payload, context) {
+      return svc_setAccountRole(payload, context.session, context.requestId);
+    },
+  },
+
+  /** 로그인 실패로 잠긴 계정을 푼다. */
+  unlockAccount: {
+    handler: function (payload, context) {
+      return svc_unlockAccount(payload, context.session, context.requestId);
+    },
+  },
+
+  /** 명부 재직자 중 계정이 없는 사람에게 일괄 발급한다. (기본 100명씩) */
+  provisionEmployeeAccounts: {
+    handler: function (payload, context) {
+      return svc_provisionEmployeeAccounts(payload, context.session, context.requestId);
+    },
+  },
+
+  /** 최근 감사 로그. */
+  recentAudit: {
+    handler: function (payload) {
+      return { entries: repo_readRecentAudit(lib_parseNumber(payload && payload.limit) || 50) };
+    },
+  },
+};
+
+/**
+ * 성공 응답을 만든다.
+ * @param {*} data 응답 데이터
+ * @returns {GoogleAppsScript.Content.TextOutput} JSON 봉투
+ */
+function jsonOk_(data) {
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, data: data })).setMimeType(
+    ContentService.MimeType.JSON,
+  );
+}
+
+/**
+ * 오류 응답을 만든다. HTTP 상태는 항상 200이며 본문의 `ok`로 성패를 구분한다.
+ * @param {string} code 오류 코드
+ * @param {string} message 사용자에게 보여줄 메시지
+ * @param {string} requestId 추적용 요청 ID
+ * @returns {GoogleAppsScript.Content.TextOutput} JSON 봉투
+ */
+function jsonError_(code, message, requestId) {
+  return ContentService.createTextOutput(
+    JSON.stringify({ ok: false, error: { code: code, message: message, requestId: requestId } }),
+  ).setMimeType(ContentService.MimeType.JSON);
+}
