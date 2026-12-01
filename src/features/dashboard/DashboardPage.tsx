@@ -45,7 +45,10 @@ function resolveDefaultMonth(): string {
  * @returns 대시보드 화면
  */
 export function DashboardPage() {
-  const [month, setMonth] = useState(resolveDefaultMonth);
+  // 선택지의 기준점은 **마운트 시점에 한 번만** 정한다. 선택값에서 다시 계산하면
+  // 월을 고를 때마다 목록이 밀려 더 최근 달이 사라진다.
+  const [latestMonth] = useState(resolveDefaultMonth);
+  const [month, setMonth] = useState(latestMonth);
   const data = useDashboardData(month);
 
   const loadBySubscription = useCallback(() => fetchSpendBySubscription(month), [month]);
@@ -58,7 +61,7 @@ export function DashboardPage() {
           <h1 className="dashboard__title">AI 사용량 대시보드</h1>
           <p className="dashboard__subtitle">AI 구독의 사용량 및 결과(제품수)</p>
         </div>
-        <MonthPicker value={month} onChange={setMonth} />
+        <MonthPicker value={month} latestMonth={latestMonth} onChange={setMonth} />
       </header>
 
       <DataState

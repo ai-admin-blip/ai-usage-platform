@@ -211,6 +211,43 @@ describe('DashboardPage', () => {
       });
     });
 
+    it('월을 바꿔도 선택지 목록이 그대로다', async () => {
+      // 목록을 선택값 기준으로 만들면 고를 때마다 밀려 더 최근 달이 사라진다.
+      // 그러면 뒤로만 갈 수 있고 되돌아올 수 없다.
+      const user = userEvent.setup();
+      render(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      const before = screen.getAllByRole('option').map((option) => option.getAttribute('value'));
+      const newest = before[0];
+      const earlier = before[3] ?? '';
+
+      await user.selectOptions(screen.getByLabelText('조회 월'), earlier);
+
+      const after = screen.getAllByRole('option').map((option) => option.getAttribute('value'));
+      expect(after).toEqual(before);
+      // 가장 최근 달이 여전히 선택지에 있어야 되돌아올 수 있다.
+      expect(after).toContain(newest);
+    });
+
+    it('더 과거로 두 번 이동해도 되돌아올 수 있다', async () => {
+      const user = userEvent.setup();
+      render(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      const options = screen.getAllByRole('option').map((option) => option.getAttribute('value'));
+      const newest = options[0] ?? '';
+      const select = screen.getByLabelText('조회 월');
+
+      await user.selectOptions(select, options[5] ?? '');
+      await user.selectOptions(select, options[9] ?? '');
+      await user.selectOptions(select, newest);
+
+      await waitFor(() => {
+        expect(vi.mocked(fetchUsageSummary)).toHaveBeenLastCalledWith(newest);
+      });
+    });
+
     it('미래 달은 선택지에 없다', async () => {
       render(<DashboardPage />);
       await screen.findByText('$18,298');
