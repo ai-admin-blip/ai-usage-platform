@@ -30,7 +30,7 @@
   "dependencies": {
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "recharts": "^2.13.0",
+    "recharts": "^3.11.3",
     "zod": "^3.23.0"
   },
   "devDependencies": {

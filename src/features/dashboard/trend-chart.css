@@ -1,0 +1,54 @@
+/**
+ * 추이 차트.
+ *
+ * 표 대체(`표로 보기`)를 항상 함께 둔다. 차트를 못 읽는 경우(색각 이상·스크린 리더·인쇄)에
+ * 숫자에 닿을 길이 있어야 한다 (dataviz 가이드 접근성 요건).
+ */
+
+.trend-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.trend-chart__table summary {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.trend-chart__table table {
+  width: 100%;
+  margin-top: var(--space-2);
+  font-size: var(--font-size-sm);
+  border-collapse: collapse;
+}
+
+.trend-chart__table th,
+.trend-chart__table td {
+  padding: var(--space-1) var(--space-2);
+  text-align: right;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.trend-chart__table thead th,
+.trend-chart__table tbody th {
+  color: var(--color-text-muted);
+  text-align: left;
+  font-weight: 600;
+}
+
+.trend-chart__table td {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 인쇄 시에는 차트 대신 표를 펼친다. */
+@media print {
+  .trend-chart__table {
+    display: block;
+  }
+
+  .trend-chart__table > summary {
+    display: none;
+  }
+}

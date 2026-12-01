@@ -1,50 +1,51 @@
-import { ConnectionCheck } from '../health/ConnectionCheck';
+import { useState } from 'react';
+import { DashboardPage } from '../dashboard/DashboardPage';
 import { RequireAuth } from '../auth/RequireAuth';
 import { useAuth } from '../auth/use-auth';
 import { formatRole } from '../../lib/roles';
+import { SideNav } from './SideNav';
 import './shell.css';
 
 /**
- * 로그인 후 기본 화면.
+ * 로그인 후 기본 화면. 좌측 네비 + 본문 구조다.
  *
- * 스텝 4 범위에서는 **인증이 동작하는지 확인할 수 있는 최소 화면**만 둔다.
- * 대시보드(스텝 7)·임직원 포털(스텝 10)이 이 자리에 들어온다.
+ * 라우터를 아직 두지 않은 이유: 구현된 화면이 대시보드 하나뿐이라 URL로 나눌 것이 없다.
+ * 화면이 늘어나면(스텝 8~10) 도입한다. 그때 `activeId`가 그대로 경로가 된다.
  * @returns 앱 셸 엘리먼트
  */
 export function AppShell() {
   const { user, signOut } = useAuth();
+  const [activeId, setActiveId] = useState('dashboard');
+
   if (user === null) return null;
 
   return (
     <div className="shell">
-      <header className="shell__header no-print">
-        <div className="shell__identity">
-          <strong>AI 사용량 관리</strong>
-          <span className="shell__user">
-            {user.email} · {formatRole(user.role)}
-          </span>
-        </div>
-        <button className="shell__logout" type="button" onClick={() => void signOut()}>
-          로그아웃
-        </button>
-      </header>
+      <SideNav role={user.role} activeId={activeId} onSelect={setActiveId} />
 
-      <main className="container shell__main">
-        <section>
-          <h1 className="shell__title">로그인되었습니다</h1>
-          <p className="shell__note">
-            대시보드는 스텝 7에서 추가됩니다. 현재는 인증·권한 동작 확인 단계입니다.
-          </p>
-        </section>
+      <div className="shell__main-area">
+        <header className="shell__header no-print">
+          <div className="shell__identity">
+            <strong>AI 사용량 관리</strong>
+            <span className="shell__user">
+              {user.email} · {formatRole(user.role)}
+            </span>
+          </div>
+          <button className="shell__logout" type="button" onClick={() => void signOut()}>
+            로그아웃
+          </button>
+        </header>
 
-        {/* 관리자에게만 보이는 영역. 서버도 같은 action을 ADMIN으로 막고 있다. */}
-        <RequireAuth requiredRole="ADMIN">
-          <section className="shell__admin">
-            <h2 className="shell__subtitle">관리자 영역</h2>
-            <ConnectionCheck />
-          </section>
-        </RequireAuth>
-      </main>
+        <main className="container shell__main">
+          {/*
+            관리자 전용 화면은 여기서도 한 번 더 감싼다. 서버가 action마다 막고 있지만,
+            임직원이 들어왔을 때 **빈 화면 대신 사유**를 보여주기 위함이다.
+          */}
+          <RequireAuth requiredRole="ADMIN">
+            <DashboardPage />
+          </RequireAuth>
+        </main>
+      </div>
     </div>
   );
 }

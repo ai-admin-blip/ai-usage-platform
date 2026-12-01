@@ -1,0 +1,125 @@
+/**
+ * 대시보드 레이아웃. 모바일 퍼스트 (CLAUDE.md 4.8).
+ *
+ * 넓은 화면에서만 2~3열로 펼치고, 좁은 화면에서는 세로로 쌓는다.
+ * 차트를 좁은 폭에 욱여넣으면 축 레이블이 겹쳐 읽을 수 없게 된다.
+ */
+
+.dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.dashboard__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.dashboard__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+}
+
+.dashboard__subtitle {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+/* 기본은 1열. KPI가 가로로 눌리면 숫자가 줄바꿈돼 읽기 어렵다. */
+.kpi-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-3);
+}
+
+.dashboard__grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+}
+
+/*
+ * 집계·데이터의 한계를 알리는 주석.
+ * 숫자를 조용히 보여주고 끝내지 않는다 — 왜 비었는지, 무엇이 빠졌는지 화면에서 알려야 한다.
+ */
+.dashboard__note {
+  margin: var(--space-3) 0 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+/* ── 월 선택 ────────────────────────────────────────────────── */
+
+.month-picker {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.month-picker__label {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.month-picker__select {
+  min-height: var(--touch-target-min);
+  padding: var(--space-2) var(--space-3);
+  font-family: inherit;
+  font-size: var(--font-size-base);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+@media (min-width: 480px) {
+  .kpi-row {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 768px) {
+  .dashboard__header {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .dashboard__grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .kpi-row {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  /* 추이 차트는 넓어야 추세가 보인다. 2:1로 나눈다. */
+  .dashboard__grid--wide {
+    grid-template-columns: 2fr 1fr;
+  }
+}
+
+@media (min-width: 1280px) {
+  .dashboard__grid:not(.dashboard__grid--wide) {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* 인쇄: 조작 요소를 숨기고 패널을 쪼개지 않는다. */
+@media print {
+  .dashboard__grid,
+  .kpi-row {
+    grid-template-columns: 1fr;
+  }
+
+  .panel {
+    break-inside: avoid;
+  }
+}

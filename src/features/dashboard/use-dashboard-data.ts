@@ -1,0 +1,53 @@
+import { useCallback } from 'react';
+import {
+  fetchSpendByDivision,
+  fetchSpendByModel,
+  fetchSpendByProduct,
+  fetchSpendTrend,
+  fetchUsageSummary,
+} from '../../api/usage';
+import { useAsyncData, type AsyncState } from '../../hooks/use-async-data';
+import type { SpendGroupRow, TrendPoint, UsageSummary } from '../../types/usage';
+
+/** 대시보드가 쓰는 조회 묶음. */
+export type DashboardData = {
+  /** 상단 KPI */
+  readonly summary: AsyncState<UsageSummary>;
+  /** 월별 추이 */
+  readonly trend: AsyncState<TrendPoint[]>;
+  /** 본부별 */
+  readonly byDivision: AsyncState<SpendGroupRow[]>;
+  /** 모델별 */
+  readonly byModel: AsyncState<SpendGroupRow[]>;
+  /** 제품별 */
+  readonly byProduct: AsyncState<SpendGroupRow[]>;
+};
+
+/**
+ * 대시보드에 필요한 데이터를 모아 조회한다.
+ *
+ * **위젯별로 따로 조회하는 이유**: 하나가 실패해도 나머지는 보여야 한다.
+ * 한 번에 묶어 받으면 본부 사전에 문제가 생겼을 때 KPI까지 함께 사라진다.
+ * 또 GAS는 action당 실행 시간이 따로 잡히므로, 쪼개면 6분 제한에서도 유리하다.
+ *
+ * 조회 함수를 `useCallback`으로 감싸는 이유: `useAsyncData`의 의존성에 들어가므로
+ * 참조가 매번 바뀌면 **무한 조회**가 된다.
+ * @param month `YYYY-MM`
+ * @param trendMonths 추이에 쓸 개월 수
+ * @returns 위젯별 조회 상태
+ */
+export function useDashboardData(month: string, trendMonths = 6): DashboardData {
+  const loadSummary = useCallback(() => fetchUsageSummary(month), [month]);
+  const loadTrend = useCallback(() => fetchSpendTrend(trendMonths), [trendMonths]);
+  const loadByDivision = useCallback(() => fetchSpendByDivision(month), [month]);
+  const loadByModel = useCallback(() => fetchSpendByModel(month), [month]);
+  const loadByProduct = useCallback(() => fetchSpendByProduct(month), [month]);
+
+  return {
+    summary: useAsyncData(loadSummary),
+    trend: useAsyncData(loadTrend),
+    byDivision: useAsyncData(loadByDivision),
+    byModel: useAsyncData(loadByModel),
+    byProduct: useAsyncData(loadByProduct),
+  };
+}

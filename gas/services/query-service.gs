@@ -275,6 +275,22 @@ function svc_getSpendByDivision(payload) {
 }
 
 /**
+ * 구독별 사용액을 돌려준다. (구독 현황 미터)
+ *
+ * `label`에 구독키가 들어간다. 등급을 가리지 못한 사용량은 **그룹 키**(`claude-team` 등)로
+ * 담기므로, 화면은 레지스트리에서 찾지 못한 키를 "등급 미상"으로 따로 보여줘야 한다.
+ * @param {{month: string}} payload 조회 조건
+ * @returns {{month: string, rows: Object[]}} 구독별 집계
+ */
+function svc_getSpendBySubscription(payload) {
+  var month = lib_normalizeMonth(payload && payload.month) || '';
+  if (month === '') throw new Error('월은 YYYY-MM 형식이어야 합니다.');
+
+  var rows = svc_readMonthlyRollup({ month: month });
+  return { month: month, rows: svc_groupSpend_(rows, 'subscriptionKey') };
+}
+
+/**
  * 모델별 사용액을 돌려준다. (비중 차트)
  * @param {{month: string}} payload 조회 조건
  * @returns {{month: string, rows: Object[]}} 모델별 집계

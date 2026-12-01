@@ -1,0 +1,78 @@
+/**
+ * 패널(차트·표 카드)과 데이터 상태 표시.
+ *
+ * 차트 크롬은 **뒤로 물러나야 한다** — 눈이 데이터로 먼저 가도록 격자·축을
+ * 흐린 색으로 두고, 제목·수치만 텍스트 잉크를 쓴다 (dataviz 가이드).
+ */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.panel__header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.panel__title {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: 600;
+}
+
+.panel__description {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.panel__body {
+  min-height: 0;
+}
+
+/* ── 데이터 상태 ────────────────────────────────────────────── */
+
+.data-state {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: center;
+  min-height: 7rem;
+  text-align: center;
+}
+
+.data-state__message {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.data-state__retry {
+  padding-inline: var(--space-4);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  cursor: pointer;
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+/*
+ * 기간을 바꾸는 동안 이전 데이터를 흐리게 유지한다.
+ * 사라졌다 다시 그려지면 화면이 깜빡여 비교가 어렵다.
+ */
+.data-state__content.is-stale {
+  opacity: 0.45;
+  transition: opacity 150ms ease-out;
+}

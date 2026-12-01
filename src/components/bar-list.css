@@ -1,0 +1,80 @@
+/**
+ * 순위 가로 바 목록.
+ *
+ * 마크 규격 (dataviz 가이드):
+ *  - 얇은 막대, **데이터 끝만 4px 둥글게** 하고 기준선 쪽은 각지게 둔다
+ *  - 트랙은 같은 램프의 옅은 단계로 물러나 있게 한다
+ *  - 값은 막대 위가 아니라 **옆에** 두어 짧은 막대에서도 읽히게 한다
+ */
+
+.bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 좁은 화면: 이름 → 막대 → 값을 세로로 쌓는다. 가로로 욱여넣으면 이름이 잘린다. */
+.bar-list__row {
+  display: grid;
+  grid-template-areas:
+    'label value'
+    'track track';
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+}
+
+.bar-list__label {
+  grid-area: label;
+  overflow: hidden;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-list__track {
+  grid-area: track;
+  height: 0.5rem;
+  overflow: hidden;
+  background: var(--viz-track);
+  border-radius: var(--radius-sm);
+}
+
+.bar-list__fill {
+  display: block;
+  height: 100%;
+  background: var(--viz-series-1);
+  /* 데이터 끝(오른쪽)만 둥글게. 기준선 쪽을 둥글게 하면 0 근처 값이 실제보다 커 보인다. */
+  border-radius: 0 4px 4px 0;
+}
+
+.bar-list__fill.is-alert {
+  background: var(--viz-critical);
+}
+
+.bar-list__value {
+  grid-area: value;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text);
+  /* 값이 세로로 정렬돼야 비교가 쉬우므로 표 숫자를 쓴다. */
+  font-variant-numeric: tabular-nums;
+}
+
+.bar-list__secondary {
+  margin-left: var(--space-2);
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+@media (min-width: 768px) {
+  /* 넓어지면 이름·막대·값을 한 줄로 편다. */
+  .bar-list__row {
+    grid-template-areas: 'label track value';
+    grid-template-columns: minmax(6rem, 11rem) 1fr auto;
+  }
+}

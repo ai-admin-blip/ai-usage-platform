@@ -50,6 +50,30 @@
   /* 레이아웃 */
   --container-max: 1200px;
   --touch-target-min: 44px;
+  --sidenav-width: 15rem;
+
+  /*
+   * 데이터 시각화 — `dataviz` 가이드의 **검증된 값**이다. 눈으로 고르지 않는다.
+   * `validate_palette.js`로 우리 표면색(#ffffff / #1f2224) 기준 재검증을 마쳤다:
+   * 계열색 + critical 조합이 명도 대역·채도 하한·CVD 분리·대비 전 항목 통과.
+   *
+   * 대부분의 차트가 "크기 비교"라 **단일 색조**로 간다. 범주형 팔레트를 쓰지 않으므로
+   * 색이 늘어날 때 생기는 CVD 문제가 아예 없다. 색을 추가하려면 먼저 검증기를 돌릴 것.
+   */
+  --viz-series-1: #257de0;
+  --viz-track: #cce3fd;
+  --viz-grid: #e7e7e7;
+  --viz-axis: #c2c2c2;
+  --viz-ink: #666666;
+
+  /*
+   * 상태색은 고정이며 테마를 타지 않는다. light 표면에서 warning이 3:1 미만인 것은
+   * 가이드상 의도된 것이고, **아이콘 + 레이블 동반**이 그 완화책이다.
+   * 색만으로 상태를 전달하지 않는다.
+   */
+  --viz-good: #0aac23;
+  --viz-warning: #fbb315;
+  --viz-critical: #dc3c3d;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -60,6 +84,13 @@
     --color-text: #f2f3f4;
     --color-text-muted: #9ba1a7;
     --color-accent: #f2f3f4;
+
+    /* 다크는 자동 반전이 아니라 **같은 램프에서 다시 고른 값**이다 (가이드 요구사항). */
+    --viz-series-1: #338ced;
+    --viz-track: #0f4a96;
+    --viz-grid: #303030;
+    --viz-axis: #474747;
+    --viz-ink: #9ba1a7;
   }
 }
 
@@ -70,4 +101,11 @@
   --color-text: #f2f3f4;
   --color-text-muted: #9ba1a7;
   --color-accent: #f2f3f4;
+
+  /* 다크는 자동 반전이 아니라 **같은 램프에서 다시 고른 값**이다 (가이드 요구사항). */
+  --viz-series-1: #338ced;
+  --viz-track: #0f4a96;
+  --viz-grid: #303030;
+  --viz-axis: #474747;
+  --viz-ink: #9ba1a7;
 }

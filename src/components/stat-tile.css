@@ -1,0 +1,82 @@
+/**
+ * KPI 카드(스탯 타일).
+ *
+ * 수치는 텍스트 잉크를 쓴다. **계열색을 숫자에 입히지 않는다** — 색은 마크가 들고,
+ * 값·레이블·범례는 시스템 텍스트 색을 유지한다 (dataviz 가이드).
+ */
+
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.stat-tile__label {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.stat-tile__value {
+  margin: 0;
+  /* 히어로 수치는 크게. 비례 숫자(기본)를 쓰고 표에서만 tabular-nums로 맞춘다. */
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--color-text);
+}
+
+.stat-tile__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: baseline;
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.stat-tile__secondary {
+  color: var(--color-text-muted);
+}
+
+.stat-tile__change {
+  display: inline-flex;
+  gap: 0.15em;
+  align-items: center;
+  font-weight: 600;
+}
+
+/*
+ * 증감 색. 기호(▲▼)를 함께 두므로 색을 못 보는 경우에도 방향이 읽힌다.
+ * ⚠️ 사용량 증가는 "좋은 일"이 아니라 **비용 증가**다. 그래서 상승에 초록을 쓰지 않는다.
+ */
+.stat-tile__change--up {
+  color: var(--viz-critical);
+}
+
+.stat-tile__change--down {
+  color: var(--viz-good);
+}
+
+.stat-tile__change--none {
+  color: var(--color-text-muted);
+}
+
+.stat-tile__hint {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+/* 상태 강조는 왼쪽 띠로 둔다. 배경을 물들이면 숫자 대비가 떨어진다. */
+.stat-tile--warning {
+  border-left: 3px solid var(--viz-warning);
+}
+
+.stat-tile--critical {
+  border-left: 3px solid var(--viz-critical);
+}

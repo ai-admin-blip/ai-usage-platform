@@ -1,0 +1,225 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { DashboardPage } from './DashboardPage';
+import {
+  fetchSpendByDivision,
+  fetchSpendByModel,
+  fetchSpendByProduct,
+  fetchSpendBySubscription,
+  fetchSpendTrend,
+  fetchUsageSummary,
+} from '../../api/usage';
+import { GasRequestError } from '../../api/gas-client';
+import type { UsageSummary } from '../../types/usage';
+
+vi.mock('../../api/usage');
+
+/** 실제 집계에서 나온 값을 축약한 샘플 (2026-11). */
+const SUMMARY: UsageSummary = {
+  month: '2026-11',
+  previousMonth: '2026-10',
+  spendUsd: 18297.71,
+  previousSpendUsd: 0,
+  requests: 179441,
+  activeUserCount: 333,
+  seatTotal: 564,
+  overLimitCount: 115,
+  exchangeRateKrwPerUsd: 1324.49,
+  subscriptions: [
+    {
+      key: 'claude-ent',
+      groupKey: 'claude-ent',
+      label: 'Claude Enterprise',
+      provider: 'anthropic',
+      company: 'hq',
+      seatTotal: 420,
+      limitUsd: 50,
+    },
+  ],
+  billing: { totalUsd: 0, totalKrw: 0, hasData: false },
+};
+
+/**
+ * 모든 조회를 성공으로 고정한다.
+ * @returns 없음
+ */
+function givenAllSucceed(): void {
+  vi.mocked(fetchUsageSummary).mockResolvedValue(SUMMARY);
+  vi.mocked(fetchSpendTrend).mockResolvedValue([
+    { month: '2026-10', spendUsd: 0, requests: 0 },
+    { month: '2026-11', spendUsd: 18297.71, requests: 179441 },
+  ]);
+  vi.mocked(fetchSpendByDivision).mockResolvedValue([
+    { label: '경영본부', spendUsd: 3500.64, requests: 30000 },
+    { label: '데이드', spendUsd: 2961.21, requests: 25000 },
+  ]);
+  vi.mocked(fetchSpendByModel).mockResolvedValue([
+    { label: 'claude-opus-5-5', spendUsd: 11425.64, requests: 90000 },
+  ]);
+  vi.mocked(fetchSpendByProduct).mockResolvedValue([
+    { label: 'Claude Code', spendUsd: 12000, requests: 100000 },
+  ]);
+  vi.mocked(fetchSpendBySubscription).mockResolvedValue([
+    { label: 'claude-ent', spendUsd: 14230, requests: 120000 },
+  ]);
+}
+
+describe('DashboardPage', () => {
+  beforeEach(() => {
+    givenAllSucceed();
+  });
+
+  it('제목과 부제를 보여준다', async () => {
+    render(<DashboardPage />);
+
+    expect(screen.getByRole('heading', { name: 'AI 사용량 대시보드' })).toBeInTheDocument();
+    expect(screen.getByText('AI 구독의 사용량 및 결과(제품수)')).toBeInTheDocument();
+
+    // 조회가 끝나기를 기다린다. 기다리지 않으면 테스트 종료 뒤 상태가 갱신돼 act() 경고가 난다.
+    await screen.findByText('$18,298');
+  });
+
+  describe('KPI', () => {
+    it('실제 집계 값을 포맷해 보여준다', async () => {
+      render(<DashboardPage />);
+
+      expect(await screen.findByText('$18,298')).toBeInTheDocument();
+      expect(screen.getByText('333명')).toBeInTheDocument();
+      expect(screen.getByText('333 / 564')).toBeInTheDocument();
+      expect(screen.getByText('115명')).toBeInTheDocument();
+    });
+
+    it('도입률과 초과 비율을 계산해 보여준다', async () => {
+      render(<DashboardPage />);
+
+      // 333/564 = 59.0%, 115/333 = 34.5%
+      expect(await screen.findByText('도입률 59.0%')).toBeInTheDocument();
+      expect(screen.getByText('사용자의 34.5%')).toBeInTheDocument();
+    });
+
+    it('전월이 0이면 증감을 `신규`로 표시한다', async () => {
+      // +100%로 찍으면 처음 도입한 구독이 전부 급증처럼 보인다.
+      render(<DashboardPage />);
+
+      expect(await screen.findByText('신규')).toBeInTheDocument();
+    });
+
+    it('실청구 미입력을 숨기지 않고 알린다', async () => {
+      render(<DashboardPage />);
+
+      expect(await screen.findByText('실청구 미입력')).toBeInTheDocument();
+    });
+  });
+
+  describe('위젯 상태 (스텝 7 DoD)', () => {
+    it('조회 중에는 로딩을 보여준다', () => {
+      // 일부만 대기시키면 나머지가 테스트 종료 뒤 끝나 act() 경고가 난다. 전부 묶어 세운다.
+      const pending = <T,>(): Promise<T> =>
+        new Promise(() => {
+          /* 영원히 대기 */
+        });
+      vi.mocked(fetchUsageSummary).mockReturnValue(pending());
+      vi.mocked(fetchSpendTrend).mockReturnValue(pending());
+      vi.mocked(fetchSpendByDivision).mockReturnValue(pending());
+      vi.mocked(fetchSpendByModel).mockReturnValue(pending());
+      vi.mocked(fetchSpendByProduct).mockReturnValue(pending());
+      vi.mocked(fetchSpendBySubscription).mockReturnValue(pending());
+
+      render(<DashboardPage />);
+
+      expect(screen.getAllByText('불러오는 중…').length).toBeGreaterThan(0);
+    });
+
+    it('오류가 나면 메시지와 다시 시도를 보여준다', async () => {
+      vi.mocked(fetchSpendByModel).mockRejectedValue(
+        new GasRequestError('INTERNAL_ERROR', '서버 처리 중 오류가 발생했습니다.'),
+      );
+      render(<DashboardPage />);
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent('서버 처리 중 오류가 발생했습니다.');
+      expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
+    });
+
+    it('다시 시도를 누르면 재조회한다', async () => {
+      const user = userEvent.setup();
+      vi.mocked(fetchSpendByModel).mockRejectedValueOnce(
+        new GasRequestError('NETWORK_ERROR', '서버에 연결하지 못했습니다.'),
+      );
+      render(<DashboardPage />);
+
+      await user.click(await screen.findByRole('button', { name: '다시 시도' }));
+
+      await waitFor(() => {
+        expect(vi.mocked(fetchSpendByModel).mock.calls.length).toBeGreaterThan(1);
+      });
+    });
+
+    it('집계가 없으면 무엇을 해야 하는지 알려준다', async () => {
+      vi.mocked(fetchSpendByDivision).mockResolvedValue([]);
+      render(<DashboardPage />);
+
+      expect(await screen.findByText('표시할 데이터가 없습니다.')).toBeInTheDocument();
+    });
+
+    it('집계된 달이 1개뿐이면 추세를 읽을 수 없다고 알린다', async () => {
+      vi.mocked(fetchSpendTrend).mockResolvedValue([
+        { month: '2026-11', spendUsd: 18297.71, requests: 179441 },
+      ]);
+      render(<DashboardPage />);
+
+      expect(
+        await screen.findByText(/집계된 달이 1개뿐이라 추세를 읽을 수 없습니다/),
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe('구독별 현황', () => {
+    it('계약 상한 대비 사용률을 보여준다', async () => {
+      // 420석 × $50 = $21,000 상한, $14,230 사용 → 68%
+      render(<DashboardPage />);
+
+      expect(await screen.findByText(/상한 \$21,000의 68%/)).toBeInTheDocument();
+    });
+
+    it('레지스트리에 없는 키는 등급 미상으로 따로 알린다', async () => {
+      // 등급을 가리지 못한 사용량은 그룹 키로 들어온다 (Q-15).
+      vi.mocked(fetchSpendBySubscription).mockResolvedValue([
+        { label: 'claude-ent', spendUsd: 14230, requests: 120000 },
+        { label: 'claude-team', spendUsd: 3500, requests: 20000 },
+      ]);
+      render(<DashboardPage />);
+
+      expect(await screen.findByText(/등급을 가리지 못한 사용액/)).toBeInTheDocument();
+    });
+  });
+
+  describe('월 선택', () => {
+    it('월을 바꾸면 그 월로 다시 조회한다', async () => {
+      const user = userEvent.setup();
+      render(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      const select = screen.getByLabelText('조회 월');
+      const options = screen.getAllByRole('option');
+      const earlier = options[1]?.getAttribute('value') ?? '';
+      await user.selectOptions(select, earlier);
+
+      await waitFor(() => {
+        expect(vi.mocked(fetchUsageSummary)).toHaveBeenCalledWith(earlier);
+      });
+    });
+
+    it('미래 달은 선택지에 없다', async () => {
+      render(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      const values = screen.getAllByRole('option').map((option) => option.getAttribute('value'));
+      const newest = values[0] ?? '';
+      // 선택지는 내림차순이며 첫 항목이 현재 선택된 달(기본값 = 전월)이다.
+      expect(newest.length).toBe(7);
+      expect(values.every((value) => (value ?? '') <= newest)).toBe(true);
+    });
+  });
+});

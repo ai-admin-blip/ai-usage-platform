@@ -21,7 +21,7 @@
  * 편집기로 만든 계정이 웹앱에서는 "비밀번호 불일치"로 거부되는 일이 있었다.
  * `ping`의 version을 보고 배포본 세대를 확인할 수 있어야 한다.
  */
-var APP_VERSION = '0.3.1';
+var APP_VERSION = '0.3.2';
 
 /**
  * 인증이 필요 없는 action.
@@ -292,6 +292,13 @@ var ROUTES = {
   spendByDivision: {
     handler: function (payload) {
       return svc_getSpendByDivision(payload);
+    },
+  },
+
+  /** 구독별 사용액. 등급 미해결분은 그룹 키로 담긴다. */
+  spendBySubscription: {
+    handler: function (payload) {
+      return svc_getSpendBySubscription(payload);
     },
   },
 

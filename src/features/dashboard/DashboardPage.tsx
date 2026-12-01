@@ -1,0 +1,146 @@
+import { lazy, Suspense, useCallback, useState } from 'react';
+import { DataState } from '../../components/DataState';
+import { Panel } from '../../components/Panel';
+import { fetchSpendBySubscription } from '../../api/usage';
+import { useAsyncData } from '../../hooks/use-async-data';
+import { formatMonthLabel } from '../../lib/format';
+import { KpiRow } from './KpiRow';
+import { MonthPicker } from './MonthPicker';
+import { SpendBreakdown } from './SpendBreakdown';
+import { SubscriptionMeters } from './SubscriptionMeters';
+import { useDashboardData } from './use-dashboard-data';
+import './dashboard.css';
+
+/**
+ * 추이 차트만 따로 내려받는다.
+ *
+ * recharts가 번들의 대부분(gzip 기준 절반 이상)을 차지한다. 통째로 묶으면 **로그인 화면에서도**
+ * 차트 라이브러리를 전부 받게 된다. 차트를 쓰는 화면은 관리자 대시보드뿐이므로 떼어낸다.
+ * 나머지 차트(본부·모델·제품·구독)는 CSS 막대라 추가 내려받기가 없다.
+ */
+const TrendChart = lazy(async () => {
+  const module = await import('./TrendChart');
+  return { default: module.TrendChart };
+});
+
+/**
+ * 기본 조회 월을 정한다.
+ *
+ * 당월이 아니라 **전월**을 기본으로 두는 이유: 사용량 수집이 하루 한 번이라
+ * 당월 1~2일에는 데이터가 거의 없어 "비어 있는 대시보드"가 첫인상이 된다.
+ * @returns `YYYY-MM`
+ */
+function resolveDefaultMonth(): string {
+  const now = new Date();
+  const year = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
+  const monthNumber = now.getMonth() === 0 ? 12 : now.getMonth();
+  return `${String(year)}-${String(monthNumber).padStart(2, '0')}`;
+}
+
+/**
+ * 관리자 대시보드.
+ *
+ * 위젯마다 조회를 분리했다. 하나가 실패해도 나머지는 보여야 하고, GAS는 action당
+ * 실행 시간이 따로 잡혀 쪼개는 편이 6분 제한에도 유리하다.
+ * @returns 대시보드 화면
+ */
+export function DashboardPage() {
+  const [month, setMonth] = useState(resolveDefaultMonth);
+  const data = useDashboardData(month);
+
+  const loadBySubscription = useCallback(() => fetchSpendBySubscription(month), [month]);
+  const bySubscription = useAsyncData(loadBySubscription);
+
+  return (
+    <div className="dashboard">
+      <header className="dashboard__header">
+        <div>
+          <h1 className="dashboard__title">AI 사용량 대시보드</h1>
+          <p className="dashboard__subtitle">AI 구독의 사용량 및 결과(제품수)</p>
+        </div>
+        <MonthPicker value={month} onChange={setMonth} />
+      </header>
+
+      <DataState
+        isLoading={data.summary.isLoading}
+        error={data.summary.error}
+        isEmpty={data.summary.data === null}
+        emptyMessage={`${formatMonthLabel(month)} 집계가 없습니다. 사전 집계를 먼저 생성해주세요.`}
+        onRetry={data.summary.reload}
+      >
+        {data.summary.data !== null && <KpiRow summary={data.summary.data} />}
+      </DataState>
+
+      <div className="dashboard__grid dashboard__grid--wide">
+        <Panel title="월별 비용 추이" description="사용액 기준 · 점에 커서를 올리면 상세">
+          <DataState
+            isLoading={data.trend.isLoading}
+            error={data.trend.error}
+            isEmpty={(data.trend.data ?? []).length === 0}
+            emptyMessage="집계된 달이 없습니다."
+            onRetry={data.trend.reload}
+          >
+            <Suspense fallback={<p className="dashboard__note">차트를 불러오는 중…</p>}>
+              <TrendChart points={data.trend.data ?? []} />
+            </Suspense>
+            {(data.trend.data ?? []).length === 1 && (
+              <p className="dashboard__note" role="note">
+                <span aria-hidden="true">⚠️ </span>
+                집계된 달이 1개뿐이라 추세를 읽을 수 없습니다. 과거 달도 집계해주세요.
+              </p>
+            )}
+          </DataState>
+        </Panel>
+
+        <Panel title="구독별 현황" description="계약 상한 대비 사용액 (예산 아님)">
+          <DataState
+            isLoading={bySubscription.isLoading || data.summary.isLoading}
+            error={bySubscription.error ?? data.summary.error}
+            isEmpty={(bySubscription.data ?? []).length === 0}
+            onRetry={bySubscription.reload}
+          >
+            <SubscriptionMeters
+              subscriptions={data.summary.data?.subscriptions ?? []}
+              rows={bySubscription.data ?? []}
+            />
+          </DataState>
+        </Panel>
+      </div>
+
+      <div className="dashboard__grid">
+        <Panel title="본부별 사용액" description="금액 내림차순">
+          <DataState
+            isLoading={data.byDivision.isLoading}
+            error={data.byDivision.error}
+            isEmpty={(data.byDivision.data ?? []).length === 0}
+            onRetry={data.byDivision.reload}
+          >
+            <SpendBreakdown rows={data.byDivision.data ?? []} maxSlices={10} />
+          </DataState>
+        </Panel>
+
+        <Panel title="모델별 사용액" description="상위 5개 · 나머지는 기타">
+          <DataState
+            isLoading={data.byModel.isLoading}
+            error={data.byModel.error}
+            isEmpty={(data.byModel.data ?? []).length === 0}
+            onRetry={data.byModel.reload}
+          >
+            <SpendBreakdown rows={data.byModel.data ?? []} maxSlices={6} />
+          </DataState>
+        </Panel>
+
+        <Panel title="제품별 사용액" description="Chat · Claude Code · Cowork 등">
+          <DataState
+            isLoading={data.byProduct.isLoading}
+            error={data.byProduct.error}
+            isEmpty={(data.byProduct.data ?? []).length === 0}
+            onRetry={data.byProduct.reload}
+          >
+            <SpendBreakdown rows={data.byProduct.data ?? []} />
+          </DataState>
+        </Panel>
+      </div>
+    </div>
+  );
+}
