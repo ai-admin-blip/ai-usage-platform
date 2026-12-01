@@ -39,47 +39,72 @@ function debug_benchmarkPasswordHash() {
   // 워밍업: 첫 호출에는 JIT 컴파일 비용이 섞여 1회당 비용이 절반 가까이 낮게 나온다.
   auth_deriveKey(password, salt, 200);
 
-  var best = 0;
+  var fastestPerIterationMs = 0;
+  var slowestPerIterationMs = 0;
 
   for (var i = 0; i < samples.length; i++) {
-    var fastest = -1;
+    var fastestMs = -1;
     // 같은 표본을 2회 재고 최솟값을 쓴다. 느린 쪽은 GC·스케줄링이 섞인 값이다.
     for (var run = 0; run < 2; run++) {
       var started = new Date().getTime();
       auth_deriveKey(password, salt, samples[i]);
-      var elapsed = new Date().getTime() - started;
-      if (fastest < 0 || elapsed < fastest) fastest = elapsed;
+      var elapsedMs = new Date().getTime() - started;
+      if (fastestMs < 0 || elapsedMs < fastestMs) fastestMs = elapsedMs;
     }
 
-    var perIteration = fastest / samples[i];
-    if (best === 0 || perIteration < best) best = perIteration;
+    var perIterationMs = fastestMs / samples[i];
+    if (fastestPerIterationMs === 0 || perIterationMs < fastestPerIterationMs) {
+      fastestPerIterationMs = perIterationMs;
+    }
+    if (perIterationMs > slowestPerIterationMs) slowestPerIterationMs = perIterationMs;
 
     Logger.log(
-      '  ' + samples[i] + '회 → ' + fastest + 'ms  (1회당 ' + perIteration.toFixed(3) + 'ms)',
+      '  ' + samples[i] + '회 → ' + fastestMs + 'ms  (1회당 ' + perIterationMs.toFixed(3) + 'ms)',
     );
   }
 
-  if (best === 0) return;
+  if (slowestPerIterationMs === 0) return;
 
+  // 1회당 비용이 표본마다 2배 가까이 흔들리므로 하나의 값으로 단정하지 않고 범위로 보고한다.
   Logger.log('');
-  Logger.log('1회당 최저 비용: ' + best.toFixed(3) + 'ms → 초당 약 ' + Math.round(1 / best) + '회');
+  Logger.log(
+    '1회당 비용: ' +
+      fastestPerIterationMs.toFixed(3) +
+      '~' +
+      slowestPerIterationMs.toFixed(3) +
+      'ms  (초당 약 ' +
+      Math.round(1000 / slowestPerIterationMs) +
+      '~' +
+      Math.round(1000 / fastestPerIterationMs) +
+      '회)',
+  );
   Logger.log('');
-  Logger.log('반복 횟수별 예상 비용 (로그인 1회 = 해시 1~2회):');
-  Logger.log('  반복      로그인 지연    100명 일괄생성');
+
+  // 예상 지연은 **가장 느렸던 값**으로 계산한다.
+  // 빠른 쪽으로 추정하면 실제 로그인이 예상보다 느려져 반복 횟수를 과하게 잡게 된다.
+  Logger.log('반복 횟수별 예상 비용 (보수적 추정 — 가장 느린 측정값 기준):');
+  Logger.log('  반복      해시 1회       로그인(재해시 시)   100명 일괄생성');
 
   var options = [500, 1000, 2000, 4000];
   for (var k = 0; k < options.length; k++) {
-    var loginMs = options[k] * best;
-    var bulkSec = (options[k] * best * 100) / 1000;
+    var hashMs = options[k] * slowestPerIterationMs;
+    var bulkSec = (hashMs * 100) / 1000;
     Logger.log(
       '  ' +
         ('     ' + options[k]).slice(-5) +
         '    ' +
-        ('      ' + Math.round(loginMs) + 'ms').slice(-9) +
+        ('      ' + Math.round(hashMs) + 'ms').slice(-9) +
         '    ' +
-        ('     ' + Math.round(bulkSec) + '초').slice(-8),
+        ('        ' + Math.round(hashMs * 2) + 'ms').slice(-12) +
+        '    ' +
+        ('       ' + Math.round(bulkSec) + '초').slice(-10),
     );
   }
+
+  Logger.log('');
+  Logger.log('  * 로그인은 보통 해시 1회. 반복 횟수를 올린 뒤 첫 로그인만 재해시로 2회가 된다.');
+  Logger.log('  * 여기에 GAS 왕복 오버헤드(약 1.5초)가 더해진 것이 체감 로그인 시간이다.');
+  Logger.log('  * 일괄 생성이 6분(360초)을 넘으면 provisionEmployeeAccounts의 limit을 줄인다.');
 
   Logger.log('');
   Logger.log('⚠️ 이 숫자 중 어느 것도 오프라인 공격을 막지 못한다(GPU는 초당 10억 회 규모).');
