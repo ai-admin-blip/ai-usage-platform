@@ -1,0 +1,1840 @@
+code.gs
+
+/**
+ * ===================================
+ * AI 사용량 관리 시스템 (Claude + ChatGPT)
+ * ===================================
+ */
+
+// ---- 메뉴 생성 ----
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('AI사용량관리')
+    .addItem('진단: 헤더/이메일 확인', 'debugCheck')
+    .addItem('진단: 이메일 매칭 확인', 'debugEmailMatch')
+    .addItem('진단: 미등록 명단', 'findMissingInfo')
+    .addSeparator()
+    .addItem('🔄 Claude Admin 데이터 동기화 (개인별한도+시트수)', 'syncClaudeAdminData')
+    .addItem('🔄 ChatGPT Admin 데이터 동기화 (개인별한도+시트수)', 'syncChatGPTAdminData')
+    .addItem('🔍 진단: Claude 시트수 API 원본값 확인', 'debugClaudeSeatSync')
+    .addItem('🔍 진단: 초대 생성 API 직접 테스트', 'debugTestClaudeInvite')
+    .addSeparator()
+    .addItem('🔄 Claude 사용량 API로 직접 동기화 (CSV 불필요)', 'syncClaudeMonthlyUsageFromApiMenu')
+    .addSeparator()
+    .addItem('⏰ 자동 동기화 켜기 (매일 1회, Claude+ChatGPT)', 'setupDailySyncTrigger')
+    .addItem('⏰ 자동 동기화 끄기', 'removeDailySyncTrigger')
+    .addToUi();
+}
+
+// ---- 공용 도우미: 헤더 이름으로 열 위치 찾기 (공백/탭 무시) ----
+// ---- 공용 도우미: "월" 값에서 몇 월인지 숫자만 안전하게 추출 ("2026-08" "8월" "8" 등 어떤 형식이든 처리 ----
+function extractMonthNumber(month) {
+  const s = String(month);
+  let m = s.match(/-(\d{1,2})(?:\D*)$/); // "2026-08" 같은 "YYYY-MM" 형식 우선
+  if (m) return parseInt(m[1], 10);
+  m = s.match(/(\d{1,2})/); // 그 외 "8월", "8" 등 첫 숫자
+  if (m) return parseInt(m[1], 10);
+  return null;
+}
+
+function findColIndex(header, name) {
+  return header.findIndex(h => String(h).trim().toLowerCase() === name.toLowerCase());
+}
+
+// ---- 공용 도우미: 이메일 정규화 (일반 공백/탭 + 눈에 안 보이는 특수문자 + 앞뒤에 잘못 붙은 쉼표/세미콜론/따옴표까지 제거) ----
+function normalizeEmail(raw) {
+  return String(raw)
+    .replace(/[\u200B-\u200D\uFEFF\u00A0]/g, '')
+    .trim()
+    .replace(/^[,;"'\s]+|[,;"'\s]+$/g, '')
+    .toLowerCase();
+}
+
+// ---- 사용 비중(%) 값을 히트맵 색상으로 변환 (0%는 색 없음, 1~100% 그라데이션) ----
+function pctHeatColor(pct) {
+  if (!pct || pct <= 0) return null;
+  const p = Math.min(pct, 100) / 100;
+  const start = [255, 255, 255];
+  const end = [46, 125, 50];
+  const rgb = start.map((s, idx) => Math.round(s + (end[idx] - s) * p));
+  return '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
+}
+
+// ---- 환율 조회: Claude_Config의 GOOGLEFINANCE 값을 우선 사용, 실패 시 외부 API, 그래도 실패하면 기본값 ----
+function getExchangeRate(claudeConfig) {
+  if (claudeConfig && claudeConfig.liveRate > 0) {
+    return claudeConfig.liveRate;
+  }
+  try {
+    const resp = UrlFetchApp.fetch('https://api.frankfurter.dev/v2/latest?base=USD&symbols=KRW', { muteHttpExceptions: true });
+    const json = JSON.parse(resp.getContentText());
+    return json.rates.KRW;
+  } catch (e) {
+    return 1447;
+  }
+}
+
+// ---- Employee_Master 읽기 (이메일 -> 이름/본부/부서/직급) ----
+function buildEmployeeMap() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const empSheet = ss.getSheetByName('Employee_Master');
+  const empData = empSheet.getDataRange().getValues();
+  const empHeader = empData[0];
+  const emailCol = findColIndex(empHeader, 'Email');
+  const nameCol = findColIndex(empHeader, 'Name');
+  const divCol = findColIndex(empHeader, 'Division');
+  const deptCol = findColIndex(empHeader, 'Department');
+  const positionCol = findColIndex(empHeader, 'Position');
+  const statusCol = findColIndex(empHeader, 'Status');
+
+  const map = {};
+  const retiredEmails = new Set();
+
+  for (let i = 1; i < empData.length; i++) {
+    const email = normalizeEmail(empData[i][emailCol]);
+    if (!email) continue;
+
+    const status = statusCol > -1 ? String(empData[i][statusCol]).trim() : '재직';
+    if (status !== '재직') {
+      retiredEmails.add(email);
+      continue;
+    }
+
+    // K열(11번째, 0-based index 10) = 개인별 한도. "무제한" 문자열이면 그대로, 숫자면 숫자로, 비어있으면 null로 처리
+    const rawLimit = empData[i][10];
+    let customLimit = null;
+    if (rawLimit !== undefined && rawLimit !== '') {
+      if (String(rawLimit).trim() === '무제한') {
+        customLimit = 'unlimited';
+      } else {
+        const n = Number(rawLimit);
+        customLimit = isNaN(n) ? null : n;
+      }
+    }
+
+    map[email] = {
+      name: String(empData[i][nameCol]).trim() || email,
+      division: String(empData[i][divCol]).trim() || '미지정',
+      department: String(empData[i][deptCol]).trim() || '미지정',
+      position: positionCol > -1 ? (String(empData[i][positionCol]).trim() || '-') : '-',
+      customLimit: customLimit
+    };
+  }
+  return { map, retiredEmails };
+}
+
+// ---- Claude_Config 읽기 (시트 배정 현황 + 실시간 환율 + 리포트용 설정 + Admin API키) ----
+function getClaudeConfig() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Claude_Config');
+  const config = { totalSeats: 0, allocatedSeats: 0, liveRate: 0, limitPerUserUSD: 1000, periodLabel: '', exportSheetUrl: '', adminApiKey: '', analyticsApiKey: '', licenseApiKey: '' };
+  if (!sheet) return config;
+
+  const data = sheet.getDataRange().getValues();
+  for (let i = 1; i < data.length; i++) {
+    const key = String(data[i][0]).trim();
+    const value = data[i][1];
+    if (key === '총시트수') config.totalSeats = Number(value) || 0;
+    if (key === '할당시트수') config.allocatedSeats = Number(value) || 0;
+    if (key === '실시간환율') config.liveRate = Number(value) || 0;
+    if (key === '1인당한도_USD') config.limitPerUserUSD = Number(value) || 0;
+    if (key === '집계기간') config.periodLabel = String(value).trim();
+    if (key === '내보내기_시트URL') config.exportSheetUrl = String(value).trim();
+    if (key === 'Admin_API키') config.adminApiKey = String(value).trim();
+    if (key === 'Analytics_API키') config.analyticsApiKey = String(value).trim(); // 선택사항: read:analytics 스코프가 별도 키로 발급된 경우에만 입력
+    if (key === 'License_API키') config.licenseApiKey = String(value).trim(); // 선택사항: write:members/read:members/write:rbac_groups 스코프를 가진 별도 키 (멤버 초대/삭제용)
+  }
+  return config;
+}
+
+// ---- Division_Export_Map 읽기 (본부 -> 내보낼 대상 시트 URL) ----
+function getDivisionExportMap() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Division_Export_Map');
+  const map = [];
+  if (!sheet) return map;
+
+  const data = sheet.getDataRange().getValues();
+  for (let i = 1; i < data.length; i++) {
+    const division = String(data[i][0]).trim();
+    const url = String(data[i][1]).trim();
+    if (!division || !url) continue;
+    map.push({ division, url });
+  }
+  return map;
+}
+
+function exportAllDivisionReports(currency, exchangeRate, month) {
+  const claudeConfig = getClaudeConfig();
+  const divisionExportMap = getDivisionExportMap();
+  if (divisionExportMap.length === 0) {
+    throw new Error('"Division_Export_Map" 시트에 본부별 대상 시트 URL이 설정되지 않았습니다.');
+  }
+
+  const useKRW = currency === 'KRW';
+  const rate = exchangeRate || 1447;
+  function fmtMoney(usd) {
+    return useKRW ? ('₩' + Math.round(usd * rate).toLocaleString()) : ('$' + usd.toFixed(2));
+  }
+
+  const empInfo = buildEmployeeMap();
+  const claudeData = month ? getMonthlyReport(month) : getClaudeData(empInfo);
+  const limitPerUserUSD = claudeConfig.limitPerUserUSD;
+  const summaryReport = getClaudeSummaryReport(empInfo.map, claudeData, limitPerUserUSD);
+
+  const PCT_KEYS = ['Chat', 'Cowork', 'Claude Code', 'Claude Design', '기타'];
+  const summaryHeader = ['본부', '명부인원', '활성사용자', '도입률(%)', '사용금액', '비중(%)', '1인평균', '한도대비(%)'];
+  const detailHeader = ['본부', '부서', '이름', '직급', '사용금액', 'Chat%', 'Cowork%', 'Code%', 'Design%', '기타%', '한도대비%'];
+  const todayStr = new Date().toLocaleDateString('ko-KR');
+  const results = [];
+
+  divisionExportMap.forEach(entry => {
+    const division = entry.division;
+    const monthLabel = month ? ('클로드_' + extractMonthNumber(month) + '월 사용현황') : null;
+    const tabName = month ? monthLabel : ('클로드 사용현황_' + division);
+
+    const persons = claudeData.persons
+      .filter(p => p.division === division)
+      .sort((a, b) => b.spend - a.spend);
+
+    const summaryRowData = summaryReport.rows.find(r => r.division === division) || {
+      division: division, headcount: 0, active: 0, adoptionRate: null, spend: 0, sharePercent: 0, avgPerUser: 0, limitPercent: 0
+    };
+    const summaryRow = [
+      summaryRowData.division, summaryRowData.headcount, summaryRowData.active,
+      summaryRowData.adoptionRate === null ? '-' : summaryRowData.adoptionRate.toFixed(1),
+      fmtMoney(summaryRowData.spend), summaryRowData.sharePercent.toFixed(1),
+      fmtMoney(summaryRowData.avgPerUser), summaryRowData.limitPercent.toFixed(1)
+    ];
+
+    const rows = persons.map(p => {
+      const pct = limitPerUserUSD > 0 ? (p.spend / limitPerUserUSD * 100) : 0;
+      const pp = p.productPct || {};
+      const row = [division, p.department, p.name, p.position || '-', fmtMoney(p.spend)];
+      PCT_KEYS.forEach(k => row.push((pp[k] || 0).toFixed(0) + '%'));
+      row.push(pct.toFixed(1) + '%');
+      return row;
+    });
+
+    let targetSS;
+    try {
+      targetSS = SpreadsheetApp.openByUrl(entry.url);
+    } catch (e) {
+      results.push({ division: division, count: 0, error: '시트 열기 실패: ' + e.message });
+      return;
+    }
+
+    let sheet = targetSS.getSheetByName(tabName);
+    if (!sheet) sheet = targetSS.insertSheet(tabName);
+    else sheet.clear();
+
+    const ncols = detailHeader.length;
+
+    sheet.getRange(1, 1, 1, ncols).merge()
+      .setValue(month ? monthLabel : (division + ' 사용 현황 · 생성일 ' + todayStr))
+      .setBackground('#000000').setFontColor('#ffffff').setFontWeight('bold').setFontSize(13)
+      .setHorizontalAlignment('left').setVerticalAlignment('middle');
+    sheet.setRowHeight(1, 30);
+
+    sheet.getRange(2, 1, 1, summaryHeader.length).setValues([summaryHeader])
+      .setBackground('#000000').setFontColor('#ffffff').setFontWeight('bold');
+    sheet.getRange(3, 1, 1, summaryRow.length).setValues([summaryRow])
+      .setBackground('#fdf3e6').setFontWeight('bold');
+    sheet.getRange(3, 1, 1, 1).setHorizontalAlignment('left');
+    sheet.getRange(3, 2, 1, summaryRow.length - 1).setHorizontalAlignment('right');
+
+    const detailHeaderRow = 5;
+    sheet.getRange(detailHeaderRow, 1, 1, ncols).setValues([detailHeader])
+      .setBackground('#000000').setFontColor('#ffffff').setFontWeight('bold');
+
+    if (rows.length > 0) {
+      const bodyRange = sheet.getRange(detailHeaderRow + 1, 1, rows.length, ncols);
+      bodyRange.setValues(rows);
+      sheet.getRange(detailHeaderRow + 1, 1, rows.length, 4).setHorizontalAlignment('left');
+      sheet.getRange(detailHeaderRow + 1, 5, rows.length, ncols - 4).setHorizontalAlignment('right');
+
+      persons.forEach((p, i) => {
+        const sheetRow = detailHeaderRow + 1 + i;
+        const pct = limitPerUserUSD > 0 ? (p.spend / limitPerUserUSD * 100) : 0;
+        const warnColor = pct >= 80 ? '#c0392b' : (pct >= 50 ? '#b8860b' : null);
+        if (warnColor) sheet.getRange(sheetRow, ncols).setFontColor(warnColor).setFontWeight('bold');
+
+        const pp = p.productPct || {};
+        PCT_KEYS.forEach((k, idx) => {
+          const color = pctHeatColor(pp[k] || 0);
+          if (color) sheet.getRange(sheetRow, 6 + idx).setBackground(color);
+        });
+      });
+    }
+
+    const lastRow = detailHeaderRow + rows.length;
+    sheet.getRange(1, 1, lastRow, ncols)
+      .setBorder(true, true, true, true, true, true, '#cccccc', SpreadsheetApp.BorderStyle.SOLID);
+    sheet.setFrozenRows(detailHeaderRow);
+    for (let c = 1; c <= ncols; c++) sheet.autoResizeColumn(c);
+
+    results.push({ division: division, count: rows.length, sheetName: tabName, sheetUrl: targetSS.getUrl() });
+  });
+
+  return { success: true, results: results };
+}
+
+function exportDivisionWithSummary(tabName, title, summaryHeader, summaryRow, detailHeader, detailRows, detailRowStyles) {
+  const claudeConfig = getClaudeConfig();
+  const url = claudeConfig.exportSheetUrl;
+  if (!url) {
+    throw new Error('내보내기 대상 시트가 설정되지 않았습니다. Claude_Config에 "내보내기_시트URL"을 추가해주세요.');
+  }
+
+  const targetSS = SpreadsheetApp.openByUrl(url);
+  let sheet = targetSS.getSheetByName(tabName);
+  if (!sheet) sheet = targetSS.insertSheet(tabName);
+  else sheet.clear();
+
+  const ncols = Math.max(summaryHeader.length, detailHeader.length);
+
+  sheet.getRange(1, 1, 1, ncols).merge()
+    .setValue(title)
+    .setBackground('#000000').setFontColor('#ffffff').setFontWeight('bold').setFontSize(13)
+    .setHorizontalAlignment('left').setVerticalAlignment('middle');
+  sheet.setRowHeight(1, 30);
+
+  sheet.getRange(2, 1, 1, summaryHeader.length).setValues([summaryHeader])
+    .setBackground('#000000').setFontColor('#ffffff').setFontWeight('bold');
+  sheet.getRange(3, 1, 1, summaryRow.length).setValues([summaryRow])
+    .setBackground('#fdf3e6').setFontWeight('bold');
+
+  const detailHeaderRow = 5;
+  sheet.getRange(detailHeaderRow, 1, 1, detailHeader.length).setValues([detailHeader])
+    .setBackground('#000000').setFontColor('#ffffff').setFontWeight('bold');
+
+  if (detailRows.length > 0) {
+    sheet.getRange(detailHeaderRow + 1, 1, detailRows.length, detailHeader.length).setValues(detailRows);
+
+    detailRows.forEach((row, i) => {
+      const sheetRow = detailHeaderRow + 1 + i;
+      const style = detailRowStyles && detailRowStyles[i];
+      if (!style) return;
+      if (style.bg) {
+        const range = sheet.getRange(sheetRow, 1, 1, detailHeader.length);
+        range.setBackground(style.bg);
+        if (style.bold) range.setFontWeight('bold');
+      }
+      if (style.cellColors) {
+        Object.keys(style.cellColors).forEach(colIndex => {
+          const color = style.cellColors[colIndex];
+          if (color) sheet.getRange(sheetRow, Number(colIndex)).setFontColor(color).setFontWeight('bold');
+        });
+      }
+      if (style.cellBg) {
+        Object.keys(style.cellBg).forEach(colIndex => {
+          const color = style.cellBg[colIndex];
+          if (color) sheet.getRange(sheetRow, Number(colIndex)).setBackground(color);
+        });
+      }
+    });
+  }
+
+  const lastRow = detailHeaderRow + 1 + detailRows.length - 1;
+  sheet.getRange(1, 1, lastRow, ncols)
+    .setBorder(true, true, true, true, true, true, '#cccccc', SpreadsheetApp.BorderStyle.SOLID);
+  sheet.autoResizeColumns(1, ncols);
+
+  return { success: true, rowCount: detailRows.length, sheetName: tabName, sheetUrl: targetSS.getUrl() };
+}
+
+function exportRowsToSheet(tabName, title, headerRow, dataRows, rowStyles) {
+  const claudeConfig = getClaudeConfig();
+  const url = claudeConfig.exportSheetUrl;
+  if (!url) {
+    throw new Error('내보내기 대상 시트가 설정되지 않았습니다. Claude_Config에 "내보내기_시트URL"을 추가해주세요.');
+  }
+
+  const targetSS = SpreadsheetApp.openByUrl(url);
+  let sheet = targetSS.getSheetByName(tabName);
+  if (!sheet) {
+    sheet = targetSS.insertSheet(tabName);
+  } else {
+    sheet.clear();
+  }
+
+  const ncols = headerRow.length;
+
+  sheet.getRange(1, 1, 1, ncols).merge()
+    .setValue(title)
+    .setBackground('#000000').setFontColor('#ffffff')
+    .setFontWeight('bold').setFontSize(13)
+    .setHorizontalAlignment('left').setVerticalAlignment('middle');
+  sheet.setRowHeight(1, 30);
+
+  sheet.getRange(2, 1, 1, ncols).setValues([headerRow])
+    .setBackground('#000000').setFontColor('#ffffff').setFontWeight('bold');
+
+  if (dataRows.length > 0) {
+    sheet.getRange(3, 1, dataRows.length, ncols).setValues(dataRows);
+
+    dataRows.forEach((row, i) => {
+      const sheetRow = 3 + i;
+      const style = rowStyles && rowStyles[i];
+      if (style && style.bg) {
+        const range = sheet.getRange(sheetRow, 1, 1, ncols);
+        range.setBackground(style.bg);
+        if (style.fg) range.setFontColor(style.fg);
+        if (style.bold) range.setFontWeight('bold');
+      }
+      if (style && style.cellColors) {
+        Object.keys(style.cellColors).forEach(colIndex => {
+          const color = style.cellColors[colIndex];
+          if (color) sheet.getRange(sheetRow, Number(colIndex)).setFontColor(color).setFontWeight('bold');
+        });
+      }
+      if (style && style.cellBg) {
+        Object.keys(style.cellBg).forEach(colIndex => {
+          const color = style.cellBg[colIndex];
+          if (color) sheet.getRange(sheetRow, Number(colIndex)).setBackground(color);
+        });
+      }
+    });
+  }
+
+  sheet.getRange(1, 1, dataRows.length + 2, ncols)
+    .setBorder(true, true, true, true, true, true, '#cccccc', SpreadsheetApp.BorderStyle.SOLID);
+  sheet.autoResizeColumns(1, ncols);
+
+  return { success: true, rowCount: dataRows.length, sheetName: tabName, sheetUrl: targetSS.getUrl() };
+}
+
+// ---- 본부별 종합 리포트 (명부인원/활성사용자/도입률/사용금액/비중/1인평균/한도대비) ----
+function getClaudeSummaryReport(empMap, claudeData, limitPerUserUSD) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const empSheet = ss.getSheetByName('Employee_Master');
+  const empData = empSheet.getDataRange().getValues();
+  const empHeader = empData[0];
+  const divCol = findColIndex(empHeader, 'Division');
+  const statusCol = findColIndex(empHeader, 'Status');
+  const emailCol = findColIndex(empHeader, 'Email');
+
+  const headcountMap = {};
+  let totalHeadcount = 0;
+  for (let i = 1; i < empData.length; i++) {
+    const email = normalizeEmail(empData[i][emailCol]);
+    if (!email) continue;
+    const status = String(empData[i][statusCol]).trim();
+    if (status !== '재직') continue;
+    const div = String(empData[i][divCol]).trim() || '미지정';
+    headcountMap[div] = (headcountMap[div] || 0) + 1;
+    totalHeadcount++;
+  }
+
+  const activeMap = {};
+  claudeData.persons.forEach(p => {
+    if (!activeMap[p.division]) activeMap[p.division] = { count: 0, spend: 0 };
+    activeMap[p.division].count += 1;
+    activeMap[p.division].spend += p.spend;
+  });
+
+  const totalSpend = claudeData.totalSpend;
+  const totalActive = claudeData.persons.length;
+
+  const allDivisions = new Set([...Object.keys(headcountMap), ...Object.keys(activeMap)]);
+  const rows = Array.from(allDivisions).map(div => {
+    const headcount = headcountMap[div] || 0;
+    const active = (activeMap[div] && activeMap[div].count) || 0;
+    const spend = (activeMap[div] && activeMap[div].spend) || 0;
+    const adoptionRate = headcount > 0 ? (active / headcount * 100) : null;
+    const sharePercent = totalSpend > 0 ? (spend / totalSpend * 100) : 0;
+    const avgPerUser = active > 0 ? (spend / active) : 0;
+    const limitPercent = limitPerUserUSD > 0 ? (avgPerUser / limitPerUserUSD * 100) : 0;
+    return { division: div, headcount, active, adoptionRate, spend, sharePercent, avgPerUser, limitPercent };
+  }).sort((a, b) => b.spend - a.spend);
+
+  const totalAvg = totalActive > 0 ? (totalSpend / totalActive) : 0;
+  const totalRow = {
+    division: '합계',
+    headcount: totalHeadcount,
+    active: totalActive,
+    adoptionRate: totalHeadcount > 0 ? (totalActive / totalHeadcount * 100) : null,
+    spend: totalSpend,
+    sharePercent: 100,
+    avgPerUser: totalAvg,
+    limitPercent: limitPerUserUSD > 0 ? (totalAvg / limitPerUserUSD * 100) : 0
+  };
+
+  return { rows, totalRow, totalHeadcount, limitPerUserUSD };
+}
+
+// ---- ChatGPT_Config 읽기 ----
+function getChatGPTConfig() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('ChatGPT_Config');
+  const config = {
+    enterpriseTotalSeats: 0, enterpriseAllocatedSeats: 0, enterprisePricePerSeat: 0,
+    businessSeats: 0, businessPricePerSeat: 25,
+    enterpriseCreditBase: 1100, enterpriseCreditCostUSD: 77,
+    adminApiKey: '', workspaceId: ''
+  };
+  if (!sheet) return config;
+
+  const data = sheet.getDataRange().getValues();
+  for (let i = 1; i < data.length; i++) {
+    const key = String(data[i][0]).trim();
+    const value = data[i][1];
+    if (key === '엔터프라이즈_총시트수') config.enterpriseTotalSeats = Number(value) || 0;
+    if (key === '엔터프라이즈_시트수') config.enterpriseAllocatedSeats = Number(value) || 0;
+    if (key === '엔터프라이즈_시트당비용_USD') config.enterprisePricePerSeat = Number(value) || 0;
+    if (key === '비즈니스_시트수') config.businessSeats = Number(value) || 0;
+    if (key === '비즈니스_시트당비용_USD') config.businessPricePerSeat = Number(value) || 25;
+    if (key === '엔터프라이즈_크레딧기준') config.enterpriseCreditBase = Number(value) || 1100;
+    if (key === '엔터프라이즈_크레딧당비용_USD') config.enterpriseCreditCostUSD = Number(value) || 77;
+    if (key === 'Admin_API키') config.adminApiKey = String(value).trim();
+    if (key === '워크스페이스ID') config.workspaceId = String(value).trim();
+  }
+  return config;
+}
+
+function categorizeProduct(raw) {
+  const known = ['Chat', 'Claude Code', 'Claude Design', 'Cowork'];
+  const name = String(raw).trim();
+  return known.includes(name) ? name : '기타';
+}
+
+function aggregateClaudeRows(spendData, empInfo) {
+  const empMap = empInfo.map;
+  const retiredEmails = empInfo.retiredEmails;
+
+  const spendHeader = spendData[0];
+  const sEmailCol = findColIndex(spendHeader, 'user_email');
+  const productCol = findColIndex(spendHeader, 'product');
+  const promptCol = findColIndex(spendHeader, 'total_prompt_tokens');
+  const compCol = findColIndex(spendHeader, 'total_completion_tokens');
+  const reqCol = findColIndex(spendHeader, 'total_requests');
+  const spendCol = findColIndex(spendHeader, 'total_net_spend_usd');
+
+  const divSummary = {};
+  const deptSummary = {};
+  const personSummary = {};
+  const PRODUCT_CATEGORIES = ['Chat', 'Cowork', 'Claude Code', 'Claude Design', '기타'];
+
+  for (let i = 1; i < spendData.length; i++) {
+    const row = spendData[i];
+    const email = normalizeEmail(row[sEmailCol]);
+    if (!email) continue;
+    if (retiredEmails.has(email)) continue;
+
+    const info = empMap[email] || { name: email, division: '미등록', department: '미등록', position: '-' };
+    const tokens = (Number(row[promptCol]) || 0) + (Number(row[compCol]) || 0);
+    const requests = Number(row[reqCol]) || 0;
+    const spend = Number(row[spendCol]) || 0;
+    const product = row[productCol];
+    const category = categorizeProduct(product);
+
+    if (!divSummary[info.division]) divSummary[info.division] = { tokens: 0, requests: 0, spend: 0 };
+    divSummary[info.division].tokens += tokens;
+    divSummary[info.division].requests += requests;
+    divSummary[info.division].spend += spend;
+
+    const deptKey = info.division + ' > ' + info.department;
+    if (!deptSummary[deptKey]) deptSummary[deptKey] = { division: info.division, department: info.department, tokens: 0, requests: 0, spend: 0 };
+    deptSummary[deptKey].tokens += tokens;
+    deptSummary[deptKey].requests += requests;
+    deptSummary[deptKey].spend += spend;
+
+    if (!personSummary[email]) {
+      personSummary[email] = {
+        name: info.name, division: info.division, department: info.department, position: info.position || '-',
+        customLimit: (info.customLimit !== undefined) ? info.customLimit : null,
+        tokens: 0, requests: 0, spend: 0, products: new Set(),
+        productSpend: { Chat: 0, Cowork: 0, 'Claude Code': 0, 'Claude Design': 0, '기타': 0 }
+      };
+    }
+    personSummary[email].tokens += tokens;
+    personSummary[email].requests += requests;
+    personSummary[email].spend += spend;
+    personSummary[email].products.add(product);
+    personSummary[email].productSpend[category] += spend;
+  }
+
+  const divisions = Object.keys(divSummary).map(name => ({ name, ...divSummary[name] }))
+    .sort((a, b) => b.spend - a.spend);
+  const departments = Object.values(deptSummary).sort((a, b) => b.spend - a.spend);
+  const persons = Object.entries(personSummary).map(([email, p]) => {
+    const productPct = {};
+    PRODUCT_CATEGORIES.forEach(cat => {
+      productPct[cat] = p.spend > 0 ? (p.productSpend[cat] / p.spend * 100) : 0;
+    });
+    return {
+      email: email, name: p.name, division: p.division, department: p.department, position: p.position,
+      customLimit: p.customLimit,
+      tokens: p.tokens, requests: p.requests, spend: p.spend, productCount: p.products.size,
+      productPct: productPct
+    };
+  }).sort((a, b) => b.spend - a.spend);
+
+  const totalTokens = divisions.reduce((s, d) => s + d.tokens, 0);
+  const totalRequests = divisions.reduce((s, d) => s + d.requests, 0);
+  const totalSpend = divisions.reduce((s, d) => s + d.spend, 0);
+
+  return { divisions, departments, persons, totalTokens, totalRequests, totalSpend, totalUsers: persons.length };
+}
+
+// "전체 누적"을 Usage_Raw_Monthly에 쌓인 모든 달을 전부 합산해서 계산 (Usage_Raw_Spend 더 이상 사용 안 함)
+function getClaudeData(empInfo) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Usage_Raw_Monthly');
+  if (!sheet) throw new Error('Usage_Raw_Monthly 시트가 없습니다.');
+  const data = sheet.getDataRange().getValues();
+  return aggregateClaudeRows(data, empInfo);
+}
+
+function parseNumCell(v) {
+  if (v === '-' || v === '' || v === null || v === undefined) return 0;
+  const n = Number(String(v).replace(/,/g, '').trim());
+  return isNaN(n) ? 0 : n;
+}
+
+function getChatGPTAccountMap() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('ChatGPT_Account_Map');
+  const map = {};
+  if (!sheet) return map;
+
+  const data = sheet.getDataRange().getValues();
+  const header = data[0];
+  const modelCol = findColIndex(header, '사용모델');
+  const groupCol = findColIndex(header, '구분');
+  const accountCol = findColIndex(header, '계정명');
+  const emailCol = findColIndex(header, '메일주소');
+  const divCol = findColIndex(header, 'Division');
+  const deptCol = findColIndex(header, 'Department');
+
+  for (let i = 1; i < data.length; i++) {
+    const email = normalizeEmail(data[i][emailCol]);
+    if (!email) continue;
+    map[email] = {
+      model: modelCol > -1 ? String(data[i][modelCol]).trim() : '',
+      group: groupCol > -1 ? String(data[i][groupCol]).trim() : '',
+      account: accountCol > -1 ? (String(data[i][accountCol]).trim() || email) : email,
+      division: divCol > -1 ? (String(data[i][divCol]).trim() || '미지정') : '미지정',
+      department: deptCol > -1 ? (String(data[i][deptCol]).trim() || '미지정') : '미지정'
+    };
+  }
+  return map;
+}
+
+function aggregateChatGPTRows(rows, accountMap) {
+  const header = rows[0];
+  const emailCol = findColIndex(header, 'Email');
+  const creditCol = findColIndex(header, 'Credits');
+  const costCol = findColIndex(header, 'Estimated costs');
+  const tokenCol = findColIndex(header, 'Tokens');
+  const codeLineCol = findColIndex(header, 'Lines of code');
+
+  const divSummary = {};
+  const deptSummary = {};
+  const personSummary = {};
+  const accounts = [];
+
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    const email = normalizeEmail(row[emailCol]);
+    if (!email) continue;
+
+    const credits = parseNumCell(row[creditCol]);
+    const spend = parseNumCell(row[costCol]);
+    const tokens = parseNumCell(row[tokenCol]);
+    const codeLines = parseNumCell(row[codeLineCol]);
+
+    const info = accountMap[email] || { account: email, model: '', group: '', division: '미등록', department: '미등록' };
+
+    accounts.push({ account: info.account, model: info.model, group: info.group, tokens, credits, spend, codeLines, email });
+
+    if (!divSummary[info.division]) divSummary[info.division] = { tokens: 0, credits: 0, spend: 0, codeLines: 0 };
+    divSummary[info.division].tokens += tokens;
+    divSummary[info.division].credits += credits;
+    divSummary[info.division].spend += spend;
+    divSummary[info.division].codeLines += codeLines;
+
+    const deptKey = info.division + ' > ' + info.department;
+    if (!deptSummary[deptKey]) deptSummary[deptKey] = { division: info.division, department: info.department, tokens: 0, credits: 0, spend: 0, codeLines: 0 };
+    deptSummary[deptKey].tokens += tokens;
+    deptSummary[deptKey].credits += credits;
+    deptSummary[deptKey].spend += spend;
+    deptSummary[deptKey].codeLines += codeLines;
+
+    if (!personSummary[email]) {
+      personSummary[email] = { name: info.account, division: info.division, department: info.department, tokens: 0, credits: 0, spend: 0, codeLines: 0 };
+    }
+    personSummary[email].tokens += tokens;
+    personSummary[email].credits += credits;
+    personSummary[email].spend += spend;
+    personSummary[email].codeLines += codeLines;
+  }
+
+  const divisions = Object.keys(divSummary).map(name => ({ name, ...divSummary[name] })).sort((a, b) => b.spend - a.spend);
+  const departments = Object.values(deptSummary).sort((a, b) => b.spend - a.spend);
+  const persons = Object.entries(personSummary).map(([email, p]) => ({ email, ...p })).sort((a, b) => b.spend - a.spend);
+  accounts.sort((a, b) => b.spend - a.spend);
+
+  const totalTokens = divisions.reduce((s, d) => s + d.tokens, 0);
+  const totalCredits = divisions.reduce((s, d) => s + d.credits, 0);
+  const totalSpend = divisions.reduce((s, d) => s + d.spend, 0);
+  const totalCodeLines = divisions.reduce((s, d) => s + d.codeLines, 0);
+
+  return { divisions, departments, persons, accounts, totalTokens, totalCredits, totalSpend, totalCodeLines, totalAccounts: accounts.length, totalUsers: persons.length };
+}
+
+// "전체 누적"을 Usage_Raw_ChatGPT_Monthly에 쌓인 모든 달을 전부 합산해서 계산 (Usage_Raw_ChatGPT 더 이상 사용 안 함)
+function getChatGPTData() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Usage_Raw_ChatGPT_Monthly');
+  if (!sheet) throw new Error('Usage_Raw_ChatGPT_Monthly 시트가 없습니다.');
+  const data = sheet.getDataRange().getValues();
+  const accountMap = getChatGPTAccountMap();
+  return aggregateChatGPTRows(data, accountMap);
+}
+
+function getChatGPTMonthlyRawMonths() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Usage_Raw_ChatGPT_Monthly');
+  if (!sheet) return [];
+
+  const data = sheet.getDataRange().getValues();
+  if (data.length < 2) return [];
+  const header = data[0];
+  const monthCol = findColIndex(header, '월');
+  if (monthCol === -1) return [];
+
+  const months = new Set();
+  for (let i = 1; i < data.length; i++) {
+    const m = normalizeMonthLabel(data[i][monthCol]);
+    if (m) months.add(m);
+  }
+  return Array.from(months).sort();
+}
+
+function getChatGPTMonthlyReport(month) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Usage_Raw_ChatGPT_Monthly');
+  if (!sheet) throw new Error('Usage_Raw_ChatGPT_Monthly 시트가 없습니다.');
+
+  const data = sheet.getDataRange().getValues();
+  const header = data[0];
+  const monthCol = findColIndex(header, '월');
+  if (monthCol === -1) throw new Error('Usage_Raw_ChatGPT_Monthly에 "월" 컬럼을 찾을 수 없습니다.');
+
+  const filtered = [header];
+  for (let i = 1; i < data.length; i++) {
+    if (normalizeMonthLabel(data[i][monthCol]) === month) filtered.push(data[i]);
+  }
+  if (filtered.length === 1) throw new Error('"' + month + '" 월의 ChatGPT 데이터를 찾을 수 없습니다.');
+
+  const accountMap = getChatGPTAccountMap();
+  const result = aggregateChatGPTRows(filtered, accountMap);
+  result.month = month;
+  return result;
+}
+
+function exportAllChatGPTDivisionReports(currency, exchangeRate, month) {
+  const divisionExportMap = getDivisionExportMap();
+  if (divisionExportMap.length === 0) {
+    throw new Error('"Division_Export_Map" 시트에 본부별 대상 시트 URL이 설정되지 않았습니다.');
+  }
+  if (!month) {
+    throw new Error('내보낼 월을 선택해주세요.');
+  }
+
+  const useKRW = currency === 'KRW';
+  const rate = exchangeRate || 1447;
+  function fmtMoney(usd) {
+    return useKRW ? ('₩' + Math.round(usd * rate).toLocaleString()) : ('$' + usd.toFixed(2));
+  }
+
+  const chatgptData = getChatGPTMonthlyReport(month);
+  const monthLabel = extractMonthNumber(month) + '월 사용현황';
+  const tabName = '챗지피티_' + monthLabel;
+  const summaryHeader = ['본부', '활성사용자', '크레딧합계', '토큰합계', '사용금액'];
+  const detailHeader = ['본부', '부서', '이름', '크레딧', '토큰', '코드줄수', '사용금액'];
+  const todayStr = new Date().toLocaleDateString('ko-KR');
+  const results = [];
+
+  divisionExportMap.forEach(entry => {
+    const division = entry.division;
+    const persons = chatgptData.persons.filter(p => p.division === division).sort((a, b) => b.spend - a.spend);
+    const divRow = chatgptData.divisions.find(d => d.name === division) || { credits: 0, tokens: 0, spend: 0 };
+    const summaryRow = [division, persons.length, divRow.credits.toLocaleString(), divRow.tokens.toLocaleString(), fmtMoney(divRow.spend)];
+
+    const rows = persons.map(p => [
+      division, p.department, p.name,
+      p.credits.toLocaleString(), p.tokens.toLocaleString(), p.codeLines.toLocaleString(), fmtMoney(p.spend)
+    ]);
+
+    let targetSS;
+    try {
+      targetSS = SpreadsheetApp.openByUrl(entry.url);
+    } catch (e) {
+      results.push({ division: division, count: 0, error: '시트 열기 실패: ' + e.message });
+      return;
+    }
+
+    let sheet = targetSS.getSheetByName(tabName);
+    if (!sheet) sheet = targetSS.insertSheet(tabName);
+    else sheet.clear();
+
+    const ncols = detailHeader.length;
+
+    sheet.getRange(1, 1, 1, ncols).merge()
+      .setValue(monthLabel + ' (ChatGPT) · 생성일 ' + todayStr)
+      .setBackground('#74aa9c').setFontColor('#ffffff').setFontWeight('bold').setFontSize(13)
+      .setHorizontalAlignment('left').setVerticalAlignment('middle');
+    sheet.setRowHeight(1, 30);
+
+    sheet.getRange(2, 1, 1, summaryHeader.length).setValues([summaryHeader])
+      .setBackground('#000000').setFontColor('#ffffff').setFontWeight('bold');
+    sheet.getRange(3, 1, 1, summaryRow.length).setValues([summaryRow])
+      .setBackground('#e6f3f0').setFontWeight('bold');
+    sheet.getRange(3, 1, 1, 1).setHorizontalAlignment('left');
+    sheet.getRange(3, 2, 1, summaryRow.length - 1).setHorizontalAlignment('right');
+
+    const detailHeaderRow = 5;
+    sheet.getRange(detailHeaderRow, 1, 1, ncols).setValues([detailHeader])
+      .setBackground('#000000').setFontColor('#ffffff').setFontWeight('bold');
+
+    if (rows.length > 0) {
+      sheet.getRange(detailHeaderRow + 1, 1, rows.length, ncols).setValues(rows);
+      sheet.getRange(detailHeaderRow + 1, 1, rows.length, 3).setHorizontalAlignment('left');
+      sheet.getRange(detailHeaderRow + 1, 4, rows.length, ncols - 3).setHorizontalAlignment('right');
+    }
+
+    const lastRow = detailHeaderRow + rows.length;
+    sheet.getRange(1, 1, lastRow, ncols)
+      .setBorder(true, true, true, true, true, true, '#cccccc', SpreadsheetApp.BorderStyle.SOLID);
+    sheet.setFrozenRows(detailHeaderRow);
+    for (let c = 1; c <= ncols; c++) sheet.autoResizeColumn(c);
+
+    results.push({ division: division, count: rows.length, sheetName: tabName, sheetUrl: targetSS.getUrl() });
+  });
+
+  return { success: true, results: results };
+}
+
+// ---- 핵심: 대시보드용 전체 데이터 계산 ----
+function getDashboardData() {
+  const empInfo = buildEmployeeMap();
+  const claudeConfig = getClaudeConfig();
+  const chatgptConfig = getChatGPTConfig();
+  const exchangeRate = getExchangeRate(claudeConfig);
+
+  const claude = getClaudeData(empInfo);
+  claude.periodLabel = claudeConfig.periodLabel;
+  claude.summaryReport = getClaudeSummaryReport(empInfo.map, claude, claudeConfig.limitPerUserUSD);
+
+  claude.totalSeats = claudeConfig.totalSeats;
+  // 할당시트수: Claude_Config의 "할당시트수"에 실제 값(Admin API 동기화로 채워짐)이 있으면 그것을 최우선으로 사용하고,
+  // 없으면 기존처럼 Employee_Master 재직자 수로 대체 (Admin API 연동 전 하위호환)
+  claude.allocatedSeats = claudeConfig.allocatedSeats > 0 ? claudeConfig.allocatedSeats : claude.summaryReport.totalHeadcount;
+  claude.remainingSeats = claudeConfig.totalSeats - claude.allocatedSeats;
+  claude.seatPercent = claudeConfig.totalSeats > 0 ? (claude.allocatedSeats / claudeConfig.totalSeats * 100) : 0;
+  claude.totalUsers = claude.allocatedSeats;
+  claude.licenseAction = getLicenseActionData();
+
+  const chatgpt = getChatGPTData();
+
+  chatgpt.totalSpendUSD = chatgpt.totalSpend;
+  chatgpt.totalSpendKRW = chatgpt.totalSpendUSD * exchangeRate;
+
+  chatgpt.enterpriseTotalSeats = chatgptConfig.enterpriseTotalSeats;
+  chatgpt.enterpriseAllocatedSeats = chatgptConfig.enterpriseAllocatedSeats;
+  chatgpt.enterpriseRemainingSeats = chatgptConfig.enterpriseTotalSeats - chatgptConfig.enterpriseAllocatedSeats;
+  chatgpt.seatPercent = chatgptConfig.enterpriseTotalSeats > 0 ? (chatgptConfig.enterpriseAllocatedSeats / chatgptConfig.enterpriseTotalSeats * 100) : 0;
+
+  return {
+    claude: claude,
+    chatgpt: chatgpt,
+    exchangeRate: exchangeRate,
+    generatedAt: new Date().toLocaleString('ko-KR')
+  };
+}
+
+function debugEmailMatch() {
+  const ui = SpreadsheetApp.getUi();
+  const resp = ui.prompt('이메일 매칭 진단', '확인할 이메일(또는 일부, 예: jm.lee)을 입력하세요:', ui.ButtonSet.OK_CANCEL);
+  if (resp.getSelectedButton() !== ui.Button.OK) return;
+  const term = resp.getResponseText().trim().toLowerCase();
+  if (!term) return;
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  function dumpRaw(label, raw) {
+    Logger.log(label + ' 원본: ' + JSON.stringify(raw));
+    Logger.log(label + ' 글자코드: ' + Array.from(String(raw)).map(c => c.charCodeAt(0)).join(','));
+    Logger.log(label + ' normalizeEmail() 결과: [' + normalizeEmail(raw) + ']');
+  }
+
+  const empSheet = ss.getSheetByName('Employee_Master');
+  const empData = empSheet.getDataRange().getValues();
+  const empHeader = empData[0];
+  const emailCol = findColIndex(empHeader, 'Email');
+  Logger.log('=== Employee_Master: emailCol index = ' + emailCol + ' ===');
+  let foundInEmp = false;
+  for (let i = 1; i < empData.length; i++) {
+    const raw = empData[i][emailCol];
+    if (String(raw).toLowerCase().indexOf(term) > -1) {
+      foundInEmp = true;
+      dumpRaw('[Employee_Master 행 ' + (i + 1) + ']', raw);
+    }
+  }
+  if (!foundInEmp) Logger.log('Employee_Master에서 "' + term + '"를 포함한 이메일을 못 찾았습니다.');
+
+  const spendSheet = ss.getSheetByName('Usage_Raw_Monthly');
+  const spendData = spendSheet.getDataRange().getValues();
+  const spendHeader = spendData[0];
+  const sEmailCol = findColIndex(spendHeader, 'user_email');
+  Logger.log('=== Usage_Raw_Monthly: user_email col index = ' + sEmailCol + ' ===');
+  const seen = new Set();
+  let foundInSpend = false;
+  for (let i = 1; i < spendData.length; i++) {
+    const raw = spendData[i][sEmailCol];
+    if (String(raw).toLowerCase().indexOf(term) > -1 && !seen.has(raw)) {
+      seen.add(raw);
+      foundInSpend = true;
+      dumpRaw('[Usage_Raw_Monthly 행 ' + (i + 1) + ']', raw);
+    }
+  }
+  if (!foundInSpend) Logger.log('Usage_Raw_Monthly에서 "' + term + '"를 포함한 이메일을 못 찾았습니다.');
+
+  SpreadsheetApp.getUi().alert('진단 완료! 실행 로그(보기 → 실행 기록)를 확인하세요.');
+}
+
+function debugCheck() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const empSheet = ss.getSheetByName('Employee_Master');
+  const empData = empSheet.getDataRange().getValues();
+  const empHeader = empData[0];
+
+  Logger.log('=== Employee_Master 헤더 ===');
+  Logger.log(JSON.stringify(empHeader));
+  Logger.log('emailCol index: ' + findColIndex(empHeader, 'Email'));
+
+  const claudeConfig = getClaudeConfig();
+  Logger.log('=== 환율 확인 ===');
+  Logger.log('Claude_Config의 liveRate: ' + claudeConfig.liveRate);
+
+  const statusCol = findColIndex(empHeader, 'Status');
+  const emailCol = findColIndex(empHeader, 'Email');
+  let activeCount = 0, retiredCount = 0, blankEmailCount = 0;
+  for (let i = 1; i < empData.length; i++) {
+    const email = normalizeEmail(empData[i][emailCol]);
+    if (!email) { blankEmailCount++; continue; }
+    const status = String(empData[i][statusCol]).trim();
+    if (status === '재직') activeCount++; else retiredCount++;
+  }
+  Logger.log('=== Employee_Master 인원 집계 ===');
+  Logger.log('전체 데이터 행수(헤더 제외): ' + (empData.length - 1));
+  Logger.log('이메일 있는 재직자 수: ' + activeCount);
+  Logger.log('이메일 있는 비재직자 수(퇴사 등): ' + retiredCount);
+  Logger.log('이메일이 비어있는 행 수(집계 제외됨): ' + blankEmailCount);
+
+  SpreadsheetApp.getUi().alert('진단 완료! 실행 로그를 확인하세요.');
+}
+
+function isTruthy(v) {
+  if (v === true) return true;
+  const s = String(v).trim().toUpperCase();
+  return s === 'TRUE' || s === 'Y' || s === 'YES' || s === '완료' || s === 'O';
+}
+
+function getLicenseActionData() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const empSheet = ss.getSheetByName('Employee_Master');
+  const empData = empSheet.getDataRange().getValues();
+  const empHeader = empData[0];
+  const nameCol = findColIndex(empHeader, 'Name');
+  const emailCol = findColIndex(empHeader, 'Email');
+  const divCol = findColIndex(empHeader, 'Division');
+  const deptCol = findColIndex(empHeader, 'Department');
+  const statusCol = findColIndex(empHeader, 'Status');
+  const grantCol = findColIndex(empHeader, '라이선스부여완료');
+  const revokeCol = findColIndex(empHeader, '라이선스해지완료');
+
+  const grantNeeded = [];
+  const revokeNeeded = [];
+
+  for (let i = 1; i < empData.length; i++) {
+    const email = normalizeEmail(empData[i][emailCol]);
+    if (!email) continue;
+    const status = String(empData[i][statusCol]).trim();
+    const name = String(empData[i][nameCol]).trim();
+    const division = String(empData[i][divCol]).trim() || '미지정';
+    const department = String(empData[i][deptCol]).trim() || '미지정';
+
+    const grantDone = grantCol > -1 ? isTruthy(empData[i][grantCol]) : false;
+    const revokeDone = revokeCol > -1 ? isTruthy(empData[i][revokeCol]) : false;
+
+    if (status === '재직' && !grantDone) {
+      grantNeeded.push({ name, email, division, department });
+    }
+    if (status !== '재직' && !revokeDone) {
+      revokeNeeded.push({ name, email, division, department, status });
+    }
+  }
+
+  return { grantNeeded, revokeNeeded };
+}
+
+// ---- Admin API: 멤버 초대 생성 (라이선스 "부여"에 해당) ----
+// 참고: https://platform.claude.com/docs/en/manage-claude/user-management#create-an-invite  (write:members 스코프 필요)
+// ---- 진단용: 초대 생성 API를 직접 호출해서 실제 응답을 그대로 보여줌 ----
+// 사용법: Apps Script 편집기에서 이 함수를 직접 실행(이메일을 꼭 바꿔서) 하거나,
+// 시트 셀에 =TEST_INVITE("확인할이메일@example.com") 처럼은 안 되니, 편집기에서 바로 실행해주세요.
+function debugTestClaudeInvite() {
+  const ui = SpreadsheetApp.getUi();
+  const resp1 = ui.prompt('초대 생성 테스트', '테스트로 초대를 보낼 이메일을 입력하세요 (실제로 메일이 발송됩니다!):', ui.ButtonSet.OK_CANCEL);
+  if (resp1.getSelectedButton() !== ui.Button.OK) return;
+  const testEmail = resp1.getResponseText().trim();
+  if (!testEmail) return;
+
+  const claudeConfig = getClaudeConfig();
+  const licenseKey = claudeConfig.licenseApiKey || claudeConfig.adminApiKey;
+  if (!licenseKey) {
+    ui.alert('License_API키도 Admin_API키도 설정되어 있지 않습니다.');
+    return;
+  }
+
+  const resp = UrlFetchApp.fetch('https://api.anthropic.com/v1/organizations/invites', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { 'x-api-key': licenseKey, 'anthropic-version': '2023-06-01' },
+    payload: JSON.stringify({ email: testEmail, role: 'user' }),
+    muteHttpExceptions: true
+  });
+  const code = resp.getResponseCode();
+  const bodyText = resp.getContentText();
+  Logger.log('=== 초대 생성 테스트 응답 (HTTP ' + code + ') ===');
+  Logger.log(bodyText);
+
+  ui.alert('초대 생성 테스트 결과 (HTTP ' + code + ')\n\n' + bodyText.slice(0, 800));
+}
+
+function createClaudeInvite(adminApiKey, email, role) {
+  const resp = UrlFetchApp.fetch('https://api.anthropic.com/v1/organizations/invites', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { 'x-api-key': adminApiKey, 'anthropic-version': '2023-06-01' },
+    payload: JSON.stringify({ email: email, role: role || 'user' }),
+    muteHttpExceptions: true
+  });
+  const code = resp.getResponseCode();
+  const bodyText = resp.getContentText();
+  if (code !== 200 && code !== 201) {
+    throw new Error('초대 생성 실패 (HTTP ' + code + '): ' + bodyText.slice(0, 300));
+  }
+  return JSON.parse(bodyText);
+}
+
+// ---- Admin API: 이메일로 조직 멤버 조회해서 user_id 찾기 ----
+// 참고: https://platform.claude.com/docs/en/manage-claude/user-management#list-members (read:members 스코프 필요)
+function findClaudeUserIdByEmail(adminApiKey, email) {
+  const url = 'https://api.anthropic.com/v1/organizations/users?email=' + encodeURIComponent(email);
+  const resp = UrlFetchApp.fetch(url, {
+    method: 'get',
+    headers: { 'x-api-key': adminApiKey, 'anthropic-version': '2023-06-01' },
+    muteHttpExceptions: true
+  });
+  const code = resp.getResponseCode();
+  if (code !== 200) {
+    throw new Error('멤버 조회 실패 (HTTP ' + code + '): ' + resp.getContentText().slice(0, 300));
+  }
+  const json = JSON.parse(resp.getContentText());
+  const list = json.data || [];
+  if (list.length === 0) return null; // 그 이메일로 등록된 멤버가 없음
+  return list[0].id;
+}
+
+// ---- Admin API: 멤버를 조직에서 완전히 제거 ("팀에서 제거" = 라이선스 "해지"에 해당) ----
+// 참고: https://platform.claude.com/docs/en/manage-claude/user-management#remove-a-member (write:members 스코프 필요)
+function removeClaudeMember(adminApiKey, userId) {
+  const url = 'https://api.anthropic.com/v1/organizations/users/' + encodeURIComponent(userId);
+  const resp = UrlFetchApp.fetch(url, {
+    method: 'delete',
+    headers: { 'x-api-key': adminApiKey, 'anthropic-version': '2023-06-01' },
+    muteHttpExceptions: true
+  });
+  const code = resp.getResponseCode();
+  if (code !== 200) {
+    throw new Error('멤버 제거 실패 (HTTP ' + code + '): ' + resp.getContentText().slice(0, 300));
+  }
+  return true;
+}
+
+function markLicenseHandledV2(params) {
+  const email = params && params.myEmail;
+  const type = params && params.myAction;
+  const claudeConfig = getClaudeConfig();
+  // 멤버 초대/삭제는 write:members(+read:members) 스코프를 가진 전용 키("License_API키")를 우선 사용.
+  // 따로 안 만들어뒀으면 Admin_API키로 대체 시도 (그 키에 해당 스코프가 있는 경우에만 동작함)
+  const licenseKey = claudeConfig.licenseApiKey || claudeConfig.adminApiKey;
+
+  if (!licenseKey) {
+    throw new Error('Claude_Config에 "License_API키"(또는 "Admin_API키")가 설정되지 않아 관리자콘솔에 반영할 수 없습니다.');
+  }
+
+  if (type === 'grant') {
+    createClaudeInvite(licenseKey, email, 'user'); // 실패 시 여기서 예외 발생 → 아래 시트 체크로 넘어가지 않음
+  } else if (type === 'revoke') {
+    const userId = findClaudeUserIdByEmail(licenseKey, email);
+    if (!userId) {
+      throw new Error('해당 이메일로 조직 멤버를 찾지 못했습니다 (이미 제거되었을 수 있습니다).');
+    }
+    removeClaudeMember(licenseKey, userId); // "팀에서 제거"와 동일한 동작 (조직에서 완전히 삭제)
+  }
+
+  // ---- 2) 관리자콘솔 반영이 성공했을 때만 시트의 완료 체크를 기록 ----
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const empSheet = ss.getSheetByName('Employee_Master');
+  const empData = empSheet.getDataRange().getValues();
+  const empHeader = empData[0];
+  const emailCol = findColIndex(empHeader, 'Email');
+  const grantCol = findColIndex(empHeader, '라이선스부여완료');
+  const revokeCol = findColIndex(empHeader, '라이선스해지완료');
+  const targetCol = (type === 'grant') ? grantCol : revokeCol;
+
+  if (targetCol === -1) {
+    throw new Error('Employee_Master에 "' + (type === 'grant' ? '라이선스부여완료' : '라이선스해지완료') + '" 컬럼이 없습니다.');
+  }
+
+  const targetEmail = normalizeEmail(email);
+  for (let i = 1; i < empData.length; i++) {
+    if (normalizeEmail(empData[i][emailCol]) === targetEmail) {
+      const targetRange = empSheet.getRange(i + 1, targetCol + 1);
+      targetRange.setValue(true);
+      SpreadsheetApp.flush();
+      return { success: true };
+    }
+  }
+  throw new Error('해당 이메일을 Employee_Master에서 찾지 못했습니다: ' + email);
+}
+
+function findMissingInfo() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const spendSheet = ss.getSheetByName('Usage_Raw_Monthly');
+  const empInfo = buildEmployeeMap();
+
+  const spendData = spendSheet.getDataRange().getValues();
+  const spendHeader = spendData[0];
+  const sEmailCol = findColIndex(spendHeader, 'user_email');
+
+  const notRegistered = new Set();
+  for (let i = 1; i < spendData.length; i++) {
+    const email = normalizeEmail(spendData[i][sEmailCol]);
+    if (!email) continue;
+    if (empInfo.retiredEmails.has(email)) continue;
+    if (!empInfo.map[email]) notRegistered.add(email);
+  }
+
+  Logger.log('=== 미등록 (' + notRegistered.size + '명) ===');
+  Logger.log(Array.from(notRegistered).join('\n'));
+
+  SpreadsheetApp.getUi().alert('명단 확인 완료! 실행 로그를 확인하세요.');
+}
+
+function normalizeMonthLabel(raw) {
+  if (raw instanceof Date) {
+    return raw.getFullYear() + '-' + String(raw.getMonth() + 1).padStart(2, '0');
+  }
+  const s = String(raw).trim();
+  const match = s.match(/^(\d{4})[-./](\d{1,2})/);
+  if (match) return match[1] + '-' + match[2].padStart(2, '0');
+  return s;
+}
+
+// =========================================================================
+// ====  Analytics API로 직접 사용량+비용을 가져와 Usage_Raw_Monthly에 반영   ====
+// ====  (CSV 다운로드/업로드 없이 완전 자동)                                ====
+// =========================================================================
+// 참고 문서:
+//  - 사용자별 토큰 사용량: https://platform.claude.com/docs/en/api/admin/analytics/usage/list_by_user
+//  - 사용자별 비용(USD):   https://platform.claude.com/docs/en/api/admin/analytics/cost/list_by_user
+// 둘 다 read:analytics 스코프 필요 (이미 갖고 계신 키로 됩니다)
+
+// ---- Analytics API 공용 페이지네이션 호출 ----
+function fetchAllAnalyticsPages(adminApiKey, endpoint, baseParams) {
+  const allRows = [];
+  let page = null;
+  let guard = 0;
+  do {
+    let url = 'https://api.anthropic.com/v1/organizations/analytics/' + endpoint + '?' + baseParams;
+    if (page) url += '&page=' + encodeURIComponent(page);
+    const resp = UrlFetchApp.fetch(url, {
+      method: 'get',
+      headers: { 'x-api-key': adminApiKey, 'anthropic-version': '2023-06-01' },
+      muteHttpExceptions: true
+    });
+    const code = resp.getResponseCode();
+    if (code !== 200) {
+      throw new Error(endpoint + ' API 호출 실패 (HTTP ' + code + '): ' + resp.getContentText().slice(0, 300));
+    }
+    const json = JSON.parse(resp.getContentText());
+    (json.data || []).forEach(r => allRows.push(r));
+    page = json.next_page || null;
+    guard++;
+  } while (page && guard < 100); // 무한루프 방지 안전장치
+  return allRows;
+}
+
+// ---- API가 주는 제품명(소문자/언더스코어)을 기존 코드가 기대하는 표기로 변환 ----
+function mapApiProductName(raw) {
+  const m = { 'chat': 'Chat', 'claude_code': 'Claude Code', 'claude_design': 'Claude Design', 'cowork': 'Cowork', 'chat_cowork_unified': 'Cowork' };
+  return m[raw] || (raw || '기타');
+}
+
+// ---- Usage_Raw_Monthly에서 특정 월의 행만 지우고, 넘겨받은 행(객체 배열)으로 교체 ----
+// rowObjects의 각 객체는 { user_email: ..., product: ..., total_net_spend_usd: ... } 처럼
+// Usage_Raw_Monthly의 헤더명과 같은 키를 가지면 자동으로 해당 컬럼에 채워짐 (대소문자 무관, 없는 컬럼은 빈칸)
+function replaceMonthlyRowsForMonth(month, rowObjects) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const monthlySheet = ss.getSheetByName('Usage_Raw_Monthly');
+  if (!monthlySheet) throw new Error('Usage_Raw_Monthly 시트가 없습니다.');
+  const monthlyData = monthlySheet.getDataRange().getValues();
+  const monthlyHeader = monthlyData[0].map(h => String(h).trim());
+  const monthColIdx = monthlyHeader.findIndex(h => h === '월');
+  if (monthColIdx === -1) throw new Error('Usage_Raw_Monthly에 "월" 컬럼이 없습니다.');
+
+  const keepRows = [monthlyData[0]];
+  for (let i = 1; i < monthlyData.length; i++) {
+    if (normalizeMonthLabel(monthlyData[i][monthColIdx]) !== month) keepRows.push(monthlyData[i]);
+  }
+
+  rowObjects.forEach(obj => {
+    const lowerObj = {};
+    Object.keys(obj).forEach(k => { lowerObj[k.toLowerCase()] = obj[k]; });
+    const newRow = monthlyHeader.map((h, idx) => {
+      if (idx === monthColIdx) return month;
+      const val = lowerObj[h.toLowerCase()];
+      return val !== undefined ? val : '';
+    });
+    keepRows.push(newRow);
+  });
+
+  monthlySheet.clearContents();
+  monthlySheet.getRange(1, 1, keepRows.length, monthlyHeader.length).setValues(keepRows);
+}
+
+// ---- 핵심: 특정 월(YYYY-MM)의 사용량+비용을 API로 가져와 Usage_Raw_Monthly에 바로 반영 ----
+function syncClaudeMonthlyUsageFromApi(month) {
+  const claudeConfig = getClaudeConfig();
+  const apiKey = claudeConfig.analyticsApiKey || claudeConfig.adminApiKey;
+  if (!apiKey) throw new Error('Admin_API키(또는 Analytics_API키)가 설정되지 않았습니다.');
+
+  const m = String(month).match(/^(\d{4})-(\d{2})$/);
+  if (!m) throw new Error('월 형식이 올바르지 않습니다 (예: 2026-10)');
+  const year = parseInt(m[1], 10), mon = parseInt(m[2], 10);
+  const startDate = new Date(Date.UTC(year, mon - 1, 1));
+  const nextMonthStart = new Date(Date.UTC(year, mon, 1));
+  const now = new Date();
+  const endDate = nextMonthStart < now ? nextMonthStart : now; // 이번 달이면 "지금까지"만 조회
+
+  const baseParams = 'starting_at=' + encodeURIComponent(startDate.toISOString()) +
+    '&ending_at=' + encodeURIComponent(endDate.toISOString()) +
+    '&limit=1000&group_by[]=model&group_by[]=product';
+
+  const costRows = fetchAllAnalyticsPages(apiKey, 'user_cost_report', baseParams);
+  const usageRows = fetchAllAnalyticsPages(apiKey, 'user_usage_report', baseParams);
+
+  // 사용자+제품+모델 단위로 비용(cost_report)과 사용량(usage_report) 두 응답을 하나로 합침
+  const merged = {};
+  function keyOf(userId, product, model) { return userId + '|' + product + '|' + model; }
+
+  costRows.forEach(r => {
+    const actor = r.actor || r;
+    const userId = actor.user_id || '';
+    const email = actor.email_address || actor.email || '';
+    const k = keyOf(userId, r.product || '', r.model || '');
+    if (!merged[k]) merged[k] = { email: email, userId: userId, product: r.product || '', model: r.model || '', requests: 0, promptTokens: 0, completionTokens: 0, netSpend: 0 };
+    merged[k].netSpend += (Number(r.amount) || 0) / 100; // amount는 센트 단위 문자열 → 달러로 변환
+    if (email) merged[k].email = email;
+  });
+
+  usageRows.forEach(r => {
+    const actor = r.actor || r;
+    const userId = actor.user_id || '';
+    const email = actor.email_address || actor.email || '';
+    const k = keyOf(userId, r.product || '', r.model || '');
+    if (!merged[k]) merged[k] = { email: email, userId: userId, product: r.product || '', model: r.model || '', requests: 0, promptTokens: 0, completionTokens: 0, netSpend: 0 };
+    merged[k].requests += Number(r.requests) || 0;
+    merged[k].completionTokens += Number(r.output_tokens) || 0;
+    const cc = r.cache_creation || {};
+    merged[k].promptTokens += (Number(r.uncached_input_tokens) || 0) + (Number(r.cache_read_input_tokens) || 0) +
+      (Number(cc.ephemeral_5m_input_tokens) || 0) + (Number(cc.ephemeral_1h_input_tokens) || 0);
+    if (email) merged[k].email = email;
+  });
+
+  const newRows = Object.values(merged)
+    .filter(r => r.email) // 이메일 없는(조직 서비스 사용량 등) 행은 제외
+    .map(r => ({
+      user_email: r.email,
+      product: mapApiProductName(r.product),
+      model: r.model,
+      total_requests: r.requests,
+      total_prompt_tokens: Math.round(r.promptTokens),
+      total_completion_tokens: Math.round(r.completionTokens),
+      total_net_spend_usd: Math.round(r.netSpend * 100) / 100,
+      user_id: r.userId
+    }));
+
+  replaceMonthlyRowsForMonth(month, newRows);
+  return { month: month, rowCount: newRows.length };
+}
+
+// ---- 메뉴에서 호출: 원하는 월을 입력받아 API로 즉시 동기화 ----
+function syncClaudeMonthlyUsageFromApiMenu() {
+  const ui = SpreadsheetApp.getUi();
+  const currentMonth = Utilities.formatDate(new Date(), 'UTC', 'yyyy-MM');
+  const resp = ui.prompt(
+    'Claude 사용량 API 동기화',
+    '어느 달을 동기화할까요? (예: 2026-10)\n\n빈칸으로 두면 이번 달(' + currentMonth + ')로 처리됩니다.',
+    ui.ButtonSet.OK_CANCEL
+  );
+  if (resp.getSelectedButton() !== ui.Button.OK) return;
+  let month = resp.getResponseText().trim();
+  if (!month) month = currentMonth;
+
+  try {
+    const result = syncClaudeMonthlyUsageFromApi(month);
+    ui.alert('✅ "' + result.month + '" 월 사용량 동기화 완료!\n\n' + result.rowCount + '개 행이 Usage_Raw_Monthly에 반영되었습니다.');
+  } catch (e) {
+    ui.alert('❌ 동기화 실패: ' + e.message);
+  }
+}
+
+
+function getMonthlyRawMonths() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Usage_Raw_Monthly');
+  if (!sheet) return [];
+
+  const data = sheet.getDataRange().getValues();
+  if (data.length < 2) return [];
+  const header = data[0];
+  const monthCol = findColIndex(header, '월');
+  if (monthCol === -1) return [];
+
+  const months = new Set();
+  for (let i = 1; i < data.length; i++) {
+    const m = normalizeMonthLabel(data[i][monthCol]);
+    if (m) months.add(m);
+  }
+  return Array.from(months).sort();
+}
+
+function getMonthlyReport(month) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Usage_Raw_Monthly');
+  if (!sheet) throw new Error('Usage_Raw_Monthly 시트가 없습니다.');
+
+  const data = sheet.getDataRange().getValues();
+  const header = data[0];
+  const monthCol = findColIndex(header, '월');
+  if (monthCol === -1) throw new Error('Usage_Raw_Monthly에 "월" 컬럼을 찾을 수 없습니다.');
+
+  const filtered = [header];
+  for (let i = 1; i < data.length; i++) {
+    if (normalizeMonthLabel(data[i][monthCol]) === month) filtered.push(data[i]);
+  }
+  if (filtered.length === 1) throw new Error('"' + month + '" 월의 데이터를 찾을 수 없습니다.');
+
+  const empInfo = buildEmployeeMap();
+  const result = aggregateClaudeRows(filtered, empInfo);
+  result.month = month;
+  return result;
+}
+
+function getClaudeMonthlyDetailReport(month) {
+  const empInfo = buildEmployeeMap();
+  const claudeConfig = getClaudeConfig();
+  const claudeData = getMonthlyReport(month);
+  const summaryReport = getClaudeSummaryReport(empInfo.map, claudeData, claudeConfig.limitPerUserUSD);
+  return { month: month, persons: claudeData.persons, summaryReport: summaryReport };
+}
+
+// ---- 공용 도우미: "YYYY-MM"에서 한 달 전 "YYYY-MM"을 계산 (연도 넘어가는 경우도 처리) ----
+function getPrevMonthLabel(month) {
+  const m = String(month).match(/^(\d{4})-(\d{1,2})$/);
+  if (!m) return null;
+  let year = parseInt(m[1], 10);
+  let mon = parseInt(m[2], 10) - 1;
+  if (mon < 1) { mon = 12; year -= 1; }
+  return year + '-' + String(mon).padStart(2, '0');
+}
+
+// ---- 상단 KPI: 특정 월의 Claude 사용금액/활성인원 + 전월 대비 비교 (웹앱에서 호출) ----
+function getClaudeKpiForMonth(month) {
+  const claudeData = getMonthlyReport(month);
+  const result = {
+    month: month,
+    spend: claudeData.totalSpend,
+    activeUsers: claudeData.persons.length,
+    prevMonth: null,
+    prevSpend: null
+  };
+  const prevMonth = getPrevMonthLabel(month);
+  if (prevMonth) {
+    try {
+      const prevData = getMonthlyReport(prevMonth);
+      result.prevMonth = prevMonth;
+      result.prevSpend = prevData.totalSpend;
+    } catch (e) {
+      // 전월 데이터 없음 - 비교 없이 진행
+    }
+  }
+  return result;
+}
+
+// ---- 상단 KPI: 특정 월의 ChatGPT 사용금액/활성인원 + 전월 대비 비교 (웹앱에서 호출) ----
+function getChatGPTKpiForMonth(month) {
+  const chatgptData = getChatGPTMonthlyReport(month);
+  const result = {
+    month: month,
+    spend: chatgptData.totalSpend,
+    activeUsers: chatgptData.persons.length,
+    prevMonth: null,
+    prevSpend: null
+  };
+  const prevMonth = getPrevMonthLabel(month);
+  if (prevMonth) {
+    try {
+      const prevData = getChatGPTMonthlyReport(prevMonth);
+      result.prevMonth = prevMonth;
+      result.prevSpend = prevData.totalSpend;
+    } catch (e) {
+      // 전월 데이터 없음 - 비교 없이 진행
+    }
+  }
+  return result;
+}
+
+// =========================================================================
+// ====  Admin API 연동 (Claude Spend Limits API / Analytics API)        ====
+// =========================================================================
+// 참고 문서:
+//  - Spend Limits API: https://platform.claude.com/docs/en/manage-claude/spend-limits-api
+//  - Analytics API:    https://platform.claude.com/docs/en/manage-claude/analytics-api
+// 둘 다 claude.ai > 조직 설정 > API 에서 만드는 Admin API 키(sk-ant-admin...)를 사용합니다.
+// 키를 만들 때 반드시 두 스코프를 함께 선택하세요: read:spend_limits, read:analytics
+// =========================================================================
+
+// ---- Spend Limits API: 전체 멤버의 "현재 적용 중인 한도"를 전부 가져옴 (페이지네이션 처리) ----
+function fetchClaudeSpendLimitsEffective(adminApiKey) {
+  const allRows = [];
+  let page = null;
+  let guard = 0;
+  do {
+    let url = 'https://api.anthropic.com/v1/organizations/spend_limits/effective?limit=100';
+    if (page) url += '&page=' + encodeURIComponent(page);
+    const resp = UrlFetchApp.fetch(url, {
+      method: 'get',
+      headers: { 'x-api-key': adminApiKey, 'anthropic-version': '2023-06-01' },
+      muteHttpExceptions: true
+    });
+    const code = resp.getResponseCode();
+    if (code !== 200) {
+      throw new Error('Spend Limits API 호출 실패 (HTTP ' + code + '): ' + resp.getContentText().slice(0, 300));
+    }
+    const json = JSON.parse(resp.getContentText());
+    (json.data || []).forEach(row => allRows.push(row));
+    page = json.next_page || null;
+    guard++;
+  } while (page && guard < 50); // 무한루프 방지 안전장치
+  return allRows;
+}
+
+// ---- Employee_Master K열(개인별 한도)을 Spend Limits API 결과로 채움 ----
+// amount는 센트 단위 문자열이라 100으로 나눠서 달러로 변환. null(무제한)은 "무제한"으로 표기
+function syncClaudePerUserLimits(adminApiKey) {
+  const rows = fetchClaudeSpendLimitsEffective(adminApiKey);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const empSheet = ss.getSheetByName('Employee_Master');
+  const empData = empSheet.getDataRange().getValues();
+  const empHeader = empData[0];
+  const emailCol = findColIndex(empHeader, 'Email');
+  if (emailCol === -1) throw new Error('Employee_Master에 Email 컬럼을 찾을 수 없습니다.');
+
+  const limitByEmail = {};
+  rows.forEach(r => {
+    const email = (r.actor && r.actor.email_address) ? normalizeEmail(r.actor.email_address) : null;
+    if (!email) return;
+    limitByEmail[email] = (r.amount === null || r.amount === undefined) ? null : (Number(r.amount) / 100);
+  });
+
+  const K_COL = 11; // K열 = "개인별 한도"
+  let updatedCount = 0;
+  for (let i = 1; i < empData.length; i++) {
+    const email = normalizeEmail(empData[i][emailCol]);
+    if (!email || !(email in limitByEmail)) continue;
+    const val = limitByEmail[email];
+    empSheet.getRange(i + 1, K_COL).setValue(val === null ? '무제한' : val);
+    updatedCount++;
+  }
+  return { totalFromApi: rows.length, updatedCount: updatedCount };
+}
+
+// ---- Analytics API: 가장 최근 가용일(보통 1일 지연)의 "현재 할당된 시트수" 조회 ----
+// 실제 지연일수는 1일일 때도, 2일 이상일 때도 있어서 고정하지 않고
+// 너무 최근 날짜를 요청해 실패하면 API가 에러 메시지로 알려주는 "최신 가용 날짜"를 읽어서 그 날짜로 한 번 더 시도함
+function callClaudeAnalyticsSummaries(adminApiKey, dateStr) {
+  const url = 'https://api.anthropic.com/v1/organizations/analytics/summaries?starting_date=' + dateStr;
+  return UrlFetchApp.fetch(url, {
+    method: 'get',
+    headers: { 'x-api-key': adminApiKey, 'anthropic-version': '2023-06-01' },
+    muteHttpExceptions: true
+  });
+}
+
+function fetchClaudeAssignedSeatCount(adminApiKey) {
+  let d = new Date();
+  d.setDate(d.getDate() - 1); // 우선 어제 날짜로 시도 (보통 1일 지연)
+  let dateStr = Utilities.formatDate(d, 'UTC', 'yyyy-MM-dd');
+  let resp = callClaudeAnalyticsSummaries(adminApiKey, dateStr);
+  let code = resp.getResponseCode();
+
+  if (code === 400) {
+    // "Latest available data for this query is YYYY-MM-DD." 메시지에서 실제 최신 가용 날짜를 읽어 재시도
+    const bodyText = resp.getContentText();
+    const m = bodyText.match(/Latest available data for this query is (\d{4}-\d{2}-\d{2})/);
+    if (m) {
+      resp = callClaudeAnalyticsSummaries(adminApiKey, m[1]);
+      code = resp.getResponseCode();
+    }
+  }
+
+  if (code !== 200) {
+    throw new Error('Analytics Summaries API 호출 실패 (HTTP ' + code + '): ' + resp.getContentText().slice(0, 300));
+  }
+  const json = JSON.parse(resp.getContentText());
+  const list = json.data || json.summaries || [];
+  if (list.length === 0) throw new Error('해당 날짜의 집계 데이터가 아직 없습니다.');
+  return list[list.length - 1].assigned_seat_count;
+}
+
+// ---- 진단용: Analytics API가 실제로 어떤 값을 주는지 가공 없이 그대로 보여줌 ----
+// (관리자콘솔에 보이는 "사용 중" 숫자와 비교해보기 위함)
+function debugClaudeSeatSync() {
+  const ui = SpreadsheetApp.getUi();
+  const claudeConfig = getClaudeConfig();
+  const keyToUse = claudeConfig.analyticsApiKey || claudeConfig.adminApiKey; // Analytics 전용 키가 있으면 그것을 우선 사용
+  if (!keyToUse) {
+    ui.alert('Claude_Config에 "Admin_API키"(또는 "Analytics_API키")가 설정되지 않았습니다.');
+    return;
+  }
+
+  // 최근 7일치를 조회해서 전부 비교 (7일 전은 지연일수와 무관하게 항상 가용한 날짜이므로 재시도 불필요)
+  const d = new Date();
+  d.setDate(d.getDate() - 7);
+  const startStr = Utilities.formatDate(d, 'UTC', 'yyyy-MM-dd');
+  const resp = callClaudeAnalyticsSummaries(keyToUse, startStr);
+  const code = resp.getResponseCode();
+  const bodyText = resp.getContentText();
+  Logger.log('=== Analytics Summaries 원본 응답 (HTTP ' + code + ') ===');
+  Logger.log(bodyText);
+
+  if (code !== 200) {
+    ui.alert('API 호출 실패 (HTTP ' + code + ')\n\n' + bodyText.slice(0, 500) + '\n\n(전체 내용은 실행 기록(Logger)에서 확인 가능)');
+    return;
+  }
+
+  const json = JSON.parse(bodyText);
+  const list = json.data || json.summaries || [];
+  if (list.length === 0) {
+    ui.alert('해당 기간에 데이터가 없습니다.');
+    return;
+  }
+
+  // 날짜별 assigned_seat_count를 전부 나열 (최근 날짜가 맨 아래)
+  const lines = list.map(row => {
+    const dateLabel = String(row.starting_at).slice(0, 10);
+    return dateLabel + '  →  assigned_seat_count: ' + row.assigned_seat_count +
+      '  (활성사용자 DAU: ' + row.daily_active_user_count + ', 대기초대: ' + row.pending_invite_count + ')';
+  });
+
+  ui.alert(
+    'Analytics API 원본 값 (날짜별)\n\n' + lines.join('\n') +
+    '\n\n※ 관리자콘솔 "시트 배정 현황" 화면의 "사용 중" 숫자(예: 389)와 비교해주세요.\n' +
+    '값이 다르다면 캡처해서 공유해주시면 원인을 바로 찾아보겠습니다.'
+  );
+}
+
+// ---- Claude_Config "할당시트수" 행을 실제 API 값으로 갱신 ----
+function syncClaudeAssignedSeats(adminApiKey) {
+  const seatCount = fetchClaudeAssignedSeatCount(adminApiKey);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Claude_Config');
+  const data = sheet.getDataRange().getValues();
+  let found = false;
+  for (let i = 1; i < data.length; i++) {
+    if (String(data[i][0]).trim() === '할당시트수') {
+      sheet.getRange(i + 1, 2).setValue(seatCount);
+      found = true;
+      break;
+    }
+  }
+  if (!found) sheet.appendRow(['할당시트수', seatCount]);
+  return seatCount;
+}
+
+// ---- 메뉴에서 호출: Claude 개인별 한도 + 할당시트수 한번에 동기화 ----
+// ---- UI(알림창) 없이 핵심 동기화만 수행하고 결과 문자열을 반환 (자동 트리거에서도 안전하게 호출 가능) ----
+function syncClaudeAdminDataCore() {
+  const claudeConfig = getClaudeConfig();
+  if (!claudeConfig.adminApiKey) {
+    return '❌ Admin_API키가 설정되지 않아 건너뜀';
+  }
+
+  let resultMsg = '';
+  try {
+    const limitResult = syncClaudePerUserLimits(claudeConfig.adminApiKey);
+    resultMsg += '✅ 개인별 한도(K열): ' + limitResult.updatedCount + '/' + limitResult.totalFromApi + '명 반영. ';
+  } catch (e) {
+    resultMsg += '❌ 개인별 한도 실패: ' + e.message + '. ';
+  }
+  try {
+    const seatCount = syncClaudeAssignedSeats(claudeConfig.analyticsApiKey || claudeConfig.adminApiKey);
+    resultMsg += '✅ 할당 시트수: ' + seatCount + '석.';
+  } catch (e) {
+    resultMsg += '❌ 시트수 실패: ' + e.message + '.';
+  }
+  return resultMsg;
+}
+
+// ---- 메뉴에서 호출: 위 Core를 실행하고 결과를 알림창으로 보여줌 ----
+function syncClaudeAdminData() {
+  const ui = SpreadsheetApp.getUi();
+  const claudeConfig = getClaudeConfig();
+  if (!claudeConfig.adminApiKey) {
+    ui.alert(
+      'Admin API 키가 설정되지 않았습니다.\n\n' +
+      'Claude_Config 시트에 다음 행을 추가해주세요:\n' +
+      '  A열: Admin_API키   B열: (발급받은 키를 그대로 붙여넣기)\n\n' +
+      '키는 claude.ai > 조직 설정 > API 에서 발급하며,\n' +
+      '발급 시 반드시 "read:spend_limits"와 "read:analytics" 두 스코프를 함께 선택해주세요.'
+    );
+    return;
+  }
+  const resultMsg = syncClaudeAdminDataCore();
+  ui.alert('Claude Admin 데이터 동기화 결과\n\n' + resultMsg);
+}
+
+// =========================================================================
+// ====  Admin API 연동 (ChatGPT Spend Controls API) — ⚠️ 베스트에핏 구현   ====
+// =========================================================================
+// 주의: OpenAI의 ChatGPT Enterprise/Edu "Spend Controls API"는
+// 베이스 URL(https://api.chatgpt.com/v1)과 필요한 스코프명(chatgpt.enterprise.usage_limit.read 등)은
+// 공식 문서로 확인했지만, 정확한 엔드포인트 경로/응답 JSON 구조까지는 외부에서 100% 확인하지
+// 못했습니다. 아래는 공식 안내를 토대로 한 최선의 추정 구현입니다.
+// 실제 Admin 키로 처음 실행했을 때 오류 메시지(HTTP 코드 + 응답 본문)가 그대로 알림창에
+// 나오도록 해두었으니, 그 내용을 공유해주시면 바로 정확한 경로/형식으로 고치겠습니다.
+// =========================================================================
+
+function fetchChatGPTUsageLimits(adminApiKey, workspaceId) {
+  const url = 'https://api.chatgpt.com/v1/workspaces/' + encodeURIComponent(workspaceId) + '/usage_limits';
+  const resp = UrlFetchApp.fetch(url, {
+    method: 'get',
+    headers: { 'Authorization': 'Bearer ' + adminApiKey },
+    muteHttpExceptions: true
+  });
+  const code = resp.getResponseCode();
+  if (code !== 200) {
+    throw new Error('ChatGPT Usage Limits API 호출 실패 (HTTP ' + code + '): ' + resp.getContentText().slice(0, 300));
+  }
+  const json = JSON.parse(resp.getContentText());
+  return json.data || json.users || json.members || [];
+}
+
+// ---- Employee_Master L열(ChatGPT 개인별 한도)을 채움 (Claude K열과 겹치지 않게 별도 열 사용) ----
+function syncChatGPTPerUserLimits(adminApiKey, workspaceId) {
+  const rows = fetchChatGPTUsageLimits(adminApiKey, workspaceId);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const empSheet = ss.getSheetByName('Employee_Master');
+  const empData = empSheet.getDataRange().getValues();
+  const empHeader = empData[0];
+  const emailCol = findColIndex(empHeader, 'Email');
+  if (emailCol === -1) throw new Error('Employee_Master에 Email 컬럼을 찾을 수 없습니다.');
+
+  const limitByEmail = {};
+  rows.forEach(r => {
+    const email = r.email || (r.user && r.user.email) || null;
+    const limit = (r.limit !== undefined) ? r.limit : (r.usage_limit !== undefined ? r.usage_limit : null);
+    if (!email) return;
+    limitByEmail[normalizeEmail(email)] = limit;
+  });
+
+  const L_COL = 12; // L열 = ChatGPT 개인별 한도
+  let updatedCount = 0;
+  for (let i = 1; i < empData.length; i++) {
+    const email = normalizeEmail(empData[i][emailCol]);
+    if (!email || !(email in limitByEmail)) continue;
+    empSheet.getRange(i + 1, L_COL).setValue(limitByEmail[email]);
+    updatedCount++;
+  }
+  return { totalFromApi: rows.length, updatedCount: updatedCount };
+}
+
+// ---- ChatGPT_Config "엔터프라이즈_시트수" 행을 실제 API 값으로 갱신 ----
+function syncChatGPTAssignedSeats(adminApiKey, workspaceId) {
+  const url = 'https://api.chatgpt.com/v1/workspaces/' + encodeURIComponent(workspaceId);
+  const resp = UrlFetchApp.fetch(url, {
+    method: 'get',
+    headers: { 'Authorization': 'Bearer ' + adminApiKey },
+    muteHttpExceptions: true
+  });
+  const code = resp.getResponseCode();
+  if (code !== 200) {
+    throw new Error('ChatGPT Workspace API 호출 실패 (HTTP ' + code + '): ' + resp.getContentText().slice(0, 300));
+  }
+  const json = JSON.parse(resp.getContentText());
+  const seatCount = json.seat_count || json.assigned_seats || json.member_count || null;
+  if (seatCount === null) {
+    throw new Error('응답에서 시트수 필드를 찾지 못했습니다. (받은 응답: ' + resp.getContentText().slice(0, 300) + ')');
+  }
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('ChatGPT_Config');
+  const data = sheet.getDataRange().getValues();
+  let found = false;
+  for (let i = 1; i < data.length; i++) {
+    if (String(data[i][0]).trim() === '엔터프라이즈_시트수') {
+      sheet.getRange(i + 1, 2).setValue(seatCount);
+      found = true;
+      break;
+    }
+  }
+  if (!found) sheet.appendRow(['엔터프라이즈_시트수', seatCount]);
+  return seatCount;
+}
+
+// ---- UI(알림창) 없이 핵심 동기화만 수행하고 결과 문자열을 반환 (자동 트리거에서도 안전하게 호출 가능) ----
+function syncChatGPTAdminDataCore() {
+  const cfg = getChatGPTConfig();
+  if (!cfg.adminApiKey || !cfg.workspaceId) {
+    return '❌ Admin_API키 또는 워크스페이스ID가 설정되지 않아 건너뜀';
+  }
+
+  let resultMsg = '';
+  try {
+    const r = syncChatGPTPerUserLimits(cfg.adminApiKey, cfg.workspaceId);
+    resultMsg += '✅ 개인별 한도(L열): ' + r.updatedCount + '/' + r.totalFromApi + '명 반영. ';
+  } catch (e) {
+    resultMsg += '❌ 개인별 한도 실패: ' + e.message + '. ';
+  }
+  try {
+    const seatCount = syncChatGPTAssignedSeats(cfg.adminApiKey, cfg.workspaceId);
+    resultMsg += '✅ 엔터프라이즈 시트수: ' + seatCount + '석.';
+  } catch (e) {
+    resultMsg += '❌ 시트수 실패: ' + e.message + '.';
+  }
+  return resultMsg;
+}
+
+// ---- 메뉴에서 호출: 위 Core를 실행하고 결과를 알림창으로 보여줌 ----
+function syncChatGPTAdminData() {
+  const ui = SpreadsheetApp.getUi();
+  const cfg = getChatGPTConfig();
+  if (!cfg.adminApiKey || !cfg.workspaceId) {
+    ui.alert(
+      'Admin API 키 또는 워크스페이스ID가 설정되지 않았습니다.\n\n' +
+      'ChatGPT_Config 시트에 다음 행을 추가해주세요:\n' +
+      '  A열: Admin_API키    B열: (발급받은 키를 그대로 붙여넣기)\n' +
+      '  A열: 워크스페이스ID  B열: (ChatGPT 관리자 콘솔에서 확인한 워크스페이스 ID)\n\n' +
+      '키는 ChatGPT Admin Console > Credentials > Admin keys 에서 발급하며,\n' +
+      '"Usage limits" 권한(읽기)을 선택해주세요.'
+    );
+    return;
+  }
+  const resultMsg = syncChatGPTAdminDataCore();
+  ui.alert('ChatGPT Admin 데이터 동기화 결과\n\n' + resultMsg);
+}
+
+// =========================================================================
+// ====  매일 자동 동기화 (시간 기반 트리거)                                ====
+// =========================================================================
+
+// ---- 트리거가 매일 실제로 호출하는 함수: Claude + ChatGPT 둘 다 조용히(알림창 없이) 동기화 ----
+function dailyAdminSyncAll() {
+  const ts = new Date().toLocaleString('ko-KR');
+  const claudeResult = syncClaudeAdminDataCore();
+  const gptResult = syncChatGPTAdminDataCore();
+
+  // 이번 달 사용량+비용도 API로 매일 다시 가져와서 덮어씀 (CSV 업로드 불필요, 월이 바뀌면 자동으로 새 달로 넘어감)
+  let usageResult = '';
+  try {
+    const currentMonth = Utilities.formatDate(new Date(), 'UTC', 'yyyy-MM');
+    const r = syncClaudeMonthlyUsageFromApi(currentMonth);
+    usageResult = '✅ ' + r.month + ' 사용량: ' + r.rowCount + '행 반영.';
+  } catch (e) {
+    usageResult = '❌ 사용량 동기화 실패: ' + e.message;
+  }
+
+  Logger.log('=== 자동 동기화 결과 (' + ts + ') ===');
+  Logger.log('[Claude 한도/시트수] ' + claudeResult);
+  Logger.log('[Claude 사용량] ' + usageResult);
+  Logger.log('[ChatGPT] ' + gptResult);
+
+  writeLastSyncStatus('Claude_Config', ts, claudeResult + ' / ' + usageResult);
+  writeLastSyncStatus('ChatGPT_Config', ts, gptResult);
+}
+
+// ---- 각 Config 시트에 "마지막자동동기화" 행으로 결과를 남김 (실행 기록 안 열어봐도 시트에서 바로 확인 가능) ----
+function writeLastSyncStatus(sheetName, ts, resultMsg) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(sheetName);
+  if (!sheet) return;
+  const data = sheet.getDataRange().getValues();
+  const combined = ts + ' - ' + resultMsg;
+  for (let i = 1; i < data.length; i++) {
+    if (String(data[i][0]).trim() === '마지막자동동기화') {
+      sheet.getRange(i + 1, 2).setValue(combined);
+      return;
+    }
+  }
+  sheet.appendRow(['마지막자동동기화', combined]);
+}
+
+// ---- 메뉴에서 호출: 매일 1회 자동 동기화 트리거 설정 (최초 1번만 실행하면 됨) ----
+function setupDailySyncTrigger() {
+  const triggers = ScriptApp.getProjectTriggers();
+  triggers.forEach(t => {
+    if (t.getHandlerFunction() === 'dailyAdminSyncAll') ScriptApp.deleteTrigger(t); // 중복 생성 방지
+  });
+  ScriptApp.newTrigger('dailyAdminSyncAll')
+    .timeBased()
+    .everyDays(1)
+    .atHour(3) // 새벽 3시 전후 (Apps Script 특성상 ±1시간 정도 오차가 있을 수 있음)
+    .create();
+  SpreadsheetApp.getUi().alert(
+    '✅ 매일 자동 동기화가 설정되었습니다!\n\n' +
+    '매일 새벽 3시경 Claude + ChatGPT 개인별 한도/시트수가 자동으로 동기화됩니다.\n' +
+    '결과는 각 Config 시트의 "마지막자동동기화" 행에서 확인할 수 있습니다.\n\n' +
+    '끄고 싶으시면 "AI사용량관리 → ⏰ 자동 동기화 끄기" 메뉴를 눌러주세요.'
+  );
+}
+
+// ---- 메뉴에서 호출: 자동 동기화 끄기 ----
+function removeDailySyncTrigger() {
+  const triggers = ScriptApp.getProjectTriggers();
+  let removed = 0;
+  triggers.forEach(t => {
+    if (t.getHandlerFunction() === 'dailyAdminSyncAll') {
+      ScriptApp.deleteTrigger(t);
+      removed++;
+    }
+  });
+  SpreadsheetApp.getUi().alert(removed > 0 ? '자동 동기화를 껐습니다.' : '설정되어 있던 자동 동기화가 없었습니다.');
+}
+
+// ---- 웹앱 진입점 ----
+function doGet() {
+  const data = getDashboardData();
+  const template = HtmlService.createTemplateFromFile('index');
+  template.dataJson = JSON.stringify(data);
+  return template.evaluate()
+    .setTitle('AI 사용량 관리 대시보드')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}

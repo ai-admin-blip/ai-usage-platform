@@ -1,0 +1,1785 @@
+index.html
+
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <meta charset="UTF-8">
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        font-family: 'Noto Sans KR', 'Malgun Gothic', Arial, sans-serif;
+        background: #f4f4f4;
+        margin: 0;
+        padding: 0;
+        color: #1a1a1a;
+      }
+      .header {
+        background: #000000;
+        color: #ffffff;
+        padding: 24px 32px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .header h1 { margin: 0; font-size: 22px; font-weight: 700; }
+      .header p { margin: 6px 0 0; font-size: 12px; color: #bbbbbb; }
+      .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+      .btn {
+        background: #ffffff; color: #000000; border: none;
+        padding: 9px 16px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer;
+      }
+      .btn:hover { background: #dddddd; }
+      .btn.active-currency { background: #ffd700; }
+
+      .container { max-width: 1200px; margin: 0 auto; padding: 0 24px 60px; }
+
+      .kpi-wrap { display: flex; gap: 14px; margin-top: -22px; flex-wrap: wrap; }
+      .kpi-group {
+        flex: 1;
+        min-width: 300px;
+        display: grid;
+        gap: 10px;
+        padding: 14px;
+        border-radius: 10px;
+      }
+      .kpi-group.claude-group { grid-template-columns: repeat(3, 1fr); background: #eeeeee; border: 1px solid #cccccc; }
+      .kpi-group.chatgpt-group { grid-template-columns: repeat(3, 1fr); background: #e6f3f0; border: 1px solid #74aa9c; }
+      .kpi-group-title { grid-column: 1 / -1; font-size: 11px; font-weight: 700; color: #555; margin-bottom: -2px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .kpi-group.claude-group .kpi-group-title { color: #000; }
+      .kpi-group.chatgpt-group .kpi-group-title { color: #1a7f65; }
+      .kpi-month-select { font-size: 11px; padding: 2px 6px; border-radius: 4px; border: 1px solid #ccc; }
+      .kpi-card { background: #ffffff; border-radius: 8px; padding: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); text-align: center; }
+      .kpi-label { font-size: 10.5px; color: #888; margin-bottom: 6px; }
+      .kpi-value { font-size: 16px; font-weight: 700; color: #000; }
+      .kpi-sub { font-size: 10px; color: #999; margin-top: 2px; }
+
+      .filter-row { display: flex; gap: 10px; margin: 22px 0 0; flex-wrap: wrap; align-items: center; }
+      .filter-row select, .filter-row input {
+        padding: 9px 12px; font-size: 13px; border: 1px solid #ccc; border-radius: 6px;
+      }
+      .filter-row input#searchBox { flex: 1; min-width: 200px; }
+      .filter-row input#searchBoxGpt { flex: 1; min-width: 200px; }
+      .tab-month-wrap {
+        display: flex; align-items: center; gap: 8px; width: 100%;
+        background: #fffbe6; border: 1px solid #f0d978; border-radius: 6px; padding: 8px 12px; margin: 22px 0 0;
+      }
+      .tab-month-wrap label { font-size: 13px; font-weight: 600; color: #5a4a00; }
+      .tab-month-wrap select { padding: 7px 10px; font-size: 13px; border: 1px solid #e0c550; border-radius: 6px; }
+      .tab-month-wrap .month-hint { font-size: 11.5px; color: #8a7a20; }
+
+      .tool-tab-wrap { display: flex; gap: 8px; margin: 22px 0 10px; }
+      .tool-tab-btn {
+        background: #ffffff; border: 2px solid #000000; padding: 10px 22px;
+        border-radius: 6px; font-size: 15px; font-weight: 700; cursor: pointer;
+      }
+      .tool-tab-btn.active { background: #000000; color: #ffffff; }
+      .tool-tab-btn.chatgpt.active { background: #74aa9c; border-color: #74aa9c; }
+
+      .tab-wrap { display: flex; gap: 8px; margin: 14px 0 14px; }
+      .tab-btn { background: #ffffff; border: 1px solid #ccc; padding: 10px 18px; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; }
+      .tab-btn.active { background: #000000; color: #ffffff; border-color: #000000; }
+
+      .layout { display: flex; gap: 18px; align-items: flex-start; margin-top: 14px; }
+      .sidebar { width: 200px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; }
+      .side-card { background: #ffffff; border-radius: 8px; padding: 14px; box-shadow: 0 1px 5px rgba(0,0,0,0.08); }
+      .side-label { font-size: 11px; color: #888; margin-bottom: 4px; }
+      .side-value { font-size: 17px; font-weight: 700; }
+      .main { flex: 1; min-width: 0; }
+
+      .table-scroll { max-height: 560px; overflow-y: auto; overflow-x: auto; background: #ffffff; box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+      table { border-collapse: collapse; width: 100%; min-width: 480px; }
+      thead th {
+        position: sticky; top: 0; z-index: 3;
+        background: #000000; color: #ffffff; padding: 12px 14px; font-size: 13px; text-align: left; font-weight: 600;
+      }
+      td { padding: 10px 14px; font-size: 14px; border-bottom: 1px solid #eeeeee; height: 20px; }
+      td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      td.center { text-align: center; }
+
+      tr.rank-1, tr.rank-2, tr.rank-3 { position: sticky; z-index: 2; }
+      tr.rank-1 { background: #000000 !important; color: #ffffff; font-weight: 700; top: 42px; }
+      tr.rank-2 { background: #404040 !important; color: #ffffff; font-weight: 700; top: 84px; }
+      tr.rank-3 { background: #808080 !important; color: #ffffff; font-weight: 700; top: 126px; }
+      tr.even-row { background: #f8f8f8; }
+
+      .bar-cell { position: relative; }
+      .bar-bg { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(0,0,0,0.08); z-index: 0; }
+      tr.rank-1 .bar-bg, tr.rank-2 .bar-bg, tr.rank-3 .bar-bg { background: rgba(255,255,255,0.25); }
+      .bar-text { position: relative; z-index: 1; }
+
+      .loading-row td { text-align: center; color: #999; font-size: 13px; padding: 14px; }
+
+      .table-section { display: none; }
+      .table-section.active { display: block; }
+
+      /* 상세 리포트 표 (엑셀 스타일) */
+      .report-wrap { background: #fff; padding: 20px 24px; box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+      .report-title { font-size: 18px; font-weight: 700; margin: 0 0 4px; }
+      .report-sub { font-size: 12px; color: #666; margin: 0 0 16px; }
+      .table-x-scroll { overflow-x: auto; }
+      table.report-table { border-collapse: collapse; width: 100%; min-width: 640px; }
+      table.report-table th {
+        background: #f0f0f0; color: #000; border: 1px solid #ddd;
+        padding: 8px 10px; font-size: 13px; text-align: left; position: static;
+      }
+      table.report-table td { border: 1px solid #eee; padding: 8px 10px; font-size: 13px; }
+      table.report-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+      table.report-table td.center { text-align: center; }
+      table.report-table tr.total-row td { background: #fdf3e6; font-weight: 700; border-top: 2px solid #ccc; }
+      table.report-table tr.division-row:hover td { background: #f7f7f7; }
+      .toggle-arrow { display: inline-block; width: 14px; font-size: 11px; color: #888; }
+      tr.detail-row td { background: #fafafa; padding: 10px 14px 14px 34px; }
+      table.detail-inner { width: 100%; min-width: 720px; background: #fff; }
+      table.detail-inner th { background: #e8e8e8; font-size: 12px; padding: 6px 10px; }
+      table.detail-inner td { font-size: 12.5px; padding: 6px 10px; border: 1px solid #eee; }
+      .limit-high { color: #c0392b; font-weight: 700; }
+      .limit-mid { color: #b8860b; font-weight: 700; }
+
+      .print-header { display: none; }
+
+      @media print {
+        .header-actions, .tool-tab-wrap, .tab-wrap, .filter-row, .kpi-wrap, .tab-month-wrap { display: none !important; }
+        #resetLink { display: none !important; }
+        .toggle-arrow { display: none !important; }
+        select[id^="deptFilter-"] { display: none !important; }
+        .print-header {
+          display: block !important;
+          margin-bottom: 16px;
+          padding-bottom: 12px;
+          border-bottom: 2px solid #000;
+        }
+        .print-header h2 { margin: 0 0 4px; font-size: 18px; }
+        .print-header p { margin: 0; font-size: 12px; color: #555; }
+        .table-scroll { max-height: none !important; overflow: visible !important; }
+        thead th { position: static !important; }
+        tr.rank-1, tr.rank-2, tr.rank-3 { position: static !important; }
+        .layout { display: block !important; }
+        .sidebar { width: 100%; flex-direction: row; margin-bottom: 14px; }
+        .header { display: none; }
+        body { background: #fff; }
+        .container { padding: 0; max-width: 100%; }
+      }
+
+      @media (max-width: 900px) {
+        .kpi-group.claude-group { grid-template-columns: repeat(3, 1fr); }
+        .kpi-group.chatgpt-group { grid-template-columns: repeat(3, 1fr); }
+      }
+      @media (max-width: 700px) {
+        .layout { flex-direction: column; }
+        .sidebar { width: 100%; flex-direction: row; overflow-x: auto; }
+        .header { flex-direction: column; align-items: flex-start; padding: 18px 16px; }
+        .header-actions { width: 100%; }
+        .header-actions .btn { flex: 1; min-width: 0; padding: 9px 8px; font-size: 12px; }
+        .container { padding: 0 12px 40px; }
+        .tool-tab-btn { padding: 9px 14px; font-size: 13px; }
+        .tab-btn { padding: 8px 12px; font-size: 13px; }
+        .filter-row select, .filter-row input { width: 100%; }
+        .filter-row select { flex: 1 1 auto; }
+        .report-wrap { padding: 14px 12px; }
+      }
+      @media (max-width: 480px) {
+        .kpi-group.claude-group, .kpi-group.chatgpt-group { grid-template-columns: repeat(3, 1fr); }
+        .kpi-value { font-size: 13px; }
+        .header h1 { font-size: 18px; }
+        .tool-tab-wrap, .tab-wrap { flex-wrap: wrap; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <div>
+        <h1>AI 사용량 관리 대시보드</h1>
+        <p id="updatedAt"></p>
+      </div>
+      <div class="header-actions">
+        <button class="btn" id="currencyBtn" onclick="toggleCurrency()">💱 원화(₩) 보기</button>
+        <button class="btn" onclick="downloadCSV()">⬇️ 엑셀 다운로드</button>
+        <button class="btn" onclick="exportToSheet()">📤 현재 화면 내보내기</button>
+        <button class="btn" onclick="exportAllDivisions()">📤 본부별 일괄 내보내기</button>
+        <button class="btn" onclick="printReport()">🖨️ 인쇄/PDF 저장</button>
+      </div>
+    </div>
+
+    <div class="container">
+      <div class="print-header" id="printHeader">
+        <h2>AI 사용량 리포트</h2>
+        <p id="printHeaderInfo"></p>
+      </div>
+
+      <div class="kpi-wrap">
+        <div class="kpi-group claude-group">
+          <div class="kpi-group-title">
+            🟣 Claude 전체 현황
+            <select id="claudeKpiMonthSelect" class="kpi-month-select" onchange="loadClaudeKpiMonth()"><option value="">전체 누적</option></select>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">사용금액</div>
+            <div class="kpi-value" id="kpiClaudeSpend">-</div>
+            <div class="kpi-sub" id="kpiClaudeSpendMoM"></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">사용 인원</div>
+            <div class="kpi-value" id="kpiClaudeUsers">-</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">시트 배정 현황</div>
+            <div class="kpi-value" id="kpiClaudeSeats">-</div>
+            <div class="kpi-sub" id="kpiClaudeSeatsSub"></div>
+          </div>
+        </div>
+        <div class="kpi-group chatgpt-group">
+          <div class="kpi-group-title">
+            🟢 ChatGPT 전체 현황
+            <select id="chatgptKpiMonthSelect" class="kpi-month-select" onchange="loadChatgptKpiMonth()"><option value="">전체 누적</option></select>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">사용금액</div>
+            <div class="kpi-value" id="kpiChatgptSpend">-</div>
+            <div class="kpi-sub" id="kpiChatgptSpendMoM"></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">사용 인원</div>
+            <div class="kpi-value" id="kpiChatgptUsers">-</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">시트 배정 현황</div>
+            <div class="kpi-value" id="kpiChatgptSeats">-</div>
+            <div class="kpi-sub" id="kpiChatgptSeatsSub"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tool-tab-wrap">
+        <button class="tool-tab-btn claude active" data-tool="claude" onclick="switchTool('claude')">🟣 Claude</button>
+        <button class="tool-tab-btn chatgpt" data-tool="chatgpt" onclick="switchTool('chatgpt')">🟢 ChatGPT</button>
+      </div>
+
+      <div class="tab-wrap" id="claudeTabWrap">
+        <button class="tab-btn active" data-tab="div" onclick="switchTab('div')">본부별</button>
+        <button class="tab-btn" data-tab="dept" onclick="switchTab('dept')">부서별</button>
+        <button class="tab-btn" data-tab="person" onclick="switchTab('person')">개인별</button>
+        <button class="tab-btn" data-tab="report" onclick="switchTab('report')">📋 상세 리포트</button>
+        <button class="tab-btn" data-tab="license" onclick="switchTab('license')" id="licenseTabBtn">⚠️ 라이선스 처리</button>
+        <button class="tab-btn" data-tab="monthly" onclick="switchTab('monthly')">📅 월별 리포트</button>
+      </div>
+
+      <div class="tab-month-wrap" id="claudeTabMonthWrap">
+        <label>① 기준월 먼저 선택: <select id="claudeTabMonthSelect" onchange="loadClaudeTabMonth()"><option value="">전체 누적</option></select></label>
+        <span class="month-hint" id="claudeTabMonthHint">② 아래에서 본부/부서/이름으로 검색하면 선택한 월 기준으로 조회됩니다</span>
+      </div>
+
+      <div class="filter-row" id="claudeFilters">
+        <select id="divisionFilter" onchange="onFilterChange()"><option value="">본부 전체</option></select>
+        <input type="text" id="searchBox" placeholder="이름, 본부, 부서로 검색..." oninput="onFilterChange()">
+      </div>
+
+      <div class="tab-wrap" id="chatgptTabWrap" style="display:none;">
+        <button class="tab-btn active" data-gtab="account" onclick="switchChatgptTab('account')">계정별(전체누적)</button>
+        <button class="tab-btn" data-gtab="div" onclick="switchChatgptTab('div')">본부별</button>
+        <button class="tab-btn" data-gtab="dept" onclick="switchChatgptTab('dept')">부서별</button>
+        <button class="tab-btn" data-gtab="person" onclick="switchChatgptTab('person')">개인별</button>
+        <button class="tab-btn" data-gtab="monthly" onclick="switchChatgptTab('monthly')">📅 월별 리포트</button>
+      </div>
+
+      <div class="tab-month-wrap" id="chatgptTabMonthWrap" style="display:none;">
+        <label>① 기준월 먼저 선택: <select id="chatgptTabMonthSelect" onchange="loadChatgptTabMonth()"><option value="">전체 누적</option></select></label>
+        <span class="month-hint">② 아래에서 계정명/본부/부서로 검색하면 선택한 월 기준으로 조회됩니다</span>
+      </div>
+
+      <div class="filter-row" id="chatgptFilters" style="display:none;">
+        <select id="modelFilter" onchange="onFilterChange()"><option value="">구분 전체</option></select>
+        <select id="groupFilter" onchange="onFilterChange()"><option value="">그룹 전체</option></select>
+        <input type="text" id="searchBoxGpt" placeholder="계정명으로 검색..." oninput="onFilterChange()">
+      </div>
+
+      <div class="layout">
+        <div class="sidebar" id="sidebar"></div>
+
+        <div class="main">
+          <div class="table-section active" id="section-claude-div">
+            <div class="table-scroll" id="scroll-claude-div">
+              <table><thead><tr><th style="width:55px;">순위</th><th>본부</th><th>비용</th></tr></thead>
+              <tbody id="tbody-claude-div"></tbody></table>
+            </div>
+          </div>
+          <div class="table-section" id="section-claude-dept">
+            <div class="table-scroll" id="scroll-claude-dept">
+              <table><thead><tr><th style="width:55px;">순위</th><th>본부</th><th>부서</th><th>비용</th></tr></thead>
+              <tbody id="tbody-claude-dept"></tbody></table>
+            </div>
+          </div>
+          <div class="table-section" id="section-claude-person">
+            <div class="table-scroll" id="scroll-claude-person">
+              <table><thead><tr><th style="width:55px;">순위</th><th>이름</th><th>이메일</th><th>직급</th><th>본부</th><th>부서</th><th>맞춤한도</th><th>비용</th><th>제품수</th></tr></thead>
+              <tbody id="tbody-claude-person"></tbody></table>
+            </div>
+          </div>
+
+          <div class="table-section" id="section-claude-report">
+            <div class="report-wrap">
+              <p class="report-title">본부별 Claude 사용 현황</p>
+              <div style="display:flex; gap:10px; align-items:center; margin:8px 0 4px; flex-wrap:wrap;">
+                <label style="font-size:13px;">기준: <select id="reportMonthSelect"><option value="">전체 누적</option></select></label>
+                <button class="btn" style="background:#000; color:#fff;" onclick="loadReportMonthly()">조회하기</button>
+                <span id="reportMonthStatus" style="font-size:12px; color:#999;"></span>
+              </div>
+              <p class="report-sub" id="reportSub"></p>
+              <a id="resetLink" onclick="resetDivisionFilter()" style="display:none; cursor:pointer; font-size:13px; color:#000; text-decoration:underline; margin-bottom:10px;">◀ 전체 본부 다시 보기</a>
+              <div class="table-x-scroll">
+              <table class="report-table">
+                <thead>
+                  <tr>
+                    <th>본부</th><th style="text-align:right;">명부 인원</th><th style="text-align:right;">활성 사용자</th>
+                    <th style="text-align:right;">도입률</th><th style="text-align:right;">사용금액</th>
+                    <th style="text-align:right;">비중</th><th style="text-align:right;">1인평균</th>
+                    <th style="text-align:right;">한도대비</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-claude-report"></tbody>
+              </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-section" id="section-claude-license">
+            <div class="report-wrap">
+              <p class="report-title">🆕 라이선스 부여 필요 <span id="grantCount"></span></p>
+              <p class="report-sub">재직 중인데 아직 "라이선스부여완료" 체크가 안 된 사람. 신청 처리 후 체크하면 목록에서 사라집니다.</p>
+              <div class="table-x-scroll">
+              <table class="report-table">
+                <thead><tr><th style="width:50px;">완료</th><th>이름</th><th>이메일</th><th>본부</th><th>부서</th></tr></thead>
+                <tbody id="tbody-grant"></tbody>
+              </table>
+              </div>
+            </div>
+
+            <div class="report-wrap" style="margin-top:20px;">
+              <p class="report-title">🔴 라이선스 해지 필요 <span id="revokeCount"></span></p>
+              <p class="report-sub">퇴사 처리됐는데 아직 "라이선스해지완료" 체크가 안 된 사람. 해지 처리 후 체크하면 목록에서 사라집니다.</p>
+              <div class="table-x-scroll">
+              <table class="report-table">
+                <thead><tr><th style="width:50px;">완료</th><th>이름</th><th>이메일</th><th>본부</th><th>부서</th><th>상태</th></tr></thead>
+                <tbody id="tbody-revoke"></tbody>
+              </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-section" id="section-claude-monthly">
+            <div class="report-wrap">
+              <p class="report-title">📅 월별 리포트</p>
+              <p class="report-sub">`Usage_Raw_Monthly`에 쌓인 월별 원본 데이터를 그대로 집계합니다 (해당 월에 콘솔에서 직접 지정해서 받은 CSV 기준 — 실제 그 달치 데이터).</p>
+              <div id="monthlyControls" style="display:flex; gap:10px; align-items:center; margin:14px 0; flex-wrap:wrap;">
+                <label style="font-size:13px;">조회할 월: <select id="monthlySelect"></select></label>
+                <button class="btn" style="background:#000; color:#fff;" onclick="loadMonthlyReport()">조회하기</button>
+                <button class="btn" style="background:#000; color:#fff;" onclick="exportAllDivisionsForSelectedMonth()">📤 이 달 기준 본부별 일괄 내보내기</button>
+              </div>
+              <div id="monthlyEmpty" style="color:#999; font-size:13px;"></div>
+              <div class="table-x-scroll">
+              <table class="report-table" id="monthlyTable" style="display:none;">
+                <thead><tr><th>본부</th><th style="text-align:right;">토큰수</th><th style="text-align:right;">요청수</th><th style="text-align:right;">비용</th></tr></thead>
+                <tbody id="tbody-monthly"></tbody>
+              </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-section" id="section-chatgpt-account">
+            <div class="table-scroll" id="scroll-chatgpt">
+              <table><thead><tr><th style="width:55px;">순위</th><th>구분(사용모델)</th><th>그룹</th><th>계정명</th><th>토큰수</th><th>크레딧</th><th>비용</th></tr></thead>
+              <tbody id="tbody-chatgpt"></tbody></table>
+            </div>
+          </div>
+
+          <div class="table-section" id="section-chatgpt-div">
+            <div class="table-scroll" id="scroll-chatgpt-div">
+              <table><thead><tr><th style="width:55px;">순위</th><th>본부</th><th>토큰수</th><th>크레딧</th><th>코드줄수</th><th>비용</th></tr></thead>
+              <tbody id="tbody-chatgpt-div"></tbody></table>
+            </div>
+          </div>
+
+          <div class="table-section" id="section-chatgpt-dept">
+            <div class="table-scroll" id="scroll-chatgpt-dept">
+              <table><thead><tr><th style="width:55px;">순위</th><th>본부</th><th>부서</th><th>토큰수</th><th>크레딧</th><th>코드줄수</th><th>비용</th></tr></thead>
+              <tbody id="tbody-chatgpt-dept"></tbody></table>
+            </div>
+          </div>
+
+          <div class="table-section" id="section-chatgpt-person">
+            <div class="table-scroll" id="scroll-chatgpt-person">
+              <table><thead><tr><th style="width:55px;">순위</th><th>이름</th><th>본부</th><th>부서</th><th>토큰수</th><th>크레딧</th><th>코드줄수</th><th>비용</th></tr></thead>
+              <tbody id="tbody-chatgpt-person"></tbody></table>
+            </div>
+          </div>
+
+          <div class="table-section" id="section-chatgpt-monthly">
+            <div class="report-wrap">
+              <p class="report-title">📅 ChatGPT 월별 리포트</p>
+              <p class="report-sub">`Usage_Raw_ChatGPT_Monthly` + `Employee_Master`(본부/부서/시트유형) 매칭 기준. 엔터프라이즈=크레딧÷1100×$77, 비즈니스=시트당 $25 고정.</p>
+              <div id="gptMonthlyControls" style="display:flex; gap:10px; align-items:center; margin:14px 0; flex-wrap:wrap;">
+                <label style="font-size:13px;">조회할 월: <select id="gptMonthlySelect"></select></label>
+                <button class="btn" style="background:#74aa9c; color:#fff;" onclick="loadChatgptMonthlyReport()">조회하기</button>
+                <button class="btn" style="background:#74aa9c; color:#fff;" onclick="exportAllChatgptDivisionsForSelectedMonth()">📤 이 달 기준 본부별 일괄 내보내기</button>
+              </div>
+              <div id="gptMonthlyEmpty" style="color:#999; font-size:13px;"></div>
+              <a id="gptResetLink" onclick="resetGptDivisionFilter()" style="display:none; cursor:pointer; font-size:13px; color:#000; text-decoration:underline; margin-bottom:10px;">◀ 전체 본부 다시 보기</a>
+              <div class="table-x-scroll">
+              <table class="report-table" id="gptMonthlyTable" style="display:none;">
+                <thead><tr><th>본부</th><th style="text-align:right;">활성사용자</th><th style="text-align:right;">크레딧</th><th style="text-align:right;">토큰</th><th style="text-align:right;">코드줄수</th><th style="text-align:right;">사용금액</th></tr></thead>
+                <tbody id="tbody-gpt-monthly"></tbody>
+              </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const data = <?!= dataJson ?>;
+      let currentTool = 'claude';
+      let currentTab = 'div';
+      let currency = 'USD';
+      const PAGE_SIZE = 30;
+      const visibleCount = {
+        'claude-div': PAGE_SIZE, 'claude-dept': PAGE_SIZE, 'claude-person': PAGE_SIZE,
+        'chatgpt': PAGE_SIZE, 'chatgpt-div': PAGE_SIZE, 'chatgpt-dept': PAGE_SIZE, 'chatgpt-person': PAGE_SIZE
+      };
+
+      // 순위 부여
+      ['divisions', 'departments', 'persons'].forEach(key => data.claude[key].forEach((d, i) => d.rank = i + 1));
+      ['divisions', 'departments', 'persons'].forEach(key => data.chatgpt[key].forEach((d, i) => d.rank = i + 1));
+      data.chatgpt.accounts.forEach((d, i) => d.rank = i + 1);
+
+      // sourceMap: 평소엔 "전체 누적" 데이터를 가리키지만, 기준월을 선택하면 그 달 데이터로 통째로 바꿔치기됨
+      // (본부/부서/검색 필터는 항상 sourceMap을 보고 동작하므로, 월만 바꾸면 검색도 자동으로 그 달 기준이 됨)
+      const sourceMap = {
+        claude: { div: data.claude.divisions, dept: data.claude.departments, person: data.claude.persons },
+        chatgpt: { account: data.chatgpt.accounts, div: data.chatgpt.divisions, dept: data.chatgpt.departments, person: data.chatgpt.persons }
+      };
+
+      // 본부 필터 옵션 채우기 (Claude)
+      (function initDivisionFilter() {
+        const sel = document.getElementById('divisionFilter');
+        data.claude.divisions.map(d => d.name).forEach(name => {
+          const opt = document.createElement('option');
+          opt.value = name; opt.innerText = name;
+          sel.appendChild(opt);
+        });
+      })();
+
+      // ChatGPT 구분/그룹 필터 옵션 채우기
+      (function initChatgptFilters() {
+        const modelSel = document.getElementById('modelFilter');
+        const groupSel = document.getElementById('groupFilter');
+        const models = Array.from(new Set(data.chatgpt.accounts.map(a => a.model).filter(Boolean)));
+        const groups = Array.from(new Set(data.chatgpt.accounts.map(a => a.group).filter(Boolean)));
+        models.forEach(m => { const o = document.createElement('option'); o.value = m; o.innerText = m; modelSel.appendChild(o); });
+        groups.forEach(g => { const o = document.createElement('option'); o.value = g; o.innerText = g; groupSel.appendChild(o); });
+      })();
+      document.getElementById('updatedAt').innerText =
+        '마지막 업데이트: ' + data.generatedAt + ' (환율: $1 = ₩' + Math.round(data.exchangeRate).toLocaleString() + ')';
+
+      function fmtMoney(usd) {
+        const n = Number(usd) || 0; // undefined/NaN이 들어와도 0으로 안전하게 처리 (렌더링이 통째로 멈추는 것 방지)
+        if (currency === 'KRW') return '₩' + Math.round(n * data.exchangeRate).toLocaleString();
+        return '$' + n.toFixed(2);
+      }
+
+      // ---- 공용 도우미: undefined/NaN이 들어와도 죽지 않는 안전한 toFixed ----
+      function sf(v, digits) {
+        const n = Number(v);
+        return (isNaN(n) ? 0 : n).toFixed(digits);
+      }
+
+      // ---- 상단 KPI: 전월 대비 증감 텍스트 렌더링 (공용) ----
+      function renderMomText(elId, spend, prevSpend) {
+        const el = document.getElementById(elId);
+        if (prevSpend === null || prevSpend === undefined) {
+          el.innerText = '전월 데이터 없음';
+          el.style.color = '#999';
+          return;
+        }
+        const delta = spend - prevSpend;
+        const deltaPct = prevSpend > 0 ? (delta / prevSpend * 100) : 0;
+        const arrow = delta >= 0 ? '▲' : '▼';
+        const color = delta >= 0 ? '#c0392b' : '#2e7d32';
+        el.innerText = '전월 대비 ' + arrow + ' ' + fmtMoney(Math.abs(delta)) + ' (' + arrow + ' ' + Math.abs(deltaPct).toFixed(1) + '%)';
+        el.style.color = color;
+      }
+
+      function refreshKPI() {
+        // Claude (전체 누적 기준 기본값)
+        document.getElementById('kpiClaudeSpend').innerText = fmtMoney(data.claude.totalSpend);
+        document.getElementById('kpiClaudeSpendMoM').innerText = '전체 누적 기준';
+        document.getElementById('kpiClaudeSpendMoM').style.color = '#999';
+        document.getElementById('kpiClaudeUsers').innerText = data.claude.totalUsers.toLocaleString() + '명';
+        document.getElementById('kpiClaudeSeats').innerText = data.claude.allocatedSeats + ' / ' + data.claude.totalSeats + '석';
+        document.getElementById('kpiClaudeSeatsSub').innerText =
+          data.claude.seatPercent.toFixed(1) + '% · 잔여 ' + data.claude.remainingSeats + '석';
+
+        // ChatGPT (전체 누적 기준 기본값)
+        document.getElementById('kpiChatgptSpend').innerText = fmtMoney(data.chatgpt.totalSpendUSD);
+        document.getElementById('kpiChatgptSpendMoM').innerText = '전체 누적 기준';
+        document.getElementById('kpiChatgptSpendMoM').style.color = '#999';
+        document.getElementById('kpiChatgptUsers').innerText = data.chatgpt.totalUsers.toLocaleString() + '명';
+        document.getElementById('kpiChatgptSeats').innerText = data.chatgpt.enterpriseAllocatedSeats + ' / ' + data.chatgpt.enterpriseTotalSeats + '석';
+        document.getElementById('kpiChatgptSeatsSub').innerText =
+          data.chatgpt.seatPercent.toFixed(1) + '% · 잔여 ' + data.chatgpt.enterpriseRemainingSeats + '석';
+      }
+
+      // ---- 상단 KPI 월 선택 (Claude) ----
+      let claudeKpiMonthInitialized = false;
+      function initClaudeKpiMonthSelect() {
+        if (claudeKpiMonthInitialized) return;
+        claudeKpiMonthInitialized = true;
+        google.script.run
+          .withSuccessHandler(function(months) {
+            const sel = document.getElementById('claudeKpiMonthSelect');
+            months.forEach(m => {
+              const opt = document.createElement('option');
+              opt.value = m; opt.textContent = m;
+              sel.appendChild(opt);
+            });
+          })
+          .withFailureHandler(function(err) { console.error('Claude KPI 월 목록 실패:', err.message); })
+          .getMonthlyRawMonths();
+      }
+
+      function loadClaudeKpiMonth() {
+        const month = document.getElementById('claudeKpiMonthSelect').value;
+        if (!month) {
+          document.getElementById('kpiClaudeSpend').innerText = fmtMoney(data.claude.totalSpend);
+          document.getElementById('kpiClaudeSpendMoM').innerText = '전체 누적 기준';
+          document.getElementById('kpiClaudeSpendMoM').style.color = '#999';
+          document.getElementById('kpiClaudeUsers').innerText = data.claude.totalUsers.toLocaleString() + '명';
+          return;
+        }
+        document.getElementById('kpiClaudeSpendMoM').innerText = '불러오는 중...';
+        document.getElementById('kpiClaudeSpendMoM').style.color = '#999';
+        google.script.run
+          .withSuccessHandler(function(result) {
+            document.getElementById('kpiClaudeSpend').innerText = fmtMoney(result.spend);
+            document.getElementById('kpiClaudeUsers').innerText = result.activeUsers.toLocaleString() + '명';
+            renderMomText('kpiClaudeSpendMoM', result.spend, result.prevSpend);
+          })
+          .withFailureHandler(function(err) {
+            document.getElementById('kpiClaudeSpendMoM').innerText = '조회 실패: ' + err.message;
+            document.getElementById('kpiClaudeSpendMoM').style.color = '#c0392b';
+          })
+          .getClaudeKpiForMonth(month);
+      }
+
+      // ---- 상단 KPI 월 선택 (ChatGPT) ----
+      let chatgptKpiMonthInitialized = false;
+      function initChatgptKpiMonthSelect() {
+        if (chatgptKpiMonthInitialized) return;
+        chatgptKpiMonthInitialized = true;
+        google.script.run
+          .withSuccessHandler(function(months) {
+            const sel = document.getElementById('chatgptKpiMonthSelect');
+            months.forEach(m => {
+              const opt = document.createElement('option');
+              opt.value = m; opt.textContent = m;
+              sel.appendChild(opt);
+            });
+          })
+          .withFailureHandler(function(err) { console.error('ChatGPT KPI 월 목록 실패:', err.message); })
+          .getChatGPTMonthlyRawMonths();
+      }
+
+      function loadChatgptKpiMonth() {
+        const month = document.getElementById('chatgptKpiMonthSelect').value;
+        if (!month) {
+          document.getElementById('kpiChatgptSpend').innerText = fmtMoney(data.chatgpt.totalSpendUSD);
+          document.getElementById('kpiChatgptSpendMoM').innerText = '전체 누적 기준';
+          document.getElementById('kpiChatgptSpendMoM').style.color = '#999';
+          document.getElementById('kpiChatgptUsers').innerText = data.chatgpt.totalUsers.toLocaleString() + '명';
+          return;
+        }
+        document.getElementById('kpiChatgptSpendMoM').innerText = '불러오는 중...';
+        document.getElementById('kpiChatgptSpendMoM').style.color = '#999';
+        google.script.run
+          .withSuccessHandler(function(result) {
+            document.getElementById('kpiChatgptSpend').innerText = fmtMoney(result.spend);
+            document.getElementById('kpiChatgptUsers').innerText = result.activeUsers.toLocaleString() + '명';
+            renderMomText('kpiChatgptSpendMoM', result.spend, result.prevSpend);
+          })
+          .withFailureHandler(function(err) {
+            document.getElementById('kpiChatgptSpendMoM').innerText = '조회 실패: ' + err.message;
+            document.getElementById('kpiChatgptSpendMoM').style.color = '#c0392b';
+          })
+          .getChatGPTKpiForMonth(month);
+      }
+
+      function toggleCurrency() {
+        currency = (currency === 'USD') ? 'KRW' : 'USD';
+        document.getElementById('currencyBtn').classList.toggle('active-currency', currency === 'KRW');
+        document.getElementById('currencyBtn').innerText = currency === 'USD' ? '💱 원화(₩) 보기' : '💱 달러($) 보기';
+        refreshKPI();
+        // 월이 선택되어 있었다면 그 월 기준으로 다시 조회해서 새 통화로 반영
+        if (document.getElementById('claudeKpiMonthSelect').value) loadClaudeKpiMonth();
+        if (document.getElementById('chatgptKpiMonthSelect').value) loadChatgptKpiMonth();
+        renderCurrent();
+      }
+
+      function rankClass(rank) {
+        if (rank === 1) return 'rank-1';
+        if (rank === 2) return 'rank-2';
+        if (rank === 3) return 'rank-3';
+        return (rank % 2 === 0) ? 'even-row' : '';
+      }
+
+      function barCell(value, maxValue) {
+        const pct = maxValue > 0 ? Math.max((value / maxValue) * 100, 2) : 0;
+        return '<td class="num bar-cell"><div class="bar-bg" style="width:' + pct + '%;"></div><span class="bar-text">' + value.toLocaleString() + '</span></td>';
+      }
+
+      // ---- 본부별/부서별/개인별 탭의 "기준월" 선택 (Claude) ----
+      let claudeTabMonthInitialized = false;
+      function initClaudeTabMonthSelect() {
+        if (claudeTabMonthInitialized) return;
+        claudeTabMonthInitialized = true;
+        google.script.run
+          .withSuccessHandler(function(months) {
+            const sel = document.getElementById('claudeTabMonthSelect');
+            months.forEach(m => {
+              const opt = document.createElement('option');
+              opt.value = m; opt.textContent = m;
+              sel.appendChild(opt);
+            });
+          })
+          .withFailureHandler(function(err) { console.error('Claude 탭 월 목록 실패:', err.message); })
+          .getMonthlyRawMonths();
+      }
+
+      function assignRanks(list) { list.forEach((d, i) => d.rank = i + 1); return list; }
+
+      function loadClaudeTabMonth() {
+        const month = document.getElementById('claudeTabMonthSelect').value;
+        const hint = document.getElementById('claudeTabMonthHint');
+
+        if (!month) {
+          // 전체 누적으로 복귀
+          sourceMap.claude.div = assignRanks(data.claude.divisions);
+          sourceMap.claude.dept = assignRanks(data.claude.departments);
+          sourceMap.claude.person = assignRanks(data.claude.persons);
+          hint.innerText = '② 아래에서 본부/부서/이름으로 검색하면 선택한 월 기준으로 조회됩니다';
+          hint.style.color = '';
+          onFilterChange();
+          return;
+        }
+
+        hint.innerText = '⏳ ' + month + ' 데이터 불러오는 중...';
+        hint.style.color = '#8a7a20';
+        google.script.run
+          .withSuccessHandler(function(result) {
+            sourceMap.claude.div = assignRanks(result.divisions);
+            sourceMap.claude.dept = assignRanks(result.departments);
+            sourceMap.claude.person = assignRanks(result.persons);
+            hint.innerText = '✅ ' + month + ' 기준으로 조회 중 (본부/부서/이름 검색 가능)';
+            hint.style.color = '#2e7d32';
+            onFilterChange();
+          })
+          .withFailureHandler(function(err) {
+            hint.innerText = '조회 실패: ' + err.message;
+            hint.style.color = '#c0392b';
+          })
+          .getMonthlyReport(month);
+      }
+
+      // ---- 본부별/부서별/개인별 탭의 "기준월" 선택 (ChatGPT) ----
+      let chatgptTabMonthInitialized = false;
+      function initChatgptTabMonthSelect() {
+        if (chatgptTabMonthInitialized) return;
+        chatgptTabMonthInitialized = true;
+        google.script.run
+          .withSuccessHandler(function(months) {
+            const sel = document.getElementById('chatgptTabMonthSelect');
+            months.forEach(m => {
+              const opt = document.createElement('option');
+              opt.value = m; opt.textContent = m;
+              sel.appendChild(opt);
+            });
+          })
+          .withFailureHandler(function(err) { console.error('ChatGPT 탭 월 목록 실패:', err.message); })
+          .getChatGPTMonthlyRawMonths();
+      }
+
+      function loadChatgptTabMonth() {
+        const month = document.getElementById('chatgptTabMonthSelect').value;
+
+        if (!month) {
+          sourceMap.chatgpt.account = assignRanks(data.chatgpt.accounts);
+          sourceMap.chatgpt.div = assignRanks(data.chatgpt.divisions);
+          sourceMap.chatgpt.dept = assignRanks(data.chatgpt.departments);
+          sourceMap.chatgpt.person = assignRanks(data.chatgpt.persons);
+          onFilterChange();
+          return;
+        }
+
+        google.script.run
+          .withSuccessHandler(function(result) {
+            sourceMap.chatgpt.account = assignRanks(result.accounts);
+            sourceMap.chatgpt.div = assignRanks(result.divisions);
+            sourceMap.chatgpt.dept = assignRanks(result.departments);
+            sourceMap.chatgpt.person = assignRanks(result.persons);
+            onFilterChange();
+          })
+          .withFailureHandler(function(err) {
+            alert('조회 실패: ' + err.message);
+          })
+          .getChatGPTMonthlyReport(month);
+      }
+
+      // ---- Claude 필터 ----
+      function filterClaudeRows(rows, tab) {
+        let out = rows;
+        const divVal = document.getElementById('divisionFilter').value;
+        if (divVal) {
+          out = out.filter(r => (tab === 'div' ? r.name === divVal : r.division === divVal));
+        }
+        const kw = document.getElementById('searchBox').value.trim().toLowerCase();
+        if (kw) out = out.filter(r => Object.values(r).join(' ').toLowerCase().includes(kw));
+        return out;
+      }
+
+      // ---- ChatGPT 필터 (계정별 탭에서만 사용) ----
+      function filterChatgptRows(rows) {
+        let out = rows;
+        const modelVal = document.getElementById('modelFilter').value;
+        const groupVal = document.getElementById('groupFilter').value;
+        if (modelVal) out = out.filter(r => r.model === modelVal);
+        if (groupVal) out = out.filter(r => r.group === groupVal);
+        const kw = document.getElementById('searchBoxGpt').value.trim().toLowerCase();
+        if (kw) out = out.filter(r => r.account.toLowerCase().includes(kw));
+        return out;
+      }
+
+      // 개인별 한도(customLimit) 값을 화면에 보여줄 형태로 변환: null=한도 정보 없음, 'unlimited'=무제한, 숫자=금액
+      function fmtCustomLimit(val) {
+        if (val === null || val === undefined) return '-';
+        if (val === 'unlimited') return '무제한';
+        return fmtMoney(val);
+      }
+
+      // 개인별 한도대비(%) 계산: 맞춤한도가 있으면 그것을 기준으로, 없으면 전체 공통 한도(fallbackLimit)를 기준으로.
+      // 맞춤한도가 "무제한"이면 null 반환(= 무제한 표시)
+      function calcPersonLimitPct(spend, customLimit, fallbackLimit) {
+        if (customLimit === 'unlimited') return null;
+        const limit = (customLimit !== null && customLimit !== undefined) ? customLimit : fallbackLimit;
+        return limit > 0 ? (spend / limit * 100) : 0;
+      }
+      function limitPctCell(spend, customLimit, fallbackLimit) {
+        const pctVal = calcPersonLimitPct(spend, customLimit, fallbackLimit);
+        if (pctVal === null) return '<td class="num">무제한</td>';
+        return '<td class="num ' + limitClass(pctVal) + '">' + sf(pctVal, 1) + '%</td>';
+      }
+
+      function buildClaudeRowHtml(tab, row, maxSpend) {
+        if (tab === 'div') {
+          return '<td class="center">' + row.rank + '</td><td>' + row.name + '</td>' + spendBarCell(row.spend, maxSpend);
+        }
+        if (tab === 'dept') {
+          return '<td class="center">' + row.rank + '</td><td>' + row.division + '</td><td>' + row.department + '</td>' + spendBarCell(row.spend, maxSpend);
+        }
+        return '<td class="center">' + row.rank + '</td><td>' + row.name + '</td><td>' + (row.email || '-') + '</td><td>' + (row.position || '-') + '</td><td>' + row.division + '</td><td>' + row.department + '</td>' +
+          '<td class="num">' + fmtCustomLimit(row.customLimit) + '</td>' + spendBarCell(row.spend, maxSpend) + '<td class="center">' + row.productCount + '</td>';
+      }
+
+      function spendBarCell(spend, maxSpend) {
+        const pct = maxSpend > 0 ? Math.max((spend / maxSpend) * 100, 2) : 0;
+        return '<td class="num bar-cell"><div class="bar-bg" style="width:' + pct + '%;"></div><span class="bar-text">' + fmtMoney(spend) + '</span></td>';
+      }
+
+      function buildChatgptRowHtml(row, maxSpend) {
+        return '<td class="center">' + row.rank + '</td><td>' + row.model + '</td><td>' + row.group + '</td><td>' + row.account + '</td>' +
+          '<td class="num">' + row.tokens.toLocaleString() + '</td>' +
+          '<td class="num">' + row.credits.toLocaleString() + '</td>' + spendBarCell(row.spend, maxSpend);
+      }
+
+      function buildChatgptDivRowHtml(tab, row, maxSpend) {
+        if (tab === 'div') {
+          return '<td class="center">' + row.rank + '</td><td>' + row.name + '</td>' +
+            '<td class="num">' + row.tokens.toLocaleString() + '</td>' +
+            '<td class="num">' + row.credits.toLocaleString() + '</td>' +
+            '<td class="num">' + row.codeLines.toLocaleString() + '</td>' + spendBarCell(row.spend, maxSpend);
+        }
+        if (tab === 'dept') {
+          return '<td class="center">' + row.rank + '</td><td>' + row.division + '</td><td>' + row.department + '</td>' +
+            '<td class="num">' + row.tokens.toLocaleString() + '</td>' +
+            '<td class="num">' + row.credits.toLocaleString() + '</td>' +
+            '<td class="num">' + row.codeLines.toLocaleString() + '</td>' + spendBarCell(row.spend, maxSpend);
+        }
+        return '<td class="center">' + row.rank + '</td><td>' + row.name + '</td><td>' + row.division + '</td><td>' + row.department + '</td>' +
+          '<td class="num">' + row.tokens.toLocaleString() + '</td>' +
+          '<td class="num">' + row.credits.toLocaleString() + '</td>' +
+          '<td class="num">' + row.codeLines.toLocaleString() + '</td>' + spendBarCell(row.spend, maxSpend);
+      }
+
+      function renderClaudeTab(tab) {
+        const key = 'claude-' + tab;
+        const rows = filterClaudeRows(sourceMap.claude[tab], tab);
+        const slice = rows.slice(0, visibleCount[key]);
+        const tbody = document.getElementById('tbody-' + key);
+        const maxSpend = Math.max(...sourceMap.claude[tab].map(r => r.spend), 0.01);
+
+        tbody.innerHTML = '';
+        slice.forEach(row => {
+          const tr = document.createElement('tr');
+          tr.className = rankClass(row.rank);
+          tr.innerHTML = buildClaudeRowHtml(tab, row, maxSpend);
+          tbody.appendChild(tr);
+        });
+        if (slice.length < rows.length) {
+          const tr = document.createElement('tr');
+          tr.className = 'loading-row';
+          const colCount = tbody.parentElement.querySelectorAll('thead th').length;
+          tr.innerHTML = '<td colspan="' + colCount + '">스크롤하면 더 불러옵니다 (' + slice.length + ' / ' + rows.length + ')</td>';
+          tbody.appendChild(tr);
+        }
+
+        const sumTokens = rows.reduce((s, r) => s + r.tokens, 0);
+        const sumSpend = rows.reduce((s, r) => s + r.spend, 0);
+        const sumRequests = rows.reduce((s, r) => s + r.requests, 0);
+        document.getElementById('sidebar').innerHTML =
+          '<div class="side-card"><div class="side-label">조회 범위 토큰수</div><div class="side-value">' + sumTokens.toLocaleString() + '</div></div>' +
+          '<div class="side-card"><div class="side-label">조회 범위 비용</div><div class="side-value">' + fmtMoney(sumSpend) + '</div></div>' +
+          '<div class="side-card"><div class="side-label">조회 범위 요청수</div><div class="side-value">' + sumRequests.toLocaleString() + '</div></div>';
+      }
+
+      function renderChatgptTable() {
+        const rows = filterChatgptRows(sourceMap.chatgpt.account);
+        const slice = rows.slice(0, visibleCount['chatgpt']);
+        const tbody = document.getElementById('tbody-chatgpt');
+        const maxSpend = Math.max(...sourceMap.chatgpt.account.map(r => r.spend), 0.01);
+
+        tbody.innerHTML = '';
+        slice.forEach(row => {
+          const tr = document.createElement('tr');
+          tr.className = rankClass(row.rank);
+          tr.innerHTML = buildChatgptRowHtml(row, maxSpend);
+          tbody.appendChild(tr);
+        });
+        if (slice.length < rows.length) {
+          const tr = document.createElement('tr');
+          tr.className = 'loading-row';
+          tr.innerHTML = '<td colspan="7">스크롤하면 더 불러옵니다 (' + slice.length + ' / ' + rows.length + ')</td>';
+          tbody.appendChild(tr);
+        }
+
+        const sumTokens = rows.reduce((s, r) => s + r.tokens, 0);
+        const sumCredits = rows.reduce((s, r) => s + r.credits, 0);
+        const sumSpend = rows.reduce((s, r) => s + r.spend, 0);
+        document.getElementById('sidebar').innerHTML =
+          '<div class="side-card"><div class="side-label">조회 범위 토큰수</div><div class="side-value">' + sumTokens.toLocaleString() + '</div></div>' +
+          '<div class="side-card"><div class="side-label">조회 범위 비용</div><div class="side-value">' + fmtMoney(sumSpend) + '</div></div>' +
+          '<div class="side-card"><div class="side-label">조회 범위 크레딧</div><div class="side-value">' + sumCredits.toLocaleString() + '</div></div>';
+      }
+
+      function renderChatgptDivTab(tab) {
+        const key = 'chatgpt-' + tab;
+        const rows = sourceMap.chatgpt[tab];
+        const slice = rows.slice(0, visibleCount[key]);
+        const tbody = document.getElementById('tbody-' + key);
+        const maxSpend = Math.max(...rows.map(r => r.spend), 0.01);
+
+        tbody.innerHTML = '';
+        slice.forEach(row => {
+          const tr = document.createElement('tr');
+          tr.className = rankClass(row.rank);
+          tr.innerHTML = buildChatgptDivRowHtml(tab, row, maxSpend);
+          tbody.appendChild(tr);
+        });
+        if (slice.length < rows.length) {
+          const tr = document.createElement('tr');
+          tr.className = 'loading-row';
+          const colCount = tbody.parentElement.querySelectorAll('thead th').length;
+          tr.innerHTML = '<td colspan="' + colCount + '">스크롤하면 더 불러옵니다 (' + slice.length + ' / ' + rows.length + ')</td>';
+          tbody.appendChild(tr);
+        }
+
+        const sumTokens = rows.reduce((s, r) => s + r.tokens, 0);
+        const sumCredits = rows.reduce((s, r) => s + r.credits, 0);
+        const sumSpend = rows.reduce((s, r) => s + r.spend, 0);
+        document.getElementById('sidebar').innerHTML =
+          '<div class="side-card"><div class="side-label">조회 범위 토큰수</div><div class="side-value">' + sumTokens.toLocaleString() + '</div></div>' +
+          '<div class="side-card"><div class="side-label">조회 범위 비용</div><div class="side-value">' + fmtMoney(sumSpend) + '</div></div>' +
+          '<div class="side-card"><div class="side-label">조회 범위 크레딧</div><div class="side-value">' + sumCredits.toLocaleString() + '</div></div>';
+      }
+
+      function limitClass(pct) {
+        if (pct >= 80) return 'limit-high';
+        if (pct >= 50) return 'limit-mid';
+        return '';
+      }
+
+      // 사용비중(%) 값을 히트맵 배경색으로 변환 (0%는 색 없음, 서버 Code.gs의 pctHeatColor와 동일한 공식)
+      function pctHeatColor(pct) {
+        if (!pct || pct <= 0) return null;
+        const p = Math.min(pct, 100) / 100;
+        const start = [255, 255, 255];
+        const end = [46, 125, 50];
+        const rgb = start.map((s, idx) => Math.round(s + (end[idx] - s) * p));
+        return '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
+      }
+
+      function pctCell(value) {
+        const color = pctHeatColor(value);
+        const style = color ? ' style="background:' + color + ';"' : '';
+        return '<td class="num"' + style + '>' + sf(value, 0) + '%</td>';
+      }
+
+      const PCT_KEYS = ['Chat', 'Cowork', 'Claude Code', 'Claude Design', '기타']; // 표시 순서: Chat/Cowork/Code/Design/기타
+
+      let reportDivisionByIdx = [];
+      let reportLimitPerUserUSD = 0;
+      let reportSourcePersons = data.claude.persons;
+      let reportSourceSummary = data.claude.summaryReport;
+      let reportSelectedMonth = '';
+      let reportMonthInitialized = false;
+
+      function initReportMonthSelect() {
+        if (reportMonthInitialized) return;
+        reportMonthInitialized = true;
+        google.script.run
+          .withSuccessHandler(function(months) {
+            const sel = document.getElementById('reportMonthSelect');
+            months.forEach(m => {
+              const opt = document.createElement('option');
+              opt.value = m;
+              opt.textContent = m;
+              sel.appendChild(opt);
+            });
+          })
+          .withFailureHandler(function(err) {
+            reportMonthInitialized = false;
+            document.getElementById('reportMonthStatus').innerText = '월 목록 불러오기 실패: ' + err.message;
+          })
+          .getMonthlyRawMonths();
+      }
+
+      function loadReportMonthly() {
+        const month = document.getElementById('reportMonthSelect').value;
+
+        if (!month) {
+          reportSelectedMonth = '';
+          reportSourcePersons = data.claude.persons;
+          reportSourceSummary = data.claude.summaryReport;
+          document.getElementById('reportMonthStatus').innerText = '';
+          renderClaudeReport();
+          return;
+        }
+
+        document.getElementById('reportMonthStatus').innerText = '계산 중...';
+
+        google.script.run
+          .withSuccessHandler(function(result) {
+            reportSelectedMonth = month;
+            reportSourcePersons = result.persons;
+            reportSourceSummary = result.summaryReport;
+            document.getElementById('reportMonthStatus').innerText = '';
+            renderClaudeReport();
+          })
+          .withFailureHandler(function(err) {
+            document.getElementById('reportMonthStatus').innerText = '조회 실패: ' + err.message;
+          })
+          .getClaudeMonthlyDetailReport(month);
+      }
+
+      function renderDetailRows(division, deptFilterVal) {
+        let persons = reportSourcePersons.filter(p => p.division === division);
+        if (deptFilterVal) persons = persons.filter(p => p.department === deptFilterVal);
+        persons = persons.sort((a, b) => b.spend - a.spend);
+
+        if (persons.length === 0) {
+          return '<tr><td colspan="11" style="text-align:center; color:#999;">해당 조건에 사용 내역이 없습니다.</td></tr>';
+        }
+        const rowsHtml = persons.map(p => {
+          const pp = p.productPct || {};
+          let cells = '<tr><td>' + p.department + '</td><td>' + p.name + '</td><td>' + (p.position || '-') + '</td>' +
+            '<td class="num">' + fmtCustomLimit(p.customLimit) + '</td>' +
+            '<td class="num">' + fmtMoney(p.spend) + '</td>';
+          PCT_KEYS.forEach(k => { cells += pctCell(pp[k] || 0); });
+          cells += limitPctCell(p.spend, p.customLimit, reportLimitPerUserUSD) + '</tr>';
+          return cells;
+        }).join('');
+
+        // 합계 행: 부서 필터를 바꿀 때마다 그 조건(부서 또는 본부 전체) 기준으로 다시 계산됨
+        const totalSpend = persons.reduce((s, p) => s + p.spend, 0);
+        const weightedPct = {};
+        PCT_KEYS.forEach(k => {
+          weightedPct[k] = totalSpend > 0
+            ? persons.reduce((s, p) => s + p.spend * ((p.productPct || {})[k] || 0), 0) / totalSpend
+            : 0;
+        });
+        const totalPctVal = reportLimitPerUserUSD > 0 ? ((totalSpend / persons.length) / reportLimitPerUserUSD * 100) : 0;
+        let totalRowHtml = '<tr class="total-row"><td colspan="3">합계 (' + persons.length + '명' + (deptFilterVal ? (' · ' + deptFilterVal) : '') + ')</td>' +
+          '<td class="num">-</td>' +
+          '<td class="num">' + fmtMoney(totalSpend) + '</td>';
+        PCT_KEYS.forEach(k => { totalRowHtml += '<td class="num">' + sf(weightedPct[k], 0) + '%</td>'; });
+        totalRowHtml += '<td class="num ' + limitClass(totalPctVal) + '">' + sf(totalPctVal, 1) + '%</td></tr>';
+
+        return rowsHtml + totalRowHtml;
+      }
+
+      function filterDivisionDetail(idx) {
+        const division = reportDivisionByIdx[idx];
+        const deptVal = document.getElementById('deptFilter-' + idx).value;
+        document.getElementById('detailBody-' + idx).innerHTML = renderDetailRows(division, deptVal);
+      }
+
+      function buildDetailTable(division, idx) {
+        const departments = Array.from(new Set(
+          reportSourcePersons.filter(p => p.division === division).map(p => p.department)
+        )).sort();
+
+        if (departments.length === 0) {
+          return '<div style="padding:10px; color:#999; font-size:13px;">해당 본부에 사용 내역이 없습니다.</div>';
+        }
+
+        let deptOptions = '<option value="">부서 전체</option>';
+        departments.forEach(d => { deptOptions += '<option value="' + d + '">' + d + '</option>'; });
+
+        return '<div style="margin-bottom:8px;">' +
+            '<select id="deptFilter-' + idx + '" onchange="filterDivisionDetail(' + idx + ')" style="padding:6px 10px; font-size:12.5px; border:1px solid #ccc; border-radius:5px;">' + deptOptions + '</select>' +
+          '</div>' +
+          '<div class="table-x-scroll">' +
+          '<table class="report-table detail-inner">' +
+            '<thead><tr><th>부서</th><th>이름</th><th>직급</th><th style="text-align:right;">맞춤한도</th><th style="text-align:right;">사용금액</th>' +
+            '<th style="text-align:right;">Chat%</th><th style="text-align:right;">Cowork%</th>' +
+            '<th style="text-align:right;">Code%</th><th style="text-align:right;">Design%</th><th style="text-align:right;">기타%</th>' +
+            '<th style="text-align:right;">한도대비</th></tr></thead>' +
+            '<tbody id="detailBody-' + idx + '">' + renderDetailRows(division, '') + '</tbody>' +
+          '</table>' +
+          '</div>';
+      }
+
+      function renderClaudeReport() {
+        currentOpenDivisionIdx = null;
+        document.getElementById('resetLink').style.display = 'none';
+        const report = reportSourceSummary;
+        reportLimitPerUserUSD = report.limitPerUserUSD;
+        reportDivisionByIdx = report.rows.map(r => r.division);
+        const periodText = reportSelectedMonth
+          ? ('기준월 ' + reportSelectedMonth + '  ·  ')
+          : (data.claude.periodLabel ? ('집계기간 ' + data.claude.periodLabel + '  ·  ') : '');
+        document.getElementById('reportSub').innerText =
+          periodText + '명부 인원 ' + report.totalHeadcount + '명 기준  ·  1인당 한도 ' + fmtMoney(report.limitPerUserUSD) + '  (본부명을 클릭하면 개인별 내역이 펼쳐집니다)';
+
+        function rowHtml(r, isTotal, idx) {
+          const adoptionText = (r.adoptionRate === null || r.adoptionRate === undefined) ? '-' : sf(r.adoptionRate, 1) + '%';
+          const cls = isTotal ? 'total-row' : 'division-row';
+          const nameCell = isTotal
+            ? r.division
+            : '<span class="toggle-arrow" id="arrow-' + idx + '">▶</span> ' + r.division;
+          const clickAttr = isTotal ? '' : ' onclick="toggleDivisionDetail(' + idx + ')" style="cursor:pointer;"';
+          let out = '<tr class="' + cls + '" data-idx="' + idx + '"' + clickAttr + '>' +
+            '<td>' + nameCell + '</td>' +
+            '<td class="num">' + (r.headcount || 0).toLocaleString() + '</td>' +
+            '<td class="num">' + (r.active || 0).toLocaleString() + '</td>' +
+            '<td class="num">' + adoptionText + '</td>' +
+            '<td class="num">' + fmtMoney(r.spend) + '</td>' +
+            '<td class="num">' + sf(r.sharePercent, 1) + '%</td>' +
+            '<td class="num">' + fmtMoney(r.avgPerUser) + '</td>' +
+            '<td class="num ' + limitClass(r.limitPercent) + '">' + sf(r.limitPercent, 1) + '%</td>' +
+            '</tr>';
+          if (!isTotal) {
+            out += '<tr class="detail-row" id="detail-' + idx + '" style="display:none;">' +
+              '<td colspan="8">' + buildDetailTable(r.division, idx) + '</td></tr>';
+          }
+          return out;
+        }
+
+        const tbody = document.getElementById('tbody-claude-report');
+        tbody.innerHTML = report.rows.map((r, idx) => rowHtml(r, false, idx)).join('') + rowHtml(report.totalRow, true, -1);
+      }
+
+      let currentOpenDivisionIdx = null;
+
+      function toggleDivisionDetail(idx) {
+        const allDivRows = document.querySelectorAll('#tbody-claude-report tr.division-row');
+        const allDetailRows = document.querySelectorAll('#tbody-claude-report tr.detail-row');
+        const allArrows = document.querySelectorAll('#tbody-claude-report .toggle-arrow');
+        const outerTotalRow = document.querySelector('#tbody-claude-report > tr.total-row');
+
+        if (currentOpenDivisionIdx === idx) {
+          resetDivisionFilter();
+          return;
+        }
+
+        allDivRows.forEach(r => { r.style.display = (r.dataset.idx == idx) ? '' : 'none'; });
+        allDetailRows.forEach(r => { r.style.display = (r.id === 'detail-' + idx) ? 'table-row' : 'none'; });
+        allArrows.forEach(a => { a.innerText = '▶'; });
+        document.getElementById('arrow-' + idx).innerText = '▼';
+        document.getElementById('resetLink').style.display = 'inline-block';
+        if (outerTotalRow) outerTotalRow.style.display = 'none';
+        currentOpenDivisionIdx = idx;
+      }
+
+      function resetDivisionFilter() {
+        const allDivRows = document.querySelectorAll('#tbody-claude-report tr.division-row');
+        const allDetailRows = document.querySelectorAll('#tbody-claude-report tr.detail-row');
+        const allArrows = document.querySelectorAll('#tbody-claude-report .toggle-arrow');
+        const outerTotalRow = document.querySelector('#tbody-claude-report > tr.total-row');
+
+        allDivRows.forEach(r => { r.style.display = ''; });
+        allDetailRows.forEach(r => { r.style.display = 'none'; });
+        allArrows.forEach(a => { a.innerText = '▶'; });
+        document.getElementById('resetLink').style.display = 'none';
+        if (outerTotalRow) outerTotalRow.style.display = '';
+        currentOpenDivisionIdx = null;
+      }
+
+      function renderCurrent() {
+        if (currentTool === 'claude' && currentTab === 'report') { initReportMonthSelect(); renderClaudeReport(); return; }
+        if (currentTool === 'claude' && currentTab === 'license') { renderLicenseAction(); return; }
+        if (currentTool === 'claude' && currentTab === 'monthly') { initMonthlyTab(); return; }
+        if (currentTool === 'chatgpt' && currentGptTab === 'monthly') { initGptMonthlyTab(); return; }
+        if (currentTool === 'chatgpt' && (currentGptTab === 'div' || currentGptTab === 'dept' || currentGptTab === 'person')) { renderChatgptDivTab(currentGptTab); return; }
+        if (currentTool === 'claude') renderClaudeTab(currentTab);
+        else renderChatgptTable();
+      }
+
+      function switchTool(tool) {
+        currentTool = tool;
+        document.querySelectorAll('.tool-tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
+        document.querySelectorAll('.table-section').forEach(s => s.classList.remove('active'));
+
+        if (tool === 'chatgpt') {
+          document.getElementById('claudeTabWrap').style.display = 'none';
+          document.getElementById('claudeFilters').style.display = 'none';
+          document.getElementById('claudeTabMonthWrap').style.display = 'none';
+          document.getElementById('chatgptTabWrap').style.display = 'flex';
+          const gptNoFilter = (currentGptTab === 'monthly');
+          document.getElementById('chatgptFilters').style.display = gptNoFilter ? 'none' : 'flex';
+          document.getElementById('chatgptTabMonthWrap').style.display = gptNoFilter ? 'none' : 'flex';
+          if (!gptNoFilter) initChatgptTabMonthSelect();
+          document.getElementById('sidebar').style.display = gptNoFilter ? 'none' : 'flex';
+          document.getElementById('section-chatgpt-' + currentGptTab).classList.add('active');
+        } else {
+          document.getElementById('chatgptTabWrap').style.display = 'none';
+          document.getElementById('chatgptTabMonthWrap').style.display = 'none';
+          const noFilterTab = (currentTab === 'report' || currentTab === 'license' || currentTab === 'monthly');
+          document.getElementById('claudeTabWrap').style.display = 'flex';
+          document.getElementById('claudeFilters').style.display = noFilterTab ? 'none' : 'flex';
+          document.getElementById('claudeTabMonthWrap').style.display = noFilterTab ? 'none' : 'flex';
+          if (!noFilterTab) initClaudeTabMonthSelect();
+          document.getElementById('chatgptFilters').style.display = 'none';
+          document.getElementById('sidebar').style.display = noFilterTab ? 'none' : 'flex';
+          document.getElementById('section-claude-' + currentTab).classList.add('active');
+        }
+        renderCurrent();
+      }
+
+      let currentGptTab = 'account';
+
+      function switchChatgptTab(gtab) {
+        currentGptTab = gtab;
+        document.querySelectorAll('#chatgptTabWrap .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.gtab === gtab));
+        document.querySelectorAll('.table-section').forEach(s => s.classList.remove('active'));
+        document.getElementById('section-chatgpt-' + gtab).classList.add('active');
+        const noFilter = (gtab === 'monthly');
+        document.getElementById('chatgptFilters').style.display = noFilter ? 'none' : 'flex';
+        document.getElementById('chatgptTabMonthWrap').style.display = noFilter ? 'none' : 'flex';
+        if (!noFilter) initChatgptTabMonthSelect();
+        document.getElementById('sidebar').style.display = noFilter ? 'none' : 'flex';
+        renderCurrent();
+      }
+
+      function switchTab(tab) {
+        currentTab = tab;
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+        document.querySelectorAll('.table-section').forEach(s => s.classList.remove('active'));
+        document.getElementById('section-claude-' + tab).classList.add('active');
+
+        // 상세 리포트 / 라이선스 처리 / 월별 리포트는 기준월 선택 UI 없이 전체 목록만 보여줌 (각자 자체 월 선택이 따로 있음)
+        const noFilterTab = (tab === 'report' || tab === 'license' || tab === 'monthly');
+        document.getElementById('claudeFilters').style.display = noFilterTab ? 'none' : 'flex';
+        document.getElementById('claudeTabMonthWrap').style.display = noFilterTab ? 'none' : 'flex';
+        if (!noFilterTab) initClaudeTabMonthSelect();
+        document.getElementById('sidebar').style.display = noFilterTab ? 'none' : 'flex';
+
+        renderCurrent();
+      }
+
+      // ---- 월별 리포트 ----
+      let monthlyInitialized = false;
+
+      let lastMonthlyResult = null;
+
+      function initMonthlyTab() {
+        if (!monthlyInitialized) {
+          monthlyInitialized = true;
+          document.getElementById('monthlyEmpty').innerText = '월 목록을 불러오는 중...';
+          google.script.run
+            .withSuccessHandler(function(months) {
+              const sel = document.getElementById('monthlySelect');
+              sel.innerHTML = '';
+              months.forEach(m => { sel.innerHTML += '<option value="' + m + '">' + m + '</option>'; });
+
+              if (months.length === 0) {
+                document.getElementById('monthlyEmpty').innerText = 'Usage_Raw_Monthly에 데이터가 없습니다. 그 달 CSV를 "월" 컬럼과 함께 붙여넣어주세요.';
+                document.getElementById('monthlyControls').style.display = 'none';
+              } else {
+                document.getElementById('monthlyEmpty').innerText = '';
+                sel.value = months[months.length - 1];
+              }
+            })
+            .withFailureHandler(function(err) {
+              monthlyInitialized = false;
+              document.getElementById('monthlyEmpty').innerText = '월 목록을 불러오지 못했습니다: ' + err.message;
+            })
+            .getMonthlyRawMonths();
+        }
+        if (lastMonthlyResult) renderMonthlyTable(lastMonthlyResult);
+      }
+
+      let lastMonthlyResultForDetail = null; // 드릴다운에서 쓸 persons 데이터 보관
+      let currentOpenMonthlyDivisionIdx = null;
+
+      function monthlyPersonRowsHtml(division) {
+        const persons = (lastMonthlyResultForDetail && lastMonthlyResultForDetail.persons || [])
+          .filter(p => p.division === division).sort((a, b) => b.spend - a.spend);
+        if (persons.length === 0) {
+          return '<tr><td colspan="6" style="text-align:center; color:#999;">해당 조건에 사용 내역이 없습니다.</td></tr>';
+        }
+        const fallbackLimit = data.claude.summaryReport.limitPerUserUSD; // 맞춤한도 없는 사람은 이 공통 한도로 계산
+        return persons.map(p =>
+          '<tr><td>' + p.department + '</td><td>' + p.name + '</td><td>' + (p.email || '-') + '</td>' +
+          '<td class="num">' + fmtCustomLimit(p.customLimit) + '</td>' +
+          '<td class="num">' + fmtMoney(p.spend) + '</td>' +
+          limitPctCell(p.spend, p.customLimit, fallbackLimit) + '</tr>'
+        ).join('');
+      }
+
+      function renderMonthlyTable(result) {
+        lastMonthlyResultForDetail = result;
+        currentOpenMonthlyDivisionIdx = null;
+        document.getElementById('monthlyEmpty').innerText = '';
+        document.getElementById('monthlyTable').style.display = '';
+        const tbody = document.getElementById('tbody-monthly');
+        if (result.divisions.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#999;">데이터가 없습니다.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = result.divisions.map((d, idx) => {
+          const row = '<tr class="division-row" data-idx="' + idx + '" onclick="toggleMonthlyDivisionDetail(' + idx + ')" style="cursor:pointer;">' +
+            '<td><span class="toggle-arrow" id="monthly-arrow-' + idx + '">▶</span> ' + d.name + '</td>' +
+            '<td class="num">' + d.tokens.toLocaleString() + '</td>' +
+            '<td class="num">' + d.requests.toLocaleString() + '</td>' +
+            '<td class="num">' + fmtMoney(d.spend) + '</td></tr>';
+          const detailRow = '<tr class="detail-row" id="monthly-detail-' + idx + '" style="display:none;"><td colspan="4">' +
+            '<table class="report-table detail-inner"><thead><tr><th>부서</th><th>이름</th><th>이메일</th>' +
+            '<th style="text-align:right;">맞춤한도</th><th style="text-align:right;">사용금액</th><th style="text-align:right;">한도대비</th></tr></thead>' +
+            '<tbody>' + monthlyPersonRowsHtml(d.name) + '</tbody></table></td></tr>';
+          return row + detailRow;
+        }).join('');
+      }
+
+      function toggleMonthlyDivisionDetail(idx) {
+        const allDivRows = document.querySelectorAll('#tbody-monthly tr.division-row');
+        const allDetailRows = document.querySelectorAll('#tbody-monthly tr.detail-row');
+        const allArrows = document.querySelectorAll('#tbody-monthly .toggle-arrow');
+        if (currentOpenMonthlyDivisionIdx === idx) { resetMonthlyDivisionFilter(); return; }
+        allDivRows.forEach(r => { r.style.display = (r.dataset.idx == idx) ? '' : 'none'; });
+        allDetailRows.forEach(r => { r.style.display = (r.id === 'monthly-detail-' + idx) ? 'table-row' : 'none'; });
+        allArrows.forEach(a => { a.innerText = '▶'; });
+        document.getElementById('monthly-arrow-' + idx).innerText = '▼';
+        currentOpenMonthlyDivisionIdx = idx;
+      }
+
+      function resetMonthlyDivisionFilter() {
+        document.querySelectorAll('#tbody-monthly tr.division-row').forEach(r => { r.style.display = ''; });
+        document.querySelectorAll('#tbody-monthly tr.detail-row').forEach(r => { r.style.display = 'none'; });
+        document.querySelectorAll('#tbody-monthly .toggle-arrow').forEach(a => { a.innerText = '▶'; });
+        currentOpenMonthlyDivisionIdx = null;
+      }
+
+      function loadMonthlyReport() {
+        const month = document.getElementById('monthlySelect').value;
+        if (!month) { alert('조회할 월을 선택해주세요.'); return; }
+
+        document.getElementById('monthlyEmpty').innerText = '계산 중...';
+        document.getElementById('monthlyTable').style.display = 'none';
+
+        google.script.run
+          .withSuccessHandler(function(result) {
+            lastMonthlyResult = result;
+            renderMonthlyTable(result);
+          })
+          .withFailureHandler(function(err) {
+            document.getElementById('monthlyEmpty').innerText = '조회 실패: ' + err.message;
+          })
+          .getMonthlyReport(month);
+      }
+
+      function onFilterChange() {
+        Object.keys(visibleCount).forEach(k => visibleCount[k] = PAGE_SIZE);
+        renderCurrent();
+      }
+
+      // 스크롤 시 추가 로딩
+      Object.keys(visibleCount).forEach(key => {
+        const el = document.getElementById('scroll-' + key);
+        if (!el) return;
+        el.addEventListener('scroll', function() {
+          if (this.scrollTop + this.clientHeight >= this.scrollHeight - 40) {
+            visibleCount[key] += PAGE_SIZE;
+            if (key === 'chatgpt') {
+              if (currentTool === 'chatgpt' && currentGptTab === 'account') renderChatgptTable();
+            } else if (key.indexOf('chatgpt-') === 0) {
+              const gtab = key.slice('chatgpt-'.length);
+              if (currentTool === 'chatgpt' && currentGptTab === gtab) renderChatgptDivTab(gtab);
+            } else {
+              const tab = key.split('-')[1];
+              if (currentTool === 'claude' && currentTab === tab) renderClaudeTab(tab);
+            }
+          }
+        });
+      });
+
+      function rankStyle(rank) {
+        if (rank === 1) return { bg: '#000000', fg: '#ffffff' };
+        if (rank === 2) return { bg: '#404040', fg: '#ffffff' };
+        if (rank === 3) return { bg: '#808080', fg: '#ffffff' };
+        return null;
+      }
+
+      function limitFontColor(pct) {
+        if (pct >= 80) return '#c0392b';
+        if (pct >= 50) return '#b8860b';
+        return null;
+      }
+
+      // ---- 현재 화면(도구+탭+필터) 기준으로 내보낼 헤더/행/제목/서식 데이터 만들기 (CSV, 시트 내보내기 공용) ----
+      function buildExportPayload() {
+        let header, rows, filename, tabName, title, rowStyles = [];
+        let summaryHeaderOut = null, summaryRowOut = null;
+        const todayStr = new Date().toISOString().slice(0, 10);
+
+        if (currentTool === 'claude' && currentTab === 'report') {
+          const monthSuffix = reportSelectedMonth ? ('_' + reportSelectedMonth) : '';
+          const monthTitleSuffix = reportSelectedMonth ? (' [' + reportSelectedMonth + ']') : '';
+          if (currentOpenDivisionIdx !== null) {
+            const report = reportSourceSummary;
+            const division = reportDivisionByIdx[currentOpenDivisionIdx];
+            const summaryRowData = report.rows[currentOpenDivisionIdx];
+            const summaryHeader = ['본부', '명부인원', '활성사용자', '도입률(%)', '사용금액', '비중(%)', '1인평균', '한도대비(%)'];
+            const summaryRow = [
+              summaryRowData.division, summaryRowData.headcount, summaryRowData.active,
+              summaryRowData.adoptionRate === null ? '-' : sf(summaryRowData.adoptionRate, 1),
+              fmtMoney(summaryRowData.spend), sf(summaryRowData.sharePercent, 1),
+              fmtMoney(summaryRowData.avgPerUser), sf(summaryRowData.limitPercent, 1)
+            ];
+
+            const deptFilterEl = document.getElementById('deptFilter-' + currentOpenDivisionIdx);
+            const deptVal = deptFilterEl ? deptFilterEl.value : '';
+
+            let persons = reportSourcePersons.filter(p => p.division === division);
+            if (deptVal) persons = persons.filter(p => p.department === deptVal);
+            persons = persons.sort((a, b) => b.spend - a.spend);
+
+            header = ['본부', '부서', '이름', '직급', '맞춤한도', '사용금액', 'Chat%', 'Cowork%', 'Code%', 'Design%', '기타%', '한도대비%'];
+            const toDetailRow = p => {
+              const pctVal = calcPersonLimitPct(p.spend, p.customLimit, reportLimitPerUserUSD);
+              const pp = p.productPct || {};
+              const r = [division, p.department, p.name, p.position || '-', fmtCustomLimit(p.customLimit), fmtMoney(p.spend)];
+              PCT_KEYS.forEach(k => r.push((pp[k] || 0).toFixed(0) + '%'));
+              r.push(pctVal === null ? '무제한' : pctVal.toFixed(1) + '%');
+              return r;
+            };
+            rows = persons.map(toDetailRow);
+            rowStyles = persons.map(p => {
+              const pctVal = calcPersonLimitPct(p.spend, p.customLimit, reportLimitPerUserUSD);
+              const cellBg = {};
+              PCT_KEYS.forEach((k, i) => {
+                const c = pctHeatColor((p.productPct || {})[k] || 0);
+                if (c) cellBg[7 + i] = c; // 맞춤한도 열이 추가되어 한 칸씩 밀림
+              });
+              return { cellColors: { 12: pctVal === null ? null : limitFontColor(pctVal) }, cellBg: cellBg };
+            });
+
+            const totalSpend = persons.reduce((s, p) => s + p.spend, 0);
+            const weightedPct = {};
+            PCT_KEYS.forEach(k => {
+              weightedPct[k] = totalSpend > 0
+                ? persons.reduce((s, p) => s + p.spend * ((p.productPct || {})[k] || 0), 0) / totalSpend
+                : 0;
+            });
+            const totalPct = reportLimitPerUserUSD > 0 ? (totalSpend / persons.length / reportLimitPerUserUSD * 100) : 0;
+            const totalRowArr = [division, deptVal || '전체', '합계', '-', '-', fmtMoney(totalSpend)];
+            PCT_KEYS.forEach(k => totalRowArr.push(weightedPct[k].toFixed(0) + '%'));
+            totalRowArr.push((persons.length > 0 ? totalPct.toFixed(1) : '0.0') + '%');
+            rows.push(totalRowArr);
+            rowStyles.push({ bg: '#fdf3e6', bold: true });
+
+            filename = 'AI사용량_claude_' + division + monthSuffix;
+            tabName = 'Claude_' + division + monthSuffix;
+            title = division + ' 개인별 상세' + monthTitleSuffix + ' · 생성일 ' + todayStr;
+            summaryHeaderOut = summaryHeader;
+            summaryRowOut = summaryRow;
+          } else {
+            const report = reportSourceSummary;
+            header = ['본부', '명부인원', '활성사용자', '도입률(%)', '사용금액', '비중(%)', '1인평균', '한도대비(%)'];
+            const toRow = r => [
+              r.division, r.headcount, r.active,
+              r.adoptionRate === null ? '-' : sf(r.adoptionRate, 1),
+              fmtMoney(r.spend), sf(r.sharePercent, 1), fmtMoney(r.avgPerUser), sf(r.limitPercent, 1)
+            ];
+            rows = report.rows.map(toRow);
+            rowStyles = report.rows.map(r => ({ cellColors: { 8: limitFontColor(r.limitPercent) } }));
+            rows.push(toRow(report.totalRow));
+            rowStyles.push({ bg: '#fdf3e6', bold: true });
+            filename = 'AI사용량_claude_상세리포트' + monthSuffix;
+            tabName = 'Claude_상세리포트' + monthSuffix;
+            title = 'AI 사용량 상세 리포트 (Claude)' + monthTitleSuffix + ' · 생성일 ' + todayStr;
+          }
+        } else if (currentTool === 'claude') {
+          const rowsData = filterClaudeRows(sourceMap.claude[currentTab], currentTab);
+          const headerMap = {
+            div: ['순위', '본부', '토큰수', '요청수', '비용'],
+            dept: ['순위', '본부', '부서', '토큰수', '요청수', '비용'],
+            person: ['순위', '이름', '직급', '본부', '부서', '토큰수', '요청수', '비용', '제품수']
+          };
+          const tabLabelMap = { div: '본부별', dept: '부서별', person: '개인별' };
+          header = headerMap[currentTab];
+          rows = rowsData.map(r => {
+            if (currentTab === 'div') return [r.rank, r.name, r.tokens, r.requests, fmtMoney(r.spend)];
+            if (currentTab === 'dept') return [r.rank, r.division, r.department, r.tokens, r.requests, fmtMoney(r.spend)];
+            return [r.rank, r.name, r.position || '-', r.division, r.department, r.tokens, r.requests, fmtMoney(r.spend), r.productCount];
+          });
+          rowStyles = rowsData.map(r => rankStyle(r.rank));
+          filename = 'AI사용량_claude_' + currentTab;
+          tabName = 'Claude_' + currentTab;
+          title = 'AI 사용량 (Claude · ' + tabLabelMap[currentTab] + ') · 생성일 ' + todayStr;
+        } else {
+          const rowsData = filterChatgptRows(sourceMap.chatgpt.account);
+          header = ['순위', '구분(사용모델)', '그룹', '계정명', '토큰수', '크레딧'];
+          rows = rowsData.map(r => [r.rank, r.model, r.group, r.account, r.tokens, r.credits]);
+          rowStyles = rowsData.map(r => rankStyle(r.rank));
+          filename = 'AI사용량_chatgpt';
+          tabName = 'ChatGPT_계정';
+          title = 'AI 사용량 (ChatGPT 계정) · 생성일 ' + todayStr;
+        }
+        return { header, rows, filename, tabName, title, rowStyles, summaryHeader: summaryHeaderOut, summaryRow: summaryRowOut };
+      }
+
+      function downloadCSV() {
+        const { header, rows, filename, summaryHeader, summaryRow } = buildExportPayload();
+        let csv = [];
+        if (summaryHeader) {
+          csv.push(summaryHeader.join(','));
+          csv.push(summaryRow.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(','));
+          csv.push('');
+        }
+        csv.push(header.join(','));
+        rows.forEach(line => {
+          csv.push(line.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(','));
+        });
+        const blob = new Blob(['\uFEFF' + csv.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = filename + '_' + new Date().toISOString().slice(0,10) + '.csv';
+        link.click();
+      }
+
+      function exportAllDivisions(month) {
+        const monthText = month ? ('(' + month + ' 기준) ') : '(전체 누적 기준) ';
+        if (!confirm(monthText + 'Division_Export_Map에 등록된 본부별 시트 각각에, 그 본부의 요약+개인별 상세를 반영합니다.\n기존 탭 내용은 지워지고 새로 써집니다. 계속할까요?')) return;
+
+        google.script.run
+          .withSuccessHandler(function(result) {
+            const summary = result.results.map(r =>
+              r.error ? (r.division + ': ❌ ' + r.error) : (r.division + ': ' + r.count + '명 → "' + r.sheetName + '"')
+            ).join('\n');
+            alert('본부별 일괄 내보내기 완료!\n\n' + summary);
+          })
+          .withFailureHandler(function(err) {
+            alert('내보내기 실패: ' + err.message + '\n\n혹시 로딩만 계속되고 응답이 없다면, 브라우저의 "제3자 쿠키 차단" 설정을 확인해주세요.');
+          })
+          .exportAllDivisionReports(currency, data.exchangeRate, month || null);
+      }
+
+      function exportAllDivisionsForSelectedMonth() {
+        const month = document.getElementById('monthlySelect').value;
+        if (!month) { alert('먼저 조회할 월을 선택해주세요.'); return; }
+        exportAllDivisions(month);
+      }
+
+      function exportToSheet() {
+        const { header, rows, tabName, title, rowStyles, summaryHeader, summaryRow } = buildExportPayload();
+
+        if (summaryHeader) {
+          google.script.run
+            .withSuccessHandler(function(result) {
+              alert('내보내기 완료!\n"' + result.sheetName + '" 탭에 요약 1줄 + 상세 ' + result.rowCount + '줄이 저장되었습니다.');
+            })
+            .withFailureHandler(function(err) {
+              alert('내보내기 실패: ' + err.message + '\n\n혹시 로딩만 계속되고 응답이 없다면, 브라우저의 "제3자 쿠키 차단" 설정을 확인해주세요.');
+            })
+            .exportDivisionWithSummary(tabName, title, summaryHeader, summaryRow, header, rows, rowStyles);
+          return;
+        }
+
+        google.script.run
+          .withSuccessHandler(function(result) {
+            alert('내보내기 완료!\n"' + result.sheetName + '" 탭에 ' + result.rowCount + '줄이 저장되었습니다.');
+          })
+          .withFailureHandler(function(err) {
+            alert('내보내기 실패: ' + err.message + '\n\n혹시 로딩만 계속되고 응답이 없다면, 브라우저의 "제3자 쿠키 차단" 설정을 확인해주세요.');
+          })
+          .exportRowsToSheet(tabName, title, header, rows, rowStyles);
+      }
+
+      function printReport() {
+        let infoText = '생성일: ' + new Date().toLocaleString('ko-KR') + '  |  도구: ' + (currentTool === 'claude' ? 'Claude' : 'ChatGPT');
+        if (currentTool === 'claude') {
+          const tabLabel = { div: '본부별', dept: '부서별', person: '개인별', report: '상세 리포트' }[currentTab];
+          infoText += '  |  보기: ' + tabLabel;
+          const divVal = document.getElementById('divisionFilter').value;
+          if (divVal) infoText += '  |  본부 필터: ' + divVal;
+          const kw = document.getElementById('searchBox').value.trim();
+          if (kw) infoText += '  |  검색어: ' + kw;
+        } else {
+          const modelVal = document.getElementById('modelFilter').value;
+          const groupVal = document.getElementById('groupFilter').value;
+          if (modelVal) infoText += '  |  구분 필터: ' + modelVal;
+          if (groupVal) infoText += '  |  그룹 필터: ' + groupVal;
+          const kw = document.getElementById('searchBoxGpt').value.trim();
+          if (kw) infoText += '  |  검색어: ' + kw;
+        }
+        document.getElementById('printHeaderInfo').innerText = infoText;
+
+        const isReportTab = (currentTool === 'claude' && currentTab === 'report');
+        let backup = null;
+        if (!isReportTab) {
+          backup = Object.assign({}, visibleCount);
+          Object.keys(visibleCount).forEach(k => visibleCount[k] = 999999);
+          renderCurrent();
+        }
+
+        window.print();
+
+        if (!isReportTab) {
+          Object.assign(visibleCount, backup);
+          renderCurrent();
+        }
+      }
+
+      function renderLicenseAction() {
+        const la = data.claude.licenseAction;
+
+        document.getElementById('grantCount').innerText = '(' + la.grantNeeded.length + '명)';
+        document.getElementById('revokeCount').innerText = '(' + la.revokeNeeded.length + '명)';
+
+        const grantBody = document.getElementById('tbody-grant');
+        grantBody.innerHTML = la.grantNeeded.length === 0
+          ? '<tr><td colspan="5" style="text-align:center; color:#999;">처리할 항목이 없습니다 🎉</td></tr>'
+          : la.grantNeeded.map(p => (
+              '<tr><td class="center"><input type="checkbox" class="license-checkbox" data-action="grant" data-email="' + p.email + '"></td>' +
+              '<td>' + p.name + '</td><td>' + p.email + '</td><td>' + p.division + '</td><td>' + p.department + '</td></tr>'
+            )).join('');
+
+        const revokeBody = document.getElementById('tbody-revoke');
+        revokeBody.innerHTML = la.revokeNeeded.length === 0
+          ? '<tr><td colspan="6" style="text-align:center; color:#999;">처리할 항목이 없습니다 🎉</td></tr>'
+          : la.revokeNeeded.map(p => (
+              '<tr><td class="center"><input type="checkbox" class="license-checkbox" data-action="revoke" data-email="' + p.email + '"></td>' +
+              '<td>' + p.name + '</td><td>' + p.email + '</td><td>' + p.division + '</td><td>' + p.department + '</td><td>' + p.status + '</td></tr>'
+            )).join('');
+
+        document.querySelectorAll('.license-checkbox').forEach(function(cb) {
+          cb.addEventListener('change', function() {
+            const actionType = this.dataset.action;
+            const targetEmail = this.dataset.email;
+            handleLicenseCheck(this, actionType, targetEmail);
+          });
+        });
+      }
+
+      function handleLicenseCheck(checkbox, actionType, targetEmail) {
+        checkbox.disabled = true;
+        google.script.run
+          .withSuccessHandler(function() {
+            const row = checkbox.closest('tr');
+            row.style.transition = 'opacity 0.3s';
+            row.style.opacity = '0';
+            setTimeout(function() {
+              row.remove();
+              const list = (actionType === 'grant') ? data.claude.licenseAction.grantNeeded : data.claude.licenseAction.revokeNeeded;
+              const idx = list.findIndex(p => p.email === targetEmail);
+              if (idx > -1) list.splice(idx, 1);
+              document.getElementById(actionType === 'grant' ? 'grantCount' : 'revokeCount').innerText =
+                '(' + list.length + '명)';
+              updateLicenseTabBadge();
+              if (list.length === 0) {
+                const bodyId = (actionType === 'grant') ? 'tbody-grant' : 'tbody-revoke';
+                const colCount = (actionType === 'grant') ? 5 : 6;
+                document.getElementById(bodyId).innerHTML =
+                  '<tr><td colspan="' + colCount + '" style="text-align:center; color:#999;">처리할 항목이 없습니다 🎉</td></tr>';
+              }
+            }, 300);
+          })
+          .withFailureHandler(function(err) {
+            console.error('라이선스 처리 실패:', err.message);
+            checkbox.disabled = false;
+            checkbox.checked = false;
+          })
+          .markLicenseHandledV2({ myEmail: targetEmail, myAction: actionType });
+      }
+
+      function updateLicenseTabBadge() {
+        const la = data.claude.licenseAction;
+        const total = la.grantNeeded.length + la.revokeNeeded.length;
+        document.getElementById('licenseTabBtn').innerText = '⚠️ 라이선스 처리' + (total > 0 ? ' (' + total + ')' : '');
+      }
+
+      // ---- ChatGPT 월별 리포트 ----
+      let gptMonthlyInitialized = false;
+      let lastGptMonthlyResult = null;
+      let currentOpenGptDivisionIdx = null;
+      let gptReportDivisionByIdx = [];
+
+      function initGptMonthlyTab() {
+        if (!gptMonthlyInitialized) {
+          document.getElementById('gptMonthlyEmpty').innerText = '월 목록을 불러오는 중...';
+          google.script.run
+            .withSuccessHandler(function(months) {
+              gptMonthlyInitialized = true;
+              const sel = document.getElementById('gptMonthlySelect');
+              sel.innerHTML = '';
+              months.forEach(m => { sel.innerHTML += '<option value="' + m + '">' + m + '</option>'; });
+
+              if (months.length === 0) {
+                document.getElementById('gptMonthlyEmpty').innerText = 'Usage_Raw_ChatGPT_Monthly에 데이터가 없습니다. 그 달 CSV를 "월" 컬럼과 함께 붙여넣어주세요.';
+                document.getElementById('gptMonthlyControls').style.display = 'none';
+              } else {
+                document.getElementById('gptMonthlyEmpty').innerText = '';
+                sel.value = months[months.length - 1];
+              }
+            })
+            .withFailureHandler(function(err) {
+              document.getElementById('gptMonthlyEmpty').innerText = '월 목록을 불러오지 못했습니다: ' + err.message;
+            })
+            .getChatGPTMonthlyRawMonths();
+        }
+        if (lastGptMonthlyResult) renderGptMonthlyTable(lastGptMonthlyResult);
+      }
+
+      function gptPersonRowsHtml(division) {
+        const persons = (lastGptMonthlyResult.persons || []).filter(p => p.division === division).sort((a,b)=>b.spend-a.spend);
+        if (persons.length === 0) {
+          return '<tr><td colspan="5" style="text-align:center; color:#999;">해당 조건에 사용 내역이 없습니다.</td></tr>';
+        }
+        return persons.map(p =>
+          '<tr><td>' + p.department + '</td><td>' + p.name + '</td>' +
+          '<td class="num">' + p.credits.toLocaleString() + '</td><td class="num">' + p.tokens.toLocaleString() + '</td>' +
+          '<td class="num">' + p.codeLines.toLocaleString() + '</td><td class="num">' + fmtMoney(p.spend) + '</td></tr>'
+        ).join('');
+      }
+
+      function renderGptMonthlyTable(result) {
+        currentOpenGptDivisionIdx = null;
+        document.getElementById('gptResetLink').style.display = 'none';
+        document.getElementById('gptMonthlyEmpty').innerText = '';
+        document.getElementById('gptMonthlyTable').style.display = '';
+        gptReportDivisionByIdx = result.divisions.map(d => d.name);
+
+        const tbody = document.getElementById('tbody-gpt-monthly');
+        if (result.divisions.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#999;">데이터가 없습니다.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = result.divisions.map((d, idx) => {
+          const activeCount = (result.persons || []).filter(p => p.division === d.name).length;
+          const row = '<tr class="division-row" data-idx="' + idx + '" onclick="toggleGptDivisionDetail(' + idx + ')" style="cursor:pointer;">' +
+            '<td><span class="toggle-arrow" id="gpt-arrow-' + idx + '">▶</span> ' + d.name + '</td>' +
+            '<td class="num">' + activeCount + '</td>' +
+            '<td class="num">' + d.credits.toLocaleString() + '</td>' +
+            '<td class="num">' + d.tokens.toLocaleString() + '</td>' +
+            '<td class="num">' + d.codeLines.toLocaleString() + '</td>' +
+            '<td class="num">' + fmtMoney(d.spend) + '</td></tr>';
+          const detailRow = '<tr class="detail-row" id="gpt-detail-' + idx + '" style="display:none;"><td colspan="6">' +
+            '<table class="report-table detail-inner"><thead><tr><th>부서</th><th>이름</th>' +
+            '<th style="text-align:right;">크레딧</th><th style="text-align:right;">토큰</th><th style="text-align:right;">코드줄수</th><th style="text-align:right;">사용금액</th></tr></thead>' +
+            '<tbody id="gpt-detailBody-' + idx + '">' + gptPersonRowsHtml(d.name) + '</tbody></table></td></tr>';
+          return row + detailRow;
+        }).join('');
+      }
+
+      function toggleGptDivisionDetail(idx) {
+        const allDivRows = document.querySelectorAll('#tbody-gpt-monthly tr.division-row');
+        const allDetailRows = document.querySelectorAll('#tbody-gpt-monthly tr.detail-row');
+        const allArrows = document.querySelectorAll('#tbody-gpt-monthly .toggle-arrow');
+
+        if (currentOpenGptDivisionIdx === idx) { resetGptDivisionFilter(); return; }
+
+        allDivRows.forEach(r => { r.style.display = (r.dataset.idx == idx) ? '' : 'none'; });
+        allDetailRows.forEach(r => { r.style.display = (r.id === 'gpt-detail-' + idx) ? 'table-row' : 'none'; });
+        allArrows.forEach(a => { a.innerText = '▶'; });
+        document.getElementById('gpt-arrow-' + idx).innerText = '▼';
+        document.getElementById('gptResetLink').style.display = 'inline-block';
+        currentOpenGptDivisionIdx = idx;
+      }
+
+      function resetGptDivisionFilter() {
+        document.querySelectorAll('#tbody-gpt-monthly tr.division-row').forEach(r => { r.style.display = ''; });
+        document.querySelectorAll('#tbody-gpt-monthly tr.detail-row').forEach(r => { r.style.display = 'none'; });
+        document.querySelectorAll('#tbody-gpt-monthly .toggle-arrow').forEach(a => { a.innerText = '▶'; });
+        document.getElementById('gptResetLink').style.display = 'none';
+        currentOpenGptDivisionIdx = null;
+      }
+
+      function loadChatgptMonthlyReport() {
+        const month = document.getElementById('gptMonthlySelect').value;
+        if (!month) { alert('조회할 월을 선택해주세요.'); return; }
+
+        document.getElementById('gptMonthlyEmpty').innerText = '계산 중...';
+        document.getElementById('gptMonthlyTable').style.display = 'none';
+
+        google.script.run
+          .withSuccessHandler(function(result) {
+            lastGptMonthlyResult = result;
+            renderGptMonthlyTable(result);
+          })
+          .withFailureHandler(function(err) {
+            document.getElementById('gptMonthlyEmpty').innerText = '조회 실패: ' + err.message;
+          })
+          .getChatGPTMonthlyReport(month);
+      }
+
+      function exportAllChatgptDivisions(month) {
+        if (!confirm('(' + month + ' 기준, ChatGPT) Division_Export_Map에 등록된 본부별 시트 각각에, 그 본부의 요약+개인별 상세를 "챗지피티_" 탭으로 반영합니다.\n계속할까요?')) return;
+
+        google.script.run
+          .withSuccessHandler(function(result) {
+            const summary = result.results.map(r =>
+              r.error ? (r.division + ': ❌ ' + r.error) : (r.division + ': ' + r.count + '명 → "' + r.sheetName + '"')
+            ).join('\n');
+            alert('ChatGPT 본부별 일괄 내보내기 완료!\n\n' + summary);
+          })
+          .withFailureHandler(function(err) {
+            alert('내보내기 실패: ' + err.message + '\n\n혹시 로딩만 계속되고 응답이 없다면, 브라우저의 "제3자 쿠키 차단" 설정을 확인해주세요.');
+          })
+          .exportAllChatGPTDivisionReports(currency, data.exchangeRate, month);
+      }
+
+      function exportAllChatgptDivisionsForSelectedMonth() {
+        const month = document.getElementById('gptMonthlySelect').value;
+        if (!month) { alert('먼저 조회할 월을 선택해주세요.'); return; }
+        exportAllChatgptDivisions(month);
+      }
+
+      refreshKPI();
+      initClaudeKpiMonthSelect();
+      initChatgptKpiMonthSelect();
+      initClaudeTabMonthSelect();
+      renderClaudeTab('div');
+      updateLicenseTabBadge();
+    </script>
+  </body>
+</html>
