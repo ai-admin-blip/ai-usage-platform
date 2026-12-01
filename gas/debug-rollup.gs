@@ -4,8 +4,11 @@
  * ===================================================================
  * 실행 순서
  *   1. `debug_inspectUsageMonths()` → 어떤 달에 데이터가 있는지 확인
- *   2. `debug_rebuildRollups()`     → 사전 집계 생성 (가장 최근 달)
+ *   2. `debug_rebuildAllRollups()`  → **사용량이 있는 모든 달** 집계 (보통 이것을 쓴다)
  *   3. `debug_inspectSummary()`     → 대시보드가 받을 숫자를 그대로 출력
+ *
+ * `debug_rebuildRollups(month)`는 **한 달만** 다시 돌릴 때 쓴다.
+ * 인자 없이 부르면 가장 최근 달 하나만 집계되므로 추이 차트가 점 하나로 남는다.
  */
 
 /**
@@ -106,6 +109,73 @@ function debug_rebuildRollups(month) {
     if (elapsed > 180000) {
       Logger.log('');
       Logger.log('⚠️ 3분을 넘었습니다. 6분 제한에 가까우므로 월 단위로 나눠 실행하세요.');
+    }
+  } catch (error) {
+    Logger.log('❌ ' + error.message);
+  }
+}
+
+/**
+ * **사용량이 있는 모든 달**을 집계한다. 보통 이것을 쓰면 된다.
+ *
+ * `debug_rebuildRollups()`는 인자가 없으면 **가장 최근 달 하나만** 돌린다.
+ * 그래서 7월~11월 데이터가 있어도 11월만 집계되어 추이 차트가 점 하나로 남는다.
+ * 이 함수가 그 문제를 없앤다.
+ *
+ * 6분 제한에 걸릴 것 같으면 **남은 달을 보고하고 멈춘다.** 그 경우 다시 실행하면
+ * 이어서 진행된다(이미 끝난 달은 다시 돌아도 결과가 같다 — 멱등).
+ * @returns {void}
+ */
+function debug_rebuildAllRollups() {
+  Logger.log('=== 전체 월 사전 집계 ===');
+
+  try {
+    var result = svc_rebuildAllRollups();
+
+    if (result.months.length === 0) {
+      Logger.log('❌ 사용량 데이터가 있는 달을 찾지 못했습니다.');
+      Logger.log('   `debug_inspectUsageMonths()`로 먼저 확인하세요.');
+      return;
+    }
+
+    Logger.log('대상 ' + result.months.length + '개월: ' + result.months.join(', '));
+    Logger.log('소요 ' + Math.round(result.elapsedMs / 1000) + '초');
+    Logger.log('');
+
+    var totalUnresolvedUsd = 0;
+    for (var i = 0; i < result.done.length; i++) {
+      var entry = result.done[i];
+      totalUnresolvedUsd += entry.unresolvedTierUsd;
+      Logger.log(
+        '  ✅ ' +
+          entry.month +
+          ' — 월별 ' +
+          entry.monthlyRows +
+          '행 / 개인 ' +
+          entry.personRows +
+          '행 / 활성 ' +
+          entry.activeUserCount +
+          '명 / 초과 ' +
+          entry.overLimitCount +
+          '명',
+      );
+    }
+
+    if (result.remaining.length > 0) {
+      Logger.log('');
+      Logger.log('⏸ 시간이 모자라 ' + result.remaining.length + '개월을 남겼습니다:');
+      Logger.log('   ' + result.remaining.join(', '));
+      Logger.log('   **이 함수를 한 번 더 실행하면 이어서 진행됩니다.**');
+      Logger.log('   (끝난 달을 다시 돌려도 결과는 같습니다 — 멱등)');
+    } else {
+      Logger.log('');
+      Logger.log('✅ 모든 달 완료. `debug_inspectSummary()`로 숫자를 확인하세요.');
+    }
+
+    if (totalUnresolvedUsd > 0) {
+      Logger.log('');
+      Logger.log('⚠️ 등급을 가리지 못한 사용액 합계: $' + totalUnresolvedUsd.toFixed(2));
+      Logger.log('   명부의 한도·라이선스 열이 채워지면 프리미엄·스탠다드로 나뉩니다 (Q-15).');
     }
   } catch (error) {
     Logger.log('❌ ' + error.message);

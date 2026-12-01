@@ -360,3 +360,75 @@ function svc_rebuildRollups(month) {
   var person = svc_buildPersonRollup(month);
   return { monthly: monthly, person: person };
 }
+
+/**
+ * 여러 달의 사전 집계를 순서대로 만든다.
+ *
+ * **왜 시간 예산을 두는가**: GAS는 6분을 넘기면 실행을 **죽인다.** 그런데
+ * `svc_replaceMonthRows_`는 해당 월 행을 지운 뒤 다시 쓰므로, 그 사이에 죽으면
+ * 그 달의 집계가 사라진 상태로 남는다(재실행하면 복구되지만 그동안 화면이 빈다).
+ * 그래서 **남은 시간으로 한 달을 끝낼 수 없으면 아예 시작하지 않고** 남은 달을 보고한다.
+ *
+ * 직전 달들의 실제 소요로 다음 달 소요를 추정하는 이유: 달마다 행 수가 달라
+ * 고정값으로 잡으면 과하게 보수적이거나(남은 시간을 못 씀) 모자라다(죽는다).
+ * @param {string[]} months `YYYY-MM` 배열 (오름차순 권장)
+ * @param {number} [budgetMs] 쓸 수 있는 시간(밀리초). 기본 300000(5분) — 6분 제한에 1분 여유
+ * @returns {{done: Object[], remaining: string[], elapsedMs: number}} 처리 결과
+ */
+function svc_rebuildRollupsForMonths(months, budgetMs) {
+  var limitMs = budgetMs > 0 ? budgetMs : 300000;
+  var startedAt = new Date().getTime();
+  var done = [];
+  var remaining = [];
+
+  for (var i = 0; i < months.length; i++) {
+    var elapsedMs = new Date().getTime() - startedAt;
+
+    // 1.5배 여유를 두는 이유: 달마다 행 수가 달라 다음 달이 평균보다 오래 걸릴 수 있다.
+    if (i > 0) {
+      var estimatedMs = (elapsedMs / i) * 1.5;
+      if (elapsedMs + estimatedMs > limitMs) {
+        remaining = months.slice(i);
+        break;
+      }
+    }
+
+    var result = svc_rebuildRollups(months[i]);
+    done.push({
+      month: months[i],
+      monthlyRows: result.monthly.rowCount,
+      personRows: result.person.rowCount,
+      activeUserCount: result.monthly.activeUserCount,
+      overLimitCount: result.person.overLimitCount,
+      unresolvedTierUsd: result.monthly.unresolvedTierUsd,
+      unknownEmailCount: result.monthly.unknownEmails.length,
+    });
+  }
+
+  return {
+    done: done,
+    remaining: remaining,
+    elapsedMs: new Date().getTime() - startedAt,
+  };
+}
+
+/**
+ * 사용량 데이터가 있는 **모든 달**을 집계한다.
+ *
+ * 트리거와 "전체 재집계" 버튼이 함께 쓴다. 한 번에 끝나지 않으면 `remaining`에 남은 달이
+ * 담기므로, 호출 측이 그대로 다시 호출하면 이어서 진행된다.
+ * @param {number} [budgetMs] 쓸 수 있는 시간(밀리초)
+ * @returns {{months: string[], done: Object[], remaining: string[], elapsedMs: number}} 처리 결과
+ */
+function svc_rebuildAllRollups(budgetMs) {
+  var months = repo_listUsageMonths();
+  months.sort();
+
+  var result = svc_rebuildRollupsForMonths(months, budgetMs);
+  return {
+    months: months,
+    done: result.done,
+    remaining: result.remaining,
+    elapsedMs: result.elapsedMs,
+  };
+}
