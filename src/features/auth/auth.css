@@ -1,0 +1,153 @@
+/**
+ * 인증 화면 스타일.
+ *
+ * 모바일 퍼스트로 작성한다. 기본 규칙이 좁은 화면 기준이고 `min-width`로 덧얹는다.
+ * 브레이크포인트는 CLAUDE.md 4.8의 4개(480 / 768 / 1024 / 1280)만 쓴다.
+ */
+
+.auth-shell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* dvh를 쓰는 이유: 모바일 브라우저의 주소창이 접히고 펴질 때 vh가 튀어 레이아웃이 흔들린다. */
+  min-height: 100dvh;
+  padding: var(--space-4);
+}
+
+.auth-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  /* 좁은 화면에서는 전체 폭, 넓어지면 카드가 과하게 늘어나지 않게 상한을 둔다. */
+  max-width: 24rem;
+  padding: var(--space-6) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+
+.auth-card__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+}
+
+.auth-card__subtitle {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.auth-field__label {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.auth-field input {
+  width: 100%;
+  min-height: var(--touch-target-min);
+  padding: var(--space-2) var(--space-3);
+  font-family: inherit;
+  /* 16px 미만이면 iOS Safari가 입력 시 화면을 확대한다. 1rem으로 고정해 막는다. */
+  font-size: 1rem;
+  color: var(--color-text);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.auth-field input:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.auth-field input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.auth-submit {
+  min-height: var(--touch-target-min);
+  padding: var(--space-3);
+  font-family: inherit;
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  color: var(--color-surface);
+  cursor: pointer;
+  background: var(--color-accent);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+}
+
+.auth-submit:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.auth-secondary {
+  min-height: var(--touch-target-min);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.auth-error {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
+}
+
+.auth-hint,
+.auth-loading {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.password-rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  list-style: none;
+}
+
+.password-rules__item {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.password-rules__item.is-met {
+  color: var(--color-ok);
+}
+
+/* 스크린 리더 전용 텍스트. 색·기호만으로 상태를 전달하지 않기 위해 함께 쓴다. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (min-width: 768px) {
+  .auth-card {
+    padding: var(--space-8) var(--space-6);
+  }
+}

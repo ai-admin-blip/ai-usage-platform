@@ -1,0 +1,81 @@
+/**
+ * 앱 셸 스타일. 모바일 퍼스트 (CLAUDE.md 4.8).
+ */
+
+.shell {
+  min-height: 100dvh;
+}
+
+.shell__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.shell__identity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.shell__user {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  /* 긴 이메일이 좁은 화면에서 가로 스크롤을 만들지 않게 끊는다. */
+  overflow-wrap: anywhere;
+}
+
+.shell__logout {
+  padding-inline: var(--space-4);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  cursor: pointer;
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.shell__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding-block: var(--space-6);
+}
+
+.shell__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-xl);
+}
+
+.shell__subtitle {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-lg);
+}
+
+.shell__note {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.shell__admin {
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+/* 태블릿부터는 헤더를 한 줄로 편다. */
+@media (min-width: 768px) {
+  .shell__header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-inline: var(--space-6);
+  }
+}
