@@ -51,7 +51,7 @@ function debug_inspectUsageMonths() {
  * @returns {void}
  */
 function debug_rebuildRollups(month) {
-  var targetMonth = lib_normalizeMonth(month);
+  var targetMonth = lib_normalizeMonth(month) || '';
 
   if (targetMonth === '') {
     try {
@@ -121,7 +121,7 @@ function debug_rebuildRollups(month) {
  * @returns {void}
  */
 function debug_inspectSummary(month) {
-  var targetMonth = lib_normalizeMonth(month);
+  var targetMonth = lib_normalizeMonth(month) || '';
 
   if (targetMonth === '') {
     var rows = svc_readMonthlyRollup({});

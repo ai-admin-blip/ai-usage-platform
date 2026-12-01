@@ -28,7 +28,8 @@ var ROLLUP_KEY_SEPARATOR = '\u0001';
  * @throws {Error} 월 형식이 올바르지 않거나 탭이 없는 경우
  */
 function svc_buildMonthlyRollup(month) {
-  var targetMonth = lib_normalizeMonth(month);
+  // `lib_normalizeMonth`는 해석 실패 시 null을 돌려준다. ''로 접어 비교를 통일한다.
+  var targetMonth = lib_normalizeMonth(month) || '';
   if (targetMonth === '') throw new Error('월은 YYYY-MM 형식이어야 합니다: ' + month);
 
   var context = svc_buildRollupContext_();
@@ -200,7 +201,8 @@ function svc_writeMonthlyRollup_(month, buckets) {
  * @throws {Error} 월 형식이 올바르지 않거나 탭이 없는 경우
  */
 function svc_buildPersonRollup(month) {
-  var targetMonth = lib_normalizeMonth(month);
+  // `lib_normalizeMonth`는 해석 실패 시 null을 돌려준다. ''로 접어 비교를 통일한다.
+  var targetMonth = lib_normalizeMonth(month) || '';
   if (targetMonth === '') throw new Error('월은 YYYY-MM 형식이어야 합니다: ' + month);
 
   var context = svc_buildRollupContext_();
@@ -321,7 +323,7 @@ function svc_replaceMonthRows_(sheetName, month, rows) {
   if (lastRow > 1) {
     var existing = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
     for (var i = 0; i < existing.length; i++) {
-      var rowMonth = lib_normalizeMonth(existing[i][0]);
+      var rowMonth = lib_normalizeMonth(existing[i][0]) || '';
       if (rowMonth !== '' && rowMonth !== month) kept.push(existing[i]);
     }
     sheet.getRange(2, 1, lastRow - 1, lastCol).clearContent();

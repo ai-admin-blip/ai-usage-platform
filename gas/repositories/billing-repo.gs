@@ -49,7 +49,8 @@ function repo_readBilling(month) {
   var entries = [];
   for (var row = 1; row < values.length; row++) {
     var current = values[row];
-    var rowMonth = lib_normalizeMonth(io_cell(current, index[BILLING_HEADERS.MONTH]));
+    // 해석 실패는 null이다. ''로 접어야 아래 `=== ''` 비교가 동작한다.
+    var rowMonth = lib_normalizeMonth(io_cell(current, index[BILLING_HEADERS.MONTH])) || '';
     if (rowMonth === '') continue;
     if (month && rowMonth !== month) continue;
 

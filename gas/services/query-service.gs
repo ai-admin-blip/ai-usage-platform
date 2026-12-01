@@ -54,7 +54,9 @@ function svc_readMonthlyRollup(filter) {
 
   for (var i = 1; i < values.length; i++) {
     var current = values[i];
-    var month = lib_normalizeMonth(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.MONTH]));
+    // `lib_normalizeMonth`는 해석 실패 시 **null**을 돌려준다(TS `normalizeMonth`와 같은 계약).
+    // 비교를 ''로 통일하려고 여기서 접는다. null을 그대로 두면 `=== ''` 비교가 전부 빗나간다.
+    var month = lib_normalizeMonth(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.MONTH])) || '';
     if (month === '') continue;
     if (conditions.month && month !== conditions.month) continue;
 
@@ -119,7 +121,7 @@ function svc_groupSpend_(rows, field) {
  * @returns {Object} KPI 요약
  */
 function svc_getUsageSummary(payload) {
-  var month = lib_normalizeMonth(payload && payload.month);
+  var month = lib_normalizeMonth(payload && payload.month) || '';
   if (month === '') throw new Error('월은 YYYY-MM 형식이어야 합니다.');
 
   var rows = svc_readMonthlyRollup({ month: month });
@@ -228,7 +230,7 @@ function svc_readPersonRollup(filter) {
 
   for (var i = 1; i < values.length; i++) {
     var current = values[i];
-    var month = lib_normalizeMonth(io_cell(current, index[ROLLUP_PERSON_HEADERS.MONTH]));
+    var month = lib_normalizeMonth(io_cell(current, index[ROLLUP_PERSON_HEADERS.MONTH])) || '';
     if (month === '') continue;
     if (conditions.month && month !== conditions.month) continue;
 
@@ -265,7 +267,9 @@ function svc_readPersonRollup(filter) {
  * @returns {{month: string, rows: Object[]}} 본부별 집계
  */
 function svc_getSpendByDivision(payload) {
-  var month = lib_normalizeMonth(payload && payload.month);
+  var month = lib_normalizeMonth(payload && payload.month) || '';
+  // 월이 비면 필터가 걸리지 않아 **전체 기간이 합산**된다. 조용한 오답이라 막는다.
+  if (month === '') throw new Error('월은 YYYY-MM 형식이어야 합니다.');
   var rows = svc_readMonthlyRollup({ month: month });
   return { month: month, rows: svc_groupSpend_(rows, 'division') };
 }
@@ -276,7 +280,9 @@ function svc_getSpendByDivision(payload) {
  * @returns {{month: string, rows: Object[]}} 모델별 집계
  */
 function svc_getSpendByModel(payload) {
-  var month = lib_normalizeMonth(payload && payload.month);
+  var month = lib_normalizeMonth(payload && payload.month) || '';
+  // 월이 비면 필터가 걸리지 않아 **전체 기간이 합산**된다. 조용한 오답이라 막는다.
+  if (month === '') throw new Error('월은 YYYY-MM 형식이어야 합니다.');
   var rows = svc_readMonthlyRollup({ month: month });
   return { month: month, rows: svc_groupSpend_(rows, 'model') };
 }
@@ -287,7 +293,9 @@ function svc_getSpendByModel(payload) {
  * @returns {{month: string, rows: Object[]}} 제품별 집계
  */
 function svc_getSpendByProduct(payload) {
-  var month = lib_normalizeMonth(payload && payload.month);
+  var month = lib_normalizeMonth(payload && payload.month) || '';
+  // 월이 비면 필터가 걸리지 않아 **전체 기간이 합산**된다. 조용한 오답이라 막는다.
+  if (month === '') throw new Error('월은 YYYY-MM 형식이어야 합니다.');
   var rows = svc_readMonthlyRollup({ month: month });
   return { month: month, rows: svc_groupSpend_(rows, 'product') };
 }
@@ -327,7 +335,9 @@ function svc_getSpendTrend(payload) {
  * @returns {{month: string, division: string, people: Object[]}} 드릴다운 결과
  */
 function svc_getDrilldown(payload) {
-  var month = lib_normalizeMonth(payload && payload.month);
+  var month = lib_normalizeMonth(payload && payload.month) || '';
+  if (month === '') throw new Error('월은 YYYY-MM 형식이어야 합니다.');
+
   var division = lib_cleanText(payload && payload.division);
   var filter = { month: month };
   if (division !== '') filter.division = division;
@@ -351,7 +361,8 @@ function svc_getDrilldown(payload) {
  */
 function svc_getMyUsage(payload, session) {
   var email = auth_resolveTargetEmail(session, payload && payload.email);
-  var month = lib_normalizeMonth(payload && payload.month);
+  var month = lib_normalizeMonth(payload && payload.month) || '';
+  if (month === '') throw new Error('월은 YYYY-MM 형식이어야 합니다.');
 
   var rows = svc_readPersonRollup({ month: month, email: email });
   var spendUsd = 0;
