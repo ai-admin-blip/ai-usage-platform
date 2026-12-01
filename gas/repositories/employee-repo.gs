@@ -1,0 +1,206 @@
+/**
+ * ===================================================================
+ * 명부 저장소 — `AI사용자_명부` / `AI퇴사자_명부`
+ * ===================================================================
+ * 서비스 레이어가 **탭 이름도 열 위치도 모르게** 하는 것이 이 파일의 목적이다.
+ * 반환값은 전부 도메인 객체이며, 열이 추가·이동돼도 여기만 영향을 받는다.
+ */
+
+/** 명부의 조직 정보 열 이름. */
+var MEMBER_ORG_HEADERS = {
+  COMPANY: '소속법인',
+  BUSINESS_UNIT: '사업부',
+  DIVISION: '본부',
+  DEPARTMENT: '부서',
+  JOB_ROLE: '직무',
+  NAME: '성명',
+  POSITION: '직책',
+  EMAIL: '사내이메일',
+  EMPLOYMENT_TYPE: '고용형태',
+};
+
+/** 명부 1행의 그룹 헤더 이름 (탭마다 다르다). */
+var MEMBER_BASE_GROUPS = ['재직자명부', '퇴사자명부'];
+/** 입퇴사 정보 그룹 헤더 이름. */
+var MEMBER_HR_GROUP = '입퇴사 리스트 공유';
+
+/**
+ * 명부 한 탭을 읽어 도메인 객체 배열로 돌려준다.
+ *
+ * 헤더 행이 2행인 이유: 1행은 구독별 병합 그룹 헤더다 (`docs/04-sheet-spec.md` §2).
+ * 같은 `한도`·`라이센스부여` 헤더가 구독마다 반복되므로, 열은 반드시
+ * **그룹 + 헤더** 조합으로 찾아야 한다.
+ * @param {string} sheetName 명부 탭 이름
+ * @param {boolean} isActive 재직자 명부면 true
+ * @returns {Object[]} 정규화된 임직원 레코드 배열
+ */
+function repo_readMemberSheet(sheetName, isActive) {
+  var values = io_readAll(sheetName);
+  if (values.length < 3) return [];
+
+  var grouped = io_buildGroupedHeaderIndex(values[0], values[1]);
+  var baseGroup = repo_findBaseGroup_(grouped);
+  if (!baseGroup) {
+    throw new Error(sheetName + ': 명부 기본 그룹(재직자명부/퇴사자명부)을 찾을 수 없습니다.');
+  }
+
+  var records = [];
+  for (var row = 2; row < values.length; row++) {
+    var record = repo_buildMemberRecord_(values[row], grouped, baseGroup, isActive);
+    if (record) records.push(record);
+  }
+  return records;
+}
+
+/**
+ * 그룹 맵에서 명부 기본 그룹 이름을 찾는다.
+ * 탭마다 `재직자명부`/`퇴사자명부`로 다르므로 둘 다 받아들인다.
+ * @param {Object} grouped 그룹별 헤더 인덱스
+ * @returns {string|null} 찾은 그룹 이름 또는 null
+ */
+function repo_findBaseGroup_(grouped) {
+  for (var i = 0; i < MEMBER_BASE_GROUPS.length; i++) {
+    if (grouped[MEMBER_BASE_GROUPS[i]]) return MEMBER_BASE_GROUPS[i];
+  }
+  return null;
+}
+
+/**
+ * 명부 한 행을 도메인 객체로 변환한다.
+ * @param {Array<*>} row 행 값 배열
+ * @param {Object} grouped 그룹별 헤더 인덱스
+ * @param {string} baseGroup 명부 기본 그룹 이름
+ * @param {boolean} isActive 재직 여부
+ * @returns {Object|null} 임직원 레코드. 이메일이 없으면 null
+ */
+function repo_buildMemberRecord_(row, grouped, baseGroup, isActive) {
+  var base = grouped[baseGroup];
+  var email = lib_normalizeEmail(io_cell(row, base[MEMBER_ORG_HEADERS.EMAIL]));
+  if (email === '') return null; // 빈 행 또는 이메일 미기재 행은 집계 대상이 아니다
+
+  var hr = grouped[MEMBER_HR_GROUP] || {};
+
+  return {
+    email: email,
+    name: lib_cleanText(io_cell(row, base[MEMBER_ORG_HEADERS.NAME]), email),
+    position: lib_cleanText(io_cell(row, base[MEMBER_ORG_HEADERS.POSITION]), '-'),
+    jobRole: lib_cleanText(io_cell(row, base[MEMBER_ORG_HEADERS.JOB_ROLE]), '-'),
+    org: {
+      company: lib_cleanText(io_cell(row, base[MEMBER_ORG_HEADERS.COMPANY]), '미지정'),
+      businessUnit: lib_cleanText(io_cell(row, base[MEMBER_ORG_HEADERS.BUSINESS_UNIT]), ''),
+      division: lib_cleanText(io_cell(row, base[MEMBER_ORG_HEADERS.DIVISION]), ''),
+      department: lib_cleanText(io_cell(row, base[MEMBER_ORG_HEADERS.DEPARTMENT]), ''),
+    },
+    employmentType: lib_cleanText(io_cell(row, hr[MEMBER_ORG_HEADERS.EMPLOYMENT_TYPE]), '-'),
+    isActive: isActive,
+    seats: repo_buildSeats_(row, grouped, email),
+  };
+}
+
+/**
+ * 한 행에서 구독별 좌석 정보를 뽑는다.
+ *
+ * 레지스트리의 `memberGroup`으로 그룹을 찾기 때문에, 명부에 구독 열이 추가·이동돼도
+ * `gas/config/subscriptions.gs`만 고치면 된다.
+ * 한도와 라이선스가 모두 비어 있는 구독은 **좌석 자체가 없는 것**으로 보고 건너뛴다.
+ * @param {Array<*>} row 행 값 배열
+ * @param {Object} grouped 그룹별 헤더 인덱스
+ * @param {string} fallbackEmail 계정이메일 열이 없는 구독에서 쓸 사내이메일
+ * @returns {Object[]} 좌석 배열
+ */
+function repo_buildSeats_(row, grouped, fallbackEmail) {
+  var seats = [];
+
+  for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
+    var sub = SUBSCRIPTIONS[i];
+    var group = grouped[sub.memberGroup];
+    if (!group) continue; // 이 탭에 해당 구독 열 그룹이 없음
+
+    var limit = lib_parseSpendLimit(io_cell(row, group['한도']));
+    var licenseState = lib_parseLicenseState(
+      io_cell(
+        row,
+        group['라이센스상태'] !== undefined ? group['라이센스상태'] : group['라이센스부여'],
+      ),
+    );
+
+    if (limit.kind === 'unassigned' && licenseState === 'none') continue;
+
+    var accountEmail = fallbackEmail;
+    if (sub.hasAccountEmailColumn) {
+      var emailCol =
+        group['그룹계정 이메일'] !== undefined ? group['그룹계정 이메일'] : group['계정이메일'];
+      var raw = lib_normalizeEmail(io_cell(row, emailCol));
+      if (raw !== '') accountEmail = raw;
+    }
+
+    seats.push({
+      subscriptionKey: sub.key,
+      accountEmail: accountEmail,
+      limit: limit,
+      licenseState: licenseState,
+    });
+  }
+
+  return seats;
+}
+
+/**
+ * 재직자 명부를 읽는다.
+ * @returns {Object[]} 재직자 레코드 배열
+ */
+function repo_listActiveEmployees() {
+  return repo_readMemberSheet(SHEET_NAMES.ACTIVE_MEMBERS, true);
+}
+
+/**
+ * 퇴사자 명부를 읽는다.
+ * @returns {Object[]} 퇴사자 레코드 배열
+ */
+function repo_listLeftEmployees() {
+  return repo_readMemberSheet(SHEET_NAMES.LEFT_MEMBERS, false);
+}
+
+/**
+ * 재직자 명부를 이메일 → 레코드 맵으로 돌려준다.
+ * 사용량 집계에서 이메일로 조직을 찾을 때 쓴다.
+ * @returns {Object<string, Object>} 이메일 → 레코드
+ */
+function repo_buildActiveEmployeeMap() {
+  var list = repo_listActiveEmployees();
+  var map = {};
+  for (var i = 0; i < list.length; i++) map[list[i].email] = list[i];
+  return map;
+}
+
+/**
+ * 같은 구독의 등급 열이 동시에 채워진 행을 찾는다 (중복 집계 방지 검증).
+ *
+ * 한 사람이 Team Premium과 Standard를 동시에 가질 수 없다는 전제를 데이터가 지키는지 확인한다.
+ * 지키지 않으면 좌석 수와 비용이 이중 계상된다.
+ * @param {Object[]} employees 임직원 레코드 배열
+ * @returns {Object[]} `{email, subscriptionKeys}` 형태의 위반 목록
+ */
+function repo_findTierConflicts(employees) {
+  var conflicts = [];
+
+  for (var i = 0; i < employees.length; i++) {
+    var seatsBySheet = {};
+    var seats = employees[i].seats;
+
+    for (var j = 0; j < seats.length; j++) {
+      var sub = config_findSubscription(seats[j].subscriptionKey);
+      if (!sub || sub.tier === PLAN_TIER.NONE) continue;
+      if (!seatsBySheet[sub.usageSheet]) seatsBySheet[sub.usageSheet] = [];
+      seatsBySheet[sub.usageSheet].push(sub.key);
+    }
+
+    Object.keys(seatsBySheet).forEach(function (sheetName) {
+      if (seatsBySheet[sheetName].length > 1) {
+        conflicts.push({ email: employees[i].email, subscriptionKeys: seatsBySheet[sheetName] });
+      }
+    });
+  }
+
+  return conflicts;
+}

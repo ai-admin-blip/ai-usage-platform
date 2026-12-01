@@ -1,0 +1,142 @@
+/**
+ * ===================================================================
+ * 값 정규화 유틸 (GAS)
+ * ===================================================================
+ * ⚠️ 이 파일은 `src/lib/normalize.ts`의 **포팅본**이다.
+ *    GAS는 `src/`를 import할 수 없어 같은 규칙을 두 번 구현할 수밖에 없다
+ *    (CLAUDE.md 3절 "GAS와 중복 구현이 필요하면 계산식 출처를 주석으로 상호 참조").
+ *    **규칙의 기준은 TS 쪽이며, 단위 테스트도 거기에 있다.**
+ *    한쪽만 고치면 화면과 집계 결과가 달라지므로 반드시 양쪽을 함께 수정한다.
+ */
+
+/**
+ * 이메일을 비교 가능한 형태로 정규화한다.
+ *
+ * 제로폭 문자·줄바꿈 없는 공백을 제거하는 이유: 붙여넣기로 들어온 값에 눈에 안 보이는
+ * 문자가 섞여 있어 원문 비교로는 같은 사람이 매칭되지 않는 사례가 실제로 있었다.
+ * @param {*} raw 시트에서 읽은 원본 값
+ * @returns {string} 소문자로 정규화된 이메일. 값이 없으면 빈 문자열
+ */
+function lib_normalizeEmail(raw) {
+  return String(raw === null || raw === undefined ? '' : raw)
+    .replace(/[​-‍﻿ ]/g, '')
+    .trim()
+    .replace(/^[,;"'\s]+|[,;"'\s]+$/g, '')
+    .toLowerCase();
+}
+
+/**
+ * 표시용 문자열을 정리한다. 시트의 `-`와 빈 값을 같게 취급한다.
+ * @param {*} raw 시트에서 읽은 원본 값
+ * @param {string} [fallback] 값이 비어 있을 때 돌려줄 기본값
+ * @returns {string} 정리된 문자열
+ */
+function lib_cleanText(raw, fallback) {
+  var text = String(raw === null || raw === undefined ? '' : raw)
+    .replace(/[​-‍﻿ ]/g, '')
+    .trim();
+  if (text === '' || text === '-') return fallback === undefined ? '' : fallback;
+  return text;
+}
+
+/**
+ * 시트 셀 값을 한도 객체로 해석한다 (Q-4 규칙).
+ *
+ * 공백과 `0`을 구분하는 이유: 둘을 합치면 "좌석이 없는 사람"과 "좌석은 있으나 한도 0인 사람"을
+ * 가릴 수 없어, 초과 경고를 띄워야 할 대상을 놓친다.
+ * @param {*} raw 시트에서 읽은 원본 값
+ * @returns {{kind: string, limitUsd: (number|undefined)}} `unassigned`/`zero`/`unlimited`/`amount`
+ */
+function lib_parseSpendLimit(raw) {
+  var text = String(raw === null || raw === undefined ? '' : raw).trim();
+
+  if (text === '' || text === '-') return { kind: 'unassigned' };
+  if (text === '무제한') return { kind: 'unlimited' };
+
+  var parsed = Number(text.replace(/,/g, ''));
+  if (isNaN(parsed)) return { kind: 'unassigned' };
+  if (parsed === 0) return { kind: 'zero' };
+
+  return { kind: 'amount', limitUsd: parsed };
+}
+
+/**
+ * 라이선스 열 값을 정규화한다.
+ *
+ * 탭마다 헤더가 `라이센스부여`/`라이센스상태`로 다르고 값도 `TRUE`·`-`·`해지됨`이 섞여 있다.
+ * @param {*} raw 시트에서 읽은 원본 값
+ * @returns {string} `granted` / `revoked` / `none`
+ */
+function lib_parseLicenseState(raw) {
+  if (raw === true) return 'granted';
+
+  var text = String(raw === null || raw === undefined ? '' : raw)
+    .trim()
+    .toUpperCase();
+
+  if (text === '해지됨' || text === '해지' || text === 'REVOKED') return 'revoked';
+  if (['TRUE', 'Y', 'YES', 'O', '완료', '부여됨', '부여', 'GRANTED'].indexOf(text) > -1) {
+    return 'granted';
+  }
+  return 'none';
+}
+
+/**
+ * 날짜 값을 `YYYY-MM-DD`로 정규화한다.
+ *
+ * 명부 날짜가 `2025. 11. 11`처럼 공백이 섞인 문자열이라 `new Date()`에 그대로 넣으면
+ * 환경에 따라 결과가 달라진다. 그래서 숫자만 뽑아 조립한다.
+ * @param {*} raw 시트에서 읽은 원본 값
+ * @returns {string|null} `YYYY-MM-DD` 또는 null
+ */
+function lib_normalizeDate(raw) {
+  if (raw instanceof Date && !isNaN(raw.getTime())) {
+    return Utilities.formatDate(raw, 'Asia/Seoul', 'yyyy-MM-dd');
+  }
+
+  var matched = /(\d{4})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})/.exec(
+    String(raw === null || raw === undefined ? '' : raw),
+  );
+  if (!matched) return null;
+
+  return matched[1] + '-' + lib_pad2(matched[2]) + '-' + lib_pad2(matched[3]);
+}
+
+/**
+ * 월 표기를 `YYYY-MM`으로 정규화한다.
+ * @param {*} raw 시트에서 읽은 원본 값
+ * @returns {string|null} `YYYY-MM` 또는 null
+ */
+function lib_normalizeMonth(raw) {
+  if (raw instanceof Date && !isNaN(raw.getTime())) {
+    return Utilities.formatDate(raw, 'Asia/Seoul', 'yyyy-MM');
+  }
+
+  var matched = /(\d{4})\s*[.\-/]\s*(\d{1,2})/.exec(
+    String(raw === null || raw === undefined ? '' : raw),
+  );
+  if (!matched) return null;
+
+  return matched[1] + '-' + lib_pad2(matched[2]);
+}
+
+/**
+ * 한 자리 숫자를 두 자리 문자열로 맞춘다.
+ * @param {string|number} value 숫자 또는 숫자 문자열
+ * @returns {string} 두 자리로 맞춰진 문자열
+ */
+function lib_pad2(value) {
+  var text = String(value);
+  return text.length >= 2 ? text : '0' + text;
+}
+
+/**
+ * 셀 값을 숫자로 읽는다. 비어 있거나 숫자가 아니면 0으로 처리한다.
+ * @param {*} raw 시트에서 읽은 원본 값
+ * @returns {number} 해석된 숫자
+ */
+function lib_parseNumber(raw) {
+  if (raw === '' || raw === null || raw === undefined || raw === '-') return 0;
+  var parsed = Number(String(raw).replace(/,/g, '').trim());
+  return isNaN(parsed) ? 0 : parsed;
+}

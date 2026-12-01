@@ -1,0 +1,266 @@
+/**
+ * ===================================================================
+ * 설정 저장소 — `API연동` / `시트_내보내기` / `요약`
+ * ===================================================================
+ */
+
+/**
+ * `API연동` 탭을 "그룹 → (항목 → 값)" 형태로 읽는다.
+ *
+ * 2단 헤더(1행 = 구독 그룹, 2행 = `항목`/`값`)에 **구독마다 2열씩** 배치된 구조라
+ * 일반 표처럼 읽을 수 없다. 그룹별로 `항목` 열과 `값` 열 쌍을 찾아 세로로 훑는다.
+ * @returns {Object<string, Object<string, *>>} 그룹 이름 → (항목 이름 → 값)
+ */
+function repo_readApiConfig() {
+  var values = io_readAll(SHEET_NAMES.API_CONFIG);
+  if (values.length < 3) return {};
+
+  var grouped = io_buildGroupedHeaderIndex(values[0], values[1]);
+  var config = {};
+
+  Object.keys(grouped).forEach(function (groupName) {
+    var itemCol = grouped[groupName]['항목'];
+    var valueCol = grouped[groupName]['값'];
+    if (itemCol === undefined || valueCol === undefined) return;
+
+    var entries = {};
+    for (var row = 2; row < values.length; row++) {
+      var itemName = lib_cleanText(io_cell(values[row], itemCol));
+      if (itemName === '') continue;
+      entries[itemName] = io_cell(values[row], valueCol);
+    }
+    config[groupName] = entries;
+  });
+
+  return config;
+}
+
+/**
+ * 설정 항목명을 비교 가능한 형태로 정규화한다.
+ *
+ * `API연동`의 항목명이 구독마다 제각각이고(Q-13), 공백·언더스코어·괄호 표기가 섞여 있어
+ * 원문 비교로는 매칭에 실패한다. 예: `프리미엄 1인당한도_USD` / `프리미엄_1인당한도_USD` /
+ * `프리미엄 1인당 한도 (USD)` 는 모두 같은 항목이다.
+ * @param {*} raw 원본 항목명
+ * @returns {string} 공백·언더스코어·괄호를 제거하고 소문자로 맞춘 키
+ */
+function lib_normalizeConfigKey(raw) {
+  return lib_cleanText(raw)
+    .replace(/[\s_()\[\]{}]/g, '')
+    .toLowerCase();
+}
+
+/**
+ * 설정 값 하나를 찾는다.
+ *
+ * 성공/실패 이유를 함께 돌려주는 이유: "그룹을 못 찾음"과 "항목을 못 찾음"은
+ * 고쳐야 할 곳이 완전히 다른데, 같은 메시지로 뭉뚱그리면 원인 파악에 한 번 더 왕복이 생긴다.
+ * @param {string} groupName `API연동` 1행의 그룹 헤더
+ * @param {string} itemName 찾을 항목명
+ * @param {Object} [apiConfig] 이미 읽어둔 설정
+ * @returns {{found: boolean, value: *, reason: string, availableItems: string[]}} 조회 결과
+ */
+function repo_findConfigValue(groupName, itemName, apiConfig) {
+  var config = apiConfig || repo_readApiConfig();
+  var group = config[groupName];
+
+  if (!group) {
+    return {
+      found: false,
+      value: null,
+      reason: '그룹 없음: `' + groupName + '` (있는 그룹: ' + Object.keys(config).join(' / ') + ')',
+      availableItems: [],
+    };
+  }
+
+  var itemNames = Object.keys(group);
+
+  // 1차: 원문 일치, 2차: 정규화 일치 (표기 차이를 흡수한다)
+  if (group[itemName] !== undefined && lib_cleanText(group[itemName]) !== '') {
+    return { found: true, value: group[itemName], reason: '', availableItems: itemNames };
+  }
+
+  var wanted = lib_normalizeConfigKey(itemName);
+  for (var i = 0; i < itemNames.length; i++) {
+    if (lib_normalizeConfigKey(itemNames[i]) === wanted) {
+      var value = group[itemNames[i]];
+      if (lib_cleanText(value) === '') {
+        return {
+          found: false,
+          value: null,
+          reason: '항목은 있으나 값이 비어 있음: `' + itemNames[i] + '`',
+          availableItems: itemNames,
+        };
+      }
+      return { found: true, value: value, reason: '', availableItems: itemNames };
+    }
+  }
+
+  return {
+    found: false,
+    value: null,
+    reason: '항목 없음: `' + itemName + '`',
+    availableItems: itemNames,
+  };
+}
+
+/**
+ * 구독의 1인당 한도(USD)를 돌려준다.
+ *
+ * 레지스트리의 `configGroup`·`limitItem`을 쓰고 항목명은 정규화해 비교하므로,
+ * `API연동`의 표기가 통일되지 않아도(Q-13) 동작한다.
+ * @param {string} subscriptionKey 구독 레지스트리 키
+ * @param {Object} [apiConfig] 이미 읽어둔 설정. 생략하면 새로 읽는다
+ * @returns {number|null} 한도 USD. 설정이 없으면 null
+ */
+function repo_getSubscriptionLimitUsd(subscriptionKey, apiConfig) {
+  var sub = config_findSubscription(subscriptionKey);
+  if (!sub) return null;
+
+  var found = repo_findConfigValue(sub.configGroup, sub.limitItem, apiConfig);
+  return found.found ? lib_parseNumber(found.value) : null;
+}
+
+/**
+ * 구독의 한도 조회 결과를 이유와 함께 돌려준다. 구조 점검에서 쓴다.
+ * @param {string} subscriptionKey 구독 레지스트리 키
+ * @param {Object} [apiConfig] 이미 읽어둔 설정
+ * @returns {{found: boolean, value: *, reason: string, availableItems: string[]}} 조회 결과
+ */
+function repo_describeSubscriptionLimit(subscriptionKey, apiConfig) {
+  var sub = config_findSubscription(subscriptionKey);
+  if (!sub) {
+    return { found: false, value: null, reason: '알 수 없는 구독 키', availableItems: [] };
+  }
+  return repo_findConfigValue(sub.configGroup, sub.limitItem, apiConfig);
+}
+
+/** USD→KRW 환율로 납득 가능한 범위. 이 밖의 값은 오입력으로 본다. */
+var EXCHANGE_RATE_MIN = 500;
+/** 상동. 상한. */
+var EXCHANGE_RATE_MAX = 5000;
+
+/**
+ * `API연동`에 적힌 환율 값들을 전부 모아 타당성과 함께 돌려준다.
+ *
+ * 왜 범위 검사를 하는가:
+ * 실제로 `실시간환율` 칸에 `50`이 들어간 적이 있다(한도 값이 행으로 밀려 들어간 것으로 보임).
+ * 그대로 쓰면 원화 환산이 26배 틀리는데, 숫자만 보고는 알아채기 어렵다.
+ * 그래서 범위를 벗어난 값은 **쓰지 않고 따로 보고**한다.
+ * @param {Object} [apiConfig] 이미 읽어둔 설정
+ * @returns {{valid: Object[], invalid: Object[]}} 타당한 값과 범위를 벗어난 값
+ */
+function repo_describeExchangeRates(apiConfig) {
+  var config = apiConfig || repo_readApiConfig();
+  var groupNames = Object.keys(config);
+  var valid = [];
+  var invalid = [];
+
+  for (var i = 0; i < groupNames.length; i++) {
+    var raw = config[groupNames[i]]['실시간환율'];
+    if (raw === undefined || lib_cleanText(raw) === '') continue;
+
+    var rate = lib_parseNumber(raw);
+    var entry = { group: groupNames[i], rate: rate };
+    if (rate >= EXCHANGE_RATE_MIN && rate <= EXCHANGE_RATE_MAX) valid.push(entry);
+    else invalid.push(entry);
+  }
+
+  return { valid: valid, invalid: invalid };
+}
+
+/**
+ * 적용 환율(USD→KRW)을 돌려준다.
+ *
+ * 환율은 구독과 무관한 값인데 `API연동`에는 블록마다 중복으로 적혀 있다.
+ * 타당한 값 중 **중앙값**을 쓴다. 한 칸이 잘못 입력돼도 결과가 휘둘리지 않게 하기 위함이다.
+ * @param {Object} [apiConfig] 이미 읽어둔 설정
+ * @returns {number|null} 환율. 타당한 값이 하나도 없으면 null
+ */
+function repo_getExchangeRate(apiConfig) {
+  var rates = repo_describeExchangeRates(apiConfig).valid;
+  if (rates.length === 0) return null;
+
+  var sorted = rates
+    .map(function (entry) {
+      return entry.rate;
+    })
+    .sort(function (a, b) {
+      return a - b;
+    });
+
+  var middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+/**
+ * 구독의 계약 좌석수를 돌려준다.
+ * @param {string} subscriptionKey 구독 레지스트리 키
+ * @param {Object} [apiConfig] 이미 읽어둔 설정
+ * @returns {number|null} 좌석수. 설정이 없으면 null
+ */
+function repo_getSubscriptionSeatTotal(subscriptionKey, apiConfig) {
+  var sub = config_findSubscription(subscriptionKey);
+  if (!sub || !sub.seatTotalItem) return null;
+
+  var found = repo_findConfigValue(sub.configGroup, sub.seatTotalItem, apiConfig);
+  return found.found ? lib_parseNumber(found.value) : null;
+}
+
+/**
+ * `시트_내보내기` 탭에서 공식 본부 목록과 대상 시트 URL을 읽는다.
+ *
+ * 이 목록이 **본부 자동 매칭의 정답지**다 (`docs/05-org-mapping.md`).
+ * @returns {Object[]} `{division, url}` 배열
+ */
+function repo_listExportTargets() {
+  var values = io_readAll(SHEET_NAMES.EXPORT_MAP);
+  if (values.length < 2) return [];
+
+  var targets = [];
+  for (var row = 1; row < values.length; row++) {
+    var division = lib_cleanText(io_cell(values[row], 0));
+    if (division === '') continue;
+    targets.push({ division: division, url: lib_cleanText(io_cell(values[row], 1)) });
+  }
+  return targets;
+}
+
+/**
+ * 공식 본부 이름만 배열로 돌려준다.
+ * @returns {string[]} 본부명 배열
+ */
+function repo_listOfficialDivisions() {
+  return repo_listExportTargets().map(function (target) {
+    return target.division;
+  });
+}
+
+/**
+ * `요약` 탭을 읽는다.
+ *
+ * 구독이 열, 항목이 행인 전치 구조이고 `계약기간`·`사용자수`가 **등급 2개 열에 걸쳐 병합**되어
+ * 있어 두 번째 열이 빈 값으로 읽힌다. 그래서 행마다 왼쪽 값을 승계시킨 뒤 읽는다.
+ * @returns {Object<string, Object<string, *>>} 구독 표시명 → (항목 → 값)
+ */
+function repo_readSummary() {
+  var values = io_readAll(SHEET_NAMES.SUMMARY);
+  if (values.length < 2) return {};
+
+  var labels = values[0];
+  var summary = {};
+
+  for (var row = 1; row < values.length; row++) {
+    var filled = io_fillMergedRow(values[row]);
+    var itemName = lib_cleanText(values[row][0]);
+    if (itemName === '') continue;
+
+    for (var col = 1; col < labels.length; col++) {
+      var label = lib_cleanText(labels[col]);
+      if (label === '') continue;
+      if (!summary[label]) summary[label] = {};
+      summary[label][itemName] = filled[col];
+    }
+  }
+  return summary;
+}

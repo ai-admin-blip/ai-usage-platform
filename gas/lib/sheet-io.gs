@@ -1,0 +1,152 @@
+/**
+ * ===================================================================
+ * 시트 입출력 공용 유틸
+ * ===================================================================
+ * 열 위치(A, B, …) 대신 **헤더 이름**으로 접근하기 위한 도구를 모은다.
+ * 기존 GAS 구현은 개인별 한도를 `empData[i][10]`처럼 열 번호로 읽어서,
+ * 열이 하나만 추가돼도 조용히 다른 값을 읽는 문제가 있었다.
+ */
+
+/**
+ * 탭 전체 값을 한 번에 읽는다.
+ *
+ * `getDataRange().getValues()`를 호출 한 번으로 끝내는 이유:
+ * 시트 I/O는 호출 횟수에 비례해 느려진다. 7,000행짜리 사용량 탭을 셀 단위로 읽으면
+ * 6분 실행 제한에 걸린다 (CLAUDE.md 2절 제약 5·6).
+ * @param {string} sheetName 탭 이름
+ * @returns {Array<Array<*>>} 2차원 값 배열. 탭이 비어 있으면 빈 배열
+ * @throws {Error} 탭이 존재하지 않는 경우
+ */
+function io_readAll(sheetName) {
+  var sheet = ss_getSheet(sheetName);
+  if (sheet.getLastRow() === 0) return [];
+  return sheet.getDataRange().getValues();
+}
+
+/**
+ * 헤더 행에서 "헤더 이름 → 0-based 열 인덱스" 맵을 만든다.
+ *
+ * 같은 헤더 이름이 여러 번 나오는 경우(명부의 `한도`·`라이센스부여`는 구독마다 반복된다)
+ * **먼저 나온 것만** 담는다. 반복되는 헤더는 이 함수가 아니라
+ * `io_buildGroupedHeaderIndex`로 그룹과 함께 찾아야 한다.
+ * @param {Array<*>} headerRow 헤더 행
+ * @returns {Object<string, number>} 헤더 이름 → 열 인덱스
+ */
+function io_buildHeaderIndex(headerRow) {
+  var index = {};
+  for (var col = 0; col < headerRow.length; col++) {
+    var name = lib_cleanText(headerRow[col]);
+    if (name !== '' && index[name] === undefined) index[name] = col;
+  }
+  return index;
+}
+
+/**
+ * 2단 헤더(1행 = 병합 그룹, 2행 = 실제 헤더)에서 "그룹 → {헤더: 열}" 맵을 만든다.
+ *
+ * 명부가 이 구조다. 병합된 1행은 **첫 열에만 값이 있고 나머지는 빈 값**으로 읽히므로,
+ * 빈 값을 만나면 **직전 그룹 이름을 승계**해야 그룹 범위를 복원할 수 있다.
+ * 이 승계를 빼먹으면 두 번째 열부터 그룹을 잃어버린다.
+ * @param {Array<*>} groupRow 1행 (병합 그룹 헤더)
+ * @param {Array<*>} headerRow 2행 (실제 헤더)
+ * @returns {Object<string, Object<string, number>>} 그룹 이름 → (헤더 이름 → 열 인덱스)
+ */
+function io_buildGroupedHeaderIndex(groupRow, headerRow) {
+  var grouped = {};
+  var currentGroup = '';
+
+  for (var col = 0; col < headerRow.length; col++) {
+    var groupName = lib_cleanText(groupRow[col]);
+    if (groupName !== '') currentGroup = groupName;
+
+    var headerName = lib_cleanText(headerRow[col]);
+    if (currentGroup === '' || headerName === '') continue;
+
+    if (!grouped[currentGroup]) grouped[currentGroup] = {};
+    if (grouped[currentGroup][headerName] === undefined) {
+      grouped[currentGroup][headerName] = col;
+    }
+  }
+  return grouped;
+}
+
+/**
+ * 병합 셀 때문에 비어 있는 값을 왼쪽에서 승계해 채운다.
+ *
+ * `요약` 탭의 `계약기간`·`사용자수`가 등급 2개 열에 걸쳐 병합되어 있어
+ * 두 번째 열이 빈 값으로 읽힌다. 가로 방향 병합을 복원할 때 쓴다.
+ * @param {Array<*>} row 한 행의 값 배열
+ * @returns {Array<*>} 빈 칸이 왼쪽 값으로 채워진 새 배열
+ */
+function io_fillMergedRow(row) {
+  var filled = [];
+  var last = '';
+  for (var col = 0; col < row.length; col++) {
+    var value = row[col];
+    if (value === '' || value === null || value === undefined) {
+      filled.push(last);
+    } else {
+      filled.push(value);
+      last = value;
+    }
+  }
+  return filled;
+}
+
+/**
+ * 행에서 특정 열의 값을 안전하게 꺼낸다.
+ * @param {Array<*>} row 행 값 배열
+ * @param {number|undefined} colIndex 열 인덱스. undefined면 빈 문자열을 돌려준다
+ * @returns {*} 셀 값 또는 빈 문자열
+ */
+function io_cell(row, colIndex) {
+  if (colIndex === undefined || colIndex === null) return '';
+  var value = row[colIndex];
+  return value === undefined || value === null ? '' : value;
+}
+
+/**
+ * 탭의 1행에 헤더를 기록한다. 이미 헤더가 있으면 건드리지 않는다.
+ *
+ * 자동 생성 탭(`_집계_*` 등)을 처음 세팅할 때 쓴다. 덮어쓰지 않는 이유는
+ * 재실행이 기존 데이터를 날리지 않게 하기 위함이다(멱등).
+ * @param {string} sheetName 탭 이름
+ * @param {string[]} headers 기록할 헤더 배열
+ * @returns {boolean} 새로 기록했으면 true, 이미 있어서 건너뛰었으면 false
+ * @throws {Error} 탭이 존재하지 않는 경우
+ */
+function io_ensureHeaders(sheetName, headers) {
+  var sheet = ss_getSheet(sheetName);
+
+  if (sheet.getLastRow() > 0) {
+    var existing = sheet.getRange(1, 1, 1, Math.max(sheet.getLastColumn(), 1)).getValues()[0];
+    if (lib_cleanText(existing[0]) !== '') return false;
+  }
+
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+  sheet.setFrozenRows(1);
+  return true;
+}
+
+/**
+ * 헤더를 제외한 본문 전체를 지우고 주어진 행들로 교체한다.
+ *
+ * 탭 전체를 지우지 않고 **2행부터만** 지우는 이유: 헤더와 서식을 보존하기 위함이다.
+ * 기존 GAS 구현은 `clearContents()`로 전체를 날린 뒤 다시 써서,
+ * 중간에 실패하면 데이터가 통째로 사라질 수 있었다.
+ * @param {string} sheetName 탭 이름
+ * @param {Array<Array<*>>} rows 기록할 행들
+ * @returns {number} 기록한 행 수
+ * @throws {Error} 탭이 존재하지 않는 경우
+ */
+function io_replaceBody(sheetName, rows) {
+  var sheet = ss_getSheet(sheetName);
+
+  var lastRow = sheet.getLastRow();
+  var lastCol = Math.max(sheet.getLastColumn(), 1);
+  if (lastRow > 1) sheet.getRange(2, 1, lastRow - 1, lastCol).clearContent();
+
+  if (rows.length === 0) return 0;
+  sheet.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
+  return rows.length;
+}
