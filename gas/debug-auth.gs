@@ -189,6 +189,12 @@ function debug_selfTestAuth() {
   );
   check('깨진 해시 거부', auth_verifyPassword('CorrectHorse12', salt, 'garbage') === false);
 
+  // 빈 입력으로 예외가 나면 로그인이 INVALID_CREDENTIALS가 아니라 INTERNAL_ERROR로 떨어진다.
+  // 실제로 그렇게 터진 적이 있어 검사를 남긴다 (GAS는 빈 바이트 배열을 HMAC 인자로 받지 않는다).
+  check('빈 비밀번호 거부 (예외 아님)', auth_verifyPassword('', salt, hash) === false);
+  check('null 비밀번호 거부 (예외 아님)', auth_verifyPassword(null, salt, hash) === false);
+  check('빈 솔트 거부', auth_verifyPassword('CorrectHorse12', '', hash) === false);
+
   // 같은 비밀번호라도 솔트가 다르면 해시가 달라야 한다(레인보우 테이블 방어).
   var otherHash = auth_encodePasswordHash('CorrectHorse12', auth_generateSalt());
   check('같은 비번 + 다른 솔트 → 다른 해시', hash !== otherHash);

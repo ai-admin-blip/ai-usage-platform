@@ -116,7 +116,25 @@ function auth_recordFailure_(account, requestId) {
 function svc_login(payload, requestId) {
   var email = lib_normalizeEmail(payload && payload.email);
   var password = String((payload && payload.password) || '');
-  var account = email === '' ? null : repo_findAccount(email);
+
+  // 빈 입력은 어떤 계정과도 일치할 수 없으므로 시트를 읽지도, 해시를 계산하지도 않고 거부한다.
+  // 타이밍을 맞출 필요가 없는 이유: 빈 비밀번호로는 애초에 로그인이 불가능하므로
+  // 응답이 빨라도 **계정 존재 여부에 대한 정보가 새지 않는다.**
+  if (email === '' || password === '') {
+    repo_tryAppendAudit(
+      {
+        actor: email || '(미입력)',
+        action: AUTH_ACTIONS.LOGIN,
+        targetEmail: email,
+        result: AUDIT_RESULT.FAILURE,
+        errorMessage: '이메일 또는 비밀번호 미입력',
+      },
+      requestId,
+    );
+    throw auth_error_(AUTH_ERRORS.INVALID_CREDENTIALS, '이메일 또는 비밀번호가 올바르지 않습니다.');
+  }
+
+  var account = repo_findAccount(email);
 
   if (account === null || account.passwordHash === '') {
     // 존재하지 않는 계정에서도 같은 시간을 소모한다(사용자 열거 방지).

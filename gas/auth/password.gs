@@ -170,6 +170,14 @@ function auth_generatePepper() {
 function auth_deriveKey(password, saltBase64, iterations) {
   if (!(iterations >= 1)) throw new Error('반복 횟수는 1 이상이어야 합니다: ' + iterations);
 
+  // 빈 비밀번호를 여기서 막는 이유: `Utilities.newBlob('').getBytes()`는 **빈 바이트 배열**이고,
+  // `computeHmacSha256Signature`는 그것을 인자로 받아들이지 않아 예외가 난다.
+  // 정책상 빈 비밀번호는 저장될 수 없으므로(최소 10자), 여기까지 온 것은 호출 측 실수다.
+  // 조용히 대체값으로 해시하지 않고 명시적으로 알린다.
+  if (String(password) === '') {
+    throw new Error('빈 비밀번호로는 해시를 만들 수 없습니다. 호출 측에서 먼저 걸러야 합니다.');
+  }
+
   var pepperBytes = Utilities.base64Decode(auth_requirePepper_());
   var passwordBytes = Utilities.computeHmacSha256Signature(
     Utilities.newBlob(String(password)).getBytes(),
@@ -254,6 +262,10 @@ function auth_constantTimeEquals_(a, b) {
  * @returns {boolean} 일치 여부
  */
 function auth_verifyPassword(password, saltBase64, stored) {
+  // 빈 비밀번호는 어떤 계정과도 일치할 수 없다(정책상 최소 10자). 해시 계산 없이 거부한다.
+  // 계정 존재 여부를 드러내지 않으므로 사용자 열거에도 영향이 없다.
+  if (String(password === null || password === undefined ? '' : password) === '') return false;
+
   var decoded = auth_decodePasswordHash_(stored);
   if (decoded === null || decoded.algorithm !== PASSWORD_ALGORITHM) return false;
   if (!saltBase64) return false;
