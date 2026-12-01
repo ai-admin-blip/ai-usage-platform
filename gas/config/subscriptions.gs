@@ -210,25 +210,6 @@ function config_listUsageSheets() {
 }
 
 /**
- * 같은 구독(조직) 안에서 등급만 다른 형제 구독들을 찾는다.
- * 한 사람이 형제 구독을 동시에 갖고 있으면 중복 집계이므로 검증에서 쓴다.
- * @param {string} key 기준 구독 키
- * @returns {Object[]} 같은 사용량 탭을 공유하는 다른 구독 정의 배열
- */
-function config_findSiblings(key) {
-  var base = config_findSubscription(key);
-  if (!base) return [];
-
-  var siblings = [];
-  for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
-    if (SUBSCRIPTIONS[i].key !== key && SUBSCRIPTIONS[i].usageSheet === base.usageSheet) {
-      siblings.push(SUBSCRIPTIONS[i]);
-    }
-  }
-  return siblings;
-}
-
-/**
  * 사용량 탭 이름 → 그 탭을 쓰는 구독 정의 배열.
  * @param {string} sheetName 사용량 탭 이름
  * @returns {Object[]} 구독 정의 배열 (없으면 빈 배열)

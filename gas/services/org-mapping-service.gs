@@ -10,18 +10,6 @@
  */
 
 /**
- * 임직원 한 명의 최종 본부를 돌려준다.
- *
- * 집계·내보내기는 모두 이 함수를 거쳐야 기준이 한 곳으로 모인다.
- * @param {Object} employee 임직원 레코드
- * @param {Object} dictionary `repo_readDivisionDictionary()` 결과
- * @returns {string} 본부명. 사전에 없으면 `미지정`
- */
-function svc_resolveEmployeeDivision(employee, dictionary) {
-  return repo_resolveDivision(employee.org, dictionary).division;
-}
-
-/**
  * 사전이 명부를 얼마나 덮고 있는지 점검한다.
  *
  * 신규 부서가 생기면 사전에 없어 `미지정`으로 떨어지는데, 숫자만 보고는 알아채기 어렵다.

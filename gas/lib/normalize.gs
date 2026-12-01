@@ -140,3 +140,25 @@ function lib_parseNumber(raw) {
   var parsed = Number(String(raw).replace(/,/g, '').trim());
   return isNaN(parsed) ? 0 : parsed;
 }
+
+/**
+ * 조직명을 **조회 키**로 쓸 수 있게 정규화한다.
+ *
+ * ⚠️ `src/lib/normalize.ts`의 `normalizeOrgName()`과 같은 규칙이다. 기준은 TS 쪽이다.
+ *
+ * 괄호·공백을 제거하는 이유: 같은 본부가 시트마다 `광고사업 1본부` / `광고사업1본부` /
+ * `광고사업 1본부(신설)`처럼 다르게 적혀 있어 원문 비교로는 사전에서 찾지 못한다.
+ * @param {*} value 원본 조직명
+ * @returns {string|null} 정규화된 조회 키. 값이 없으면 null
+ */
+function lib_normalizeOrgName(value) {
+  var cleaned = lib_cleanText(value);
+  if (cleaned === '') return null;
+
+  var normalized = cleaned
+    .replace(/\([^)]*\)/g, '')
+    .replace(/\s+/g, '')
+    .toLowerCase();
+
+  return normalized === '' ? null : normalized;
+}

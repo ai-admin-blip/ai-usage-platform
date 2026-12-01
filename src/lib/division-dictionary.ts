@@ -1,4 +1,4 @@
-import { normalizeOrgName } from './org-match';
+import { normalizeOrgName } from './normalize';
 import type { OrgPath } from '@/types/domain';
 
 /**
@@ -70,7 +70,7 @@ export const UNASSIGNED_DIVISION = '미지정';
  * @returns 정규화된 키. 값이 비어 있으면 null
  */
 function toKey(value: unknown): string | null {
-  return normalizeOrgName(value).normalized;
+  return normalizeOrgName(value);
 }
 
 /**

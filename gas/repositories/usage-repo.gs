@@ -73,25 +73,6 @@ function repo_categorizeProduct_(raw) {
 }
 
 /**
- * 모든 구독의 사용량을 읽는다.
- *
- * 등급이 다른 구독이 같은 탭을 공유하므로(Team Premium·Standard → `Claude_팀프리미엄`)
- * **탭 단위로 한 번만** 읽는다. 구독 단위로 읽으면 같은 탭을 두 번 읽게 된다.
- * @param {string} [month] `YYYY-MM`. 생략하면 전체
- * @returns {Object[]} 모든 탭의 사용량 행을 합친 배열
- */
-function repo_readAllUsage(month) {
-  var sheets = config_listUsageSheets();
-  var all = [];
-
-  for (var i = 0; i < sheets.length; i++) {
-    var rows = repo_readUsageSheet(sheets[i], month);
-    for (var j = 0; j < rows.length; j++) all.push(rows[j]);
-  }
-  return all;
-}
-
-/**
  * 사용량 탭에 존재하는 월 목록을 돌려준다.
  * @returns {string[]} `YYYY-MM` 오름차순 배열
  */

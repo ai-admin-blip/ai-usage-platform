@@ -63,8 +63,10 @@ export function SubscriptionMeters({ subscriptions, rows }: SubscriptionMetersPr
   }
 
   // 레지스트리에 없는 키(= 등급 미해결 그룹 키)로 남은 사용액.
+  // 서버가 붙여준 `groupLabel`을 쓴다 — 원문 키(`claude-team`)는 읽을 수 없다.
+  const labelByKey = new Map(rows.map((row) => [row.label, row.groupLabel ?? row.label]));
   for (const [key, spendUsd] of spendByKey) {
-    if (spendUsd > 0) unmatched.push({ key, spendUsd });
+    if (spendUsd > 0) unmatched.push({ key: labelByKey.get(key) ?? key, spendUsd });
   }
 
   return (

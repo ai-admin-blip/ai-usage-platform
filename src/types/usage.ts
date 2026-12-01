@@ -60,6 +60,11 @@ export const spendGroupRowSchema = z.object({
   label: z.string(),
   spendUsd: z.number(),
   requests: z.number(),
+  /**
+   * 사람이 읽을 이름. 구독별 집계에서 **레지스트리에 없는 키**(등급을 가리지 못한 그룹 키)에만
+   * 붙는다. `claude-team` 같은 원문이 화면에 그대로 뜨는 것을 막는다.
+   */
+  groupLabel: z.string().optional(),
 });
 
 /** 축별 집계 행. */

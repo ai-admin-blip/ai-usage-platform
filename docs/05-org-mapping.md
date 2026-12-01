@@ -29,9 +29,12 @@
 - `CEO Office팀`→`경영본부`처럼 **이름이 전혀 닮지 않은 매핑**이 실제로 필요하다
 - 조용히 틀린 분류보다, **못 찾았다고 보고하고 사람이 채우는 편**이 안전하다
 
-> 기존 `src/lib/org-match.ts`의 정규화(`normalizeOrgName`)는 **조회 키 생성**에 계속 쓴다.
-> `광고사업 1본부`와 `광고사업1본부`를 같은 키로 만들기 위함이다.
-> 점수 계산(`matchDivision`)은 **미매핑 값에 대한 후보 제안** 용도로만 남겨둔다.
+> 정규화(`normalizeOrgName`)는 **조회 키 생성**에 계속 쓴다. `광고사업 1본부`와
+> `광고사업1본부`를 같은 키로 만들기 위함이다. 2026-12-01에 `src/lib/normalize.ts`로 옮겼다.
+>
+> **점수 계산(`matchDivision`)과 어간(`stem`) 계산은 삭제했다.** "후보 제안용으로 남겨둔다"고
+> 적어뒀지만 어디서도 호출되지 않았고, 사전 방식으로 바뀐 뒤로는 쓸 일이 없다.
+> 남겨둔 죽은 코드는 다음 사람에게 "아직 쓰는 것"으로 읽힌다. 필요하면 git 이력에서 꺼낸다.
 
 ## 3. `_조직_본부매핑` 탭 구조
 
@@ -81,20 +84,26 @@
 
 ## 4. 구현
 
-| 레이어          | 파일                                   | 역할                                               |
-| --------------- | -------------------------------------- | -------------------------------------------------- |
-| 순수 로직(기준) | `src/lib/division-dictionary.ts`       | 사전 구축·조회·미매핑 수집. **테스트 16건**        |
-| GAS 포팅        | `gas/repositories/org-mapping-repo.gs` | 시트 읽기 + 조회                                   |
-| GAS 서비스      | `gas/services/org-mapping-service.gs`  | 커버리지 점검, 항목 추가·삭제                      |
-| 진단            | `gas/debug-inspect.gs`                 | `debug_checkOrgMapping`, `debug_inspectOrgMapping` |
+| 레이어          | 파일                                   | 역할                                                     |
+| --------------- | -------------------------------------- | -------------------------------------------------------- |
+| 순수 로직(기준) | `src/lib/division-dictionary.ts`       | 사전 구축·조회·미매핑 수집. **테스트 16건**              |
+| 조회 키 정규화  | `src/lib/normalize.ts`                 | `normalizeOrgName` (GAS 포팅본은 `gas/lib/normalize.gs`) |
+| GAS 포팅        | `gas/repositories/org-mapping-repo.gs` | 시트 읽기 + 조회 (`repo_resolveDivision`)                |
+| GAS 서비스      | `gas/services/org-mapping-service.gs`  | 커버리지 점검, 항목 추가·삭제                            |
+| 진단            | `gas/debug-inspect.gs`                 | `debug_checkOrgMapping`, `debug_inspectOrgMapping`       |
 
 ```js
-/** 집계·내보내기는 모두 이 함수를 거친다. 기준이 한 곳으로 모이게 하기 위함이다. */
-function svc_resolveEmployeeDivision(employee, dictionary) {}
+/** 조직 정보 → 공식 본부. 집계가 직접 이 함수를 쓴다. */
+function repo_resolveDivision(org, dictionary) {}
 
 /** 사전에 없는 값을 인원수와 함께 보고한다. 관리자 설정 화면의 "추가 필요" 목록이 된다. */
 function svc_checkOrgMappingCoverage() {}
 ```
+
+> 한때 `svc_resolveEmployeeDivision()`이 "집계·내보내기가 모두 거치는 단일 통로"라고 적혀
+> 있었으나, 실제로는 집계가 `repo_resolveDivision`을 직접 호출해 그 통로를 우회하고 있었다.
+> 한 줄짜리 래퍼여서 **삭제하고 문서를 사실에 맞췄다.** 지켜지지 않는 규약은 적혀 있을수록
+> 해롭다 — 읽는 사람이 보장된 것으로 믿는다.
 
 ## 5. 관리자 설정 화면 (스텝 7~8 구현 예정)
 

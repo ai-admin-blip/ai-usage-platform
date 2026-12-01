@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cleanText,
   normalizeDate,
+  normalizeOrgName,
   normalizeEmail,
   normalizeMonth,
   parseLicenseState,
@@ -129,5 +130,48 @@ describe('cleanText', () => {
 
   it('정상 값은 공백만 정리해 돌려준다', () => {
     expect(cleanText('  경영관리본부 ')).toBe('경영관리본부');
+  });
+});
+
+describe('normalizeOrgName', () => {
+  it('공백을 제거해 같은 조회 키로 만든다', () => {
+    // 같은 본부가 시트마다 `광고사업 1본부` / `광고사업1본부`로 적혀 있다.
+    expect(normalizeOrgName('광고사업 1본부')).toBe('광고사업1본부');
+    expect(normalizeOrgName('광고사업1본부')).toBe('광고사업1본부');
+  });
+
+  it('괄호와 그 안의 내용을 제거한다', () => {
+    expect(normalizeOrgName('광고사업 1본부(신설)')).toBe('광고사업1본부');
+    expect(normalizeOrgName('Claude Team Premium (팀민트)')).toBe('claudeteampremium');
+  });
+
+  it('영문은 소문자로 맞춘다', () => {
+    expect(normalizeOrgName('CEO Office팀')).toBe('ceooffice팀');
+    expect(normalizeOrgName('ceo office팀')).toBe('ceooffice팀');
+  });
+
+  it('접미사를 떼지 않는다', () => {
+    // `본부`·`팀`을 떼던 어간 계산은 폐기된 점수 추론 전용이었다.
+    // 지금은 사전과 **정확히 일치**로만 찾으므로 어간을 만들면 오히려 엉뚱한 값이 매칭된다.
+    expect(normalizeOrgName('경영본부')).toBe('경영본부');
+    expect(normalizeOrgName('총무팀')).toBe('총무팀');
+  });
+
+  it('제로폭 문자와 non-breaking space도 흡수한다', () => {
+    expect(normalizeOrgName('경영​본부')).toBe('경영본부');
+    expect(normalizeOrgName('경영 본부')).toBe('경영본부');
+  });
+
+  it('빈 값과 시트의 `-`는 null이다', () => {
+    // 명부의 `본부` 열은 대부분 `-`다. 이것을 키로 쓰면 전원이 한 버킷에 묶인다.
+    expect(normalizeOrgName('')).toBeNull();
+    expect(normalizeOrgName('-')).toBeNull();
+    expect(normalizeOrgName('   ')).toBeNull();
+    expect(normalizeOrgName(null)).toBeNull();
+    expect(normalizeOrgName(undefined)).toBeNull();
+  });
+
+  it('괄호만 있으면 null이다 (경계값)', () => {
+    expect(normalizeOrgName('(미정)')).toBeNull();
   });
 });

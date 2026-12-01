@@ -25,7 +25,7 @@ var UNASSIGNED_DIVISION = '미지정';
  * @returns {string|null} 정규화된 키. 값이 비어 있으면 null
  */
 function repo_orgKey(value) {
-  return lib_normalizeOrgName(value).normalized;
+  return lib_normalizeOrgName(value);
 }
 
 /**

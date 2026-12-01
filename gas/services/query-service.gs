@@ -287,7 +287,17 @@ function svc_getSpendBySubscription(payload) {
   if (month === '') throw new Error('월은 YYYY-MM 형식이어야 합니다.');
 
   var rows = svc_readMonthlyRollup({ month: month });
-  return { month: month, rows: svc_groupSpend_(rows, 'subscriptionKey') };
+  var grouped = svc_groupSpend_(rows, 'subscriptionKey');
+
+  // 레지스트리에 없는 키(= 등급을 가리지 못한 그룹 키)에 읽을 수 있는 이름을 붙인다.
+  // `claude-team` 같은 원문이 화면에 그대로 뜨면 총무팀이 무엇인지 알 수 없다.
+  for (var i = 0; i < grouped.length; i++) {
+    if (config_findSubscription(grouped[i].label) === null) {
+      grouped[i].groupLabel = config_groupLabel(grouped[i].label) + ' (등급 미상)';
+    }
+  }
+
+  return { month: month, rows: grouped };
 }
 
 /**

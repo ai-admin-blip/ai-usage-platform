@@ -132,3 +132,29 @@ export function cleanText(raw: unknown, fallback = ''): string {
     .trim();
   return text === '' || text === '-' ? fallback : text;
 }
+
+/**
+ * 조직명을 **조회 키**로 쓸 수 있게 정규화한다.
+ *
+ * 괄호와 공백을 제거하는 이유: 같은 본부가 시트마다 `광고사업 1본부` / `광고사업1본부` /
+ * `광고사업 1본부(신설)`처럼 다르게 적혀 있어 원문 비교로는 사전에서 찾지 못한다.
+ *
+ * 접미사 어간(`stem`)을 더 이상 돌려주지 않는 이유: 그것은 **폐기된 점수 기반 추론**에서만
+ * 쓰였다. 지금은 `_조직_본부매핑` 사전과 **정확히 일치**로만 찾으므로 어간이 필요 없다
+ * (`docs/05-org-mapping.md`).
+ * @param value 원본 조직명
+ * @returns 정규화된 조회 키. 값이 없으면 null
+ * @example
+ * normalizeOrgName('광고사업 1본부(신설)'); // '광고사업1본부'
+ */
+export function normalizeOrgName(value: unknown): string | null {
+  const cleaned = cleanText(value);
+  if (cleaned === '') return null;
+
+  const normalized = cleaned
+    .replace(/\([^)]*\)/g, '')
+    .replace(/\s+/g, '')
+    .toLowerCase();
+
+  return normalized === '' ? null : normalized;
+}
