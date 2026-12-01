@@ -1,0 +1,287 @@
+/**
+ * ===================================================================
+ * 본부 사전 서비스 (Q-5)
+ * ===================================================================
+ * 설계: `docs/05-org-mapping.md`
+ *
+ * `_조직_본부매핑` 탭은 **사람이 관리하는 사전**이다. 코드가 전체를 덮어쓰지 않는다.
+ * 여기서는 ① 사전을 읽어 본부를 결정하고 ② 사전에 없는 값을 보고하며
+ * ③ 관리자 액션으로 항목을 **한 건씩** 추가·삭제한다.
+ */
+
+/**
+ * 임직원 한 명의 최종 본부를 돌려준다.
+ *
+ * 집계·내보내기는 모두 이 함수를 거쳐야 기준이 한 곳으로 모인다.
+ * @param {Object} employee 임직원 레코드
+ * @param {Object} dictionary `repo_readDivisionDictionary()` 결과
+ * @returns {string} 본부명. 사전에 없으면 `미지정`
+ */
+function svc_resolveEmployeeDivision(employee, dictionary) {
+  return repo_resolveDivision(employee.org, dictionary).division;
+}
+
+/**
+ * 사전이 명부를 얼마나 덮고 있는지 점검한다.
+ *
+ * 신규 부서가 생기면 사전에 없어 `미지정`으로 떨어지는데, 숫자만 보고는 알아채기 어렵다.
+ * 그래서 **미매핑 값과 인원수를** 함께 보고해 사전에 추가하도록 한다.
+ * @returns {{total: number, resolved: number, unassigned: number, noOrgInfo: number, byDivision: Object, unmapped: Object[], conflicts: Object[], missingInExportMap: string[]}} 점검 결과
+ */
+function svc_checkOrgMappingCoverage() {
+  var dictionary = repo_readDivisionDictionary();
+  var employees = repo_listActiveEmployees();
+
+  var byDivision = {};
+  var unmappedCounters = {};
+  var resolved = 0;
+  var noOrgInfo = 0;
+
+  for (var i = 0; i < employees.length; i++) {
+    var org = employees[i].org;
+    var result = repo_resolveDivision(org, dictionary);
+
+    byDivision[result.division] = (byDivision[result.division] || 0) + 1;
+
+    if (result.source !== 'none') {
+      resolved++;
+      continue;
+    }
+
+    // 본부 값이 있으면 그것을, 없으면 부서를 보고 대상으로 삼는다.
+    var hasDivision = repo_orgKey(org.division) !== null;
+    var value = hasDivision ? org.division : org.department;
+    if (repo_orgKey(value) === null) {
+      // 본부·부서가 모두 비어 있는 사람. 사전에 추가할 값이 없으므로 따로 센다.
+      // 이걸 빼먹으면 "미매핑 값 합계"와 "미지정 인원"이 맞지 않아 혼란을 준다.
+      noOrgInfo++;
+      continue;
+    }
+
+    var counterKey = (hasDivision ? 'division:' : 'department:') + repo_orgKey(value);
+    if (unmappedCounters[counterKey]) {
+      unmappedCounters[counterKey].headcount++;
+    } else {
+      unmappedCounters[counterKey] = {
+        value: value,
+        kind: hasDivision ? 'division' : 'department',
+        headcount: 1,
+      };
+    }
+  }
+
+  var unmapped = Object.keys(unmappedCounters)
+    .map(function (key) {
+      return unmappedCounters[key];
+    })
+    .sort(function (a, b) {
+      return b.headcount - a.headcount;
+    });
+
+  return {
+    total: employees.length,
+    resolved: resolved,
+    unassigned: employees.length - resolved,
+    noOrgInfo: noOrgInfo,
+    byDivision: byDivision,
+    unmapped: unmapped,
+    conflicts: dictionary.conflicts,
+    missingInExportMap: svc_findDivisionsMissingInExportMap_(dictionary.divisions),
+  };
+}
+
+/**
+ * 사전에 등록된 공식 본부 목록을 돌려준다. 관리자 설정 화면의 목록 표시용.
+ * @returns {Object[]} `{division, aliases, departments}` 배열
+ */
+function svc_listDivisionDictionary() {
+  var values = io_readAll(SHEET_NAMES.ORG_MAPPING);
+  if (values.length < 2) return [];
+
+  var ranges = repo_findOrgMapRanges_(values[0]);
+  var rows = [];
+
+  for (var row = 1; row < values.length; row++) {
+    var division = lib_cleanText(io_cell(values[row], 0));
+    if (division === '') continue;
+
+    rows.push({
+      rowIndex: row + 1, // 시트 기준 1-based 행 번호
+      division: division,
+      aliases: svc_collectRangeValues_(values[row], ranges.divisionStart, ranges.divisionEnd),
+      departments: svc_collectRangeValues_(
+        values[row],
+        ranges.departmentStart,
+        ranges.departmentEnd,
+      ),
+    });
+  }
+  return rows;
+}
+
+/**
+ * 행에서 지정한 열 구간의 비어 있지 않은 값을 모은다.
+ * @param {Array<*>} row 행 값 배열
+ * @param {number} start 시작 열 인덱스(0-based)
+ * @param {number} end 끝 열 인덱스(0-based, 포함)
+ * @returns {string[]} 값 배열
+ */
+function svc_collectRangeValues_(row, start, end) {
+  var collected = [];
+  for (var col = start; col <= end; col++) {
+    var value = lib_cleanText(io_cell(row, col));
+    if (value !== '') collected.push(value);
+  }
+  return collected;
+}
+
+/**
+ * 공식 본부를 새로 추가한다. 사전 맨 아래에 행을 하나 덧붙인다.
+ * @param {string} division 추가할 본부명
+ * @returns {{added: boolean, rowIndex: number}} 추가 여부와 행 번호
+ * @throws {Error} 이름이 비었거나 이미 있는 경우
+ */
+function svc_addDivision(division) {
+  var name = lib_cleanText(division);
+  if (name === '') throw new Error('본부명을 입력해주세요.');
+
+  var existing = svc_listDivisionDictionary();
+  for (var i = 0; i < existing.length; i++) {
+    if (repo_orgKey(existing[i].division) === repo_orgKey(name)) {
+      throw new Error('이미 등록된 본부입니다: ' + existing[i].division);
+    }
+  }
+
+  var sheet = ss_getSheet(SHEET_NAMES.ORG_MAPPING);
+  var rowIndex = sheet.getLastRow() + 1;
+  sheet.getRange(rowIndex, 1).setValue(name);
+  return { added: true, rowIndex: rowIndex };
+}
+
+/**
+ * 공식 본부를 삭제한다. 해당 행을 통째로 지운다.
+ *
+ * ⚠️ 별칭·부서 매핑도 함께 사라지므로 **되돌릴 수 없다.** 호출 전에 확인 단계를 둔다.
+ * @param {string} division 삭제할 본부명
+ * @returns {{removed: boolean, departmentCount: number}} 삭제 여부와 함께 사라진 부서 수
+ * @throws {Error} 해당 본부가 없는 경우
+ */
+function svc_removeDivision(division) {
+  var target = svc_findDictionaryRow_(division);
+  var sheet = ss_getSheet(SHEET_NAMES.ORG_MAPPING);
+  sheet.deleteRow(target.rowIndex);
+  return { removed: true, departmentCount: target.departments.length };
+}
+
+/**
+ * 본부에 `본부 별칭` 또는 `부서`를 추가한다.
+ *
+ * 빈 칸이 없으면 **그룹 안쪽에 열을 하나 끼워 넣는다.** 그룹 경계 바깥이 아니라 안쪽에
+ * 넣어야 병합된 그룹 헤더가 자동으로 함께 늘어난다.
+ * @param {string} division 대상 본부명
+ * @param {string} value 추가할 값
+ * @param {string} kind `alias` 또는 `department`
+ * @returns {{added: boolean, column: number}} 추가 여부와 기록된 열 번호(1-based)
+ * @throws {Error} 본부가 없거나 값이 비었거나 이미 등록된 경우
+ */
+function svc_addOrgMapping(division, value, kind) {
+  var name = lib_cleanText(value);
+  if (name === '') throw new Error('추가할 값을 입력해주세요.');
+
+  var target = svc_findDictionaryRow_(division);
+  var dictionary = repo_readDivisionDictionary();
+  var existingDivision =
+    kind === 'alias'
+      ? dictionary.byDivisionAlias[repo_orgKey(name)]
+      : dictionary.byDepartment[repo_orgKey(name)];
+
+  if (existingDivision !== undefined) {
+    throw new Error('이미 `' + existingDivision + '`에 등록된 값입니다: ' + name);
+  }
+
+  var sheet = ss_getSheet(SHEET_NAMES.ORG_MAPPING);
+  var values = io_readAll(SHEET_NAMES.ORG_MAPPING);
+  var ranges = repo_findOrgMapRanges_(values[0]);
+  var start = kind === 'alias' ? ranges.divisionStart : ranges.departmentStart;
+  var end = kind === 'alias' ? ranges.divisionEnd : ranges.departmentEnd;
+
+  for (var col = start; col <= end; col++) {
+    if (lib_cleanText(io_cell(values[target.rowIndex - 1], col)) === '') {
+      sheet.getRange(target.rowIndex, col + 1).setValue(name);
+      return { added: true, column: col + 1 };
+    }
+  }
+
+  // 빈 칸이 없다 → 그룹 안쪽(마지막 열 앞)에 열을 끼워 넣어 병합 헤더가 함께 늘어나게 한다.
+  sheet.insertColumnBefore(end + 1);
+  sheet.getRange(target.rowIndex, end + 1).setValue(name);
+  return { added: true, column: end + 1 };
+}
+
+/**
+ * 본부에서 `본부 별칭` 또는 `부서`를 제거한다. 해당 셀만 비운다.
+ * @param {string} division 대상 본부명
+ * @param {string} value 제거할 값
+ * @param {string} kind `alias` 또는 `department`
+ * @returns {{removed: boolean, column: number}} 제거 여부와 비운 열 번호(1-based)
+ * @throws {Error} 본부나 값을 찾지 못한 경우
+ */
+function svc_removeOrgMapping(division, value, kind) {
+  var target = svc_findDictionaryRow_(division);
+  var sheet = ss_getSheet(SHEET_NAMES.ORG_MAPPING);
+  var values = io_readAll(SHEET_NAMES.ORG_MAPPING);
+  var ranges = repo_findOrgMapRanges_(values[0]);
+  var start = kind === 'alias' ? ranges.divisionStart : ranges.departmentStart;
+  var end = kind === 'alias' ? ranges.divisionEnd : ranges.departmentEnd;
+  var wanted = repo_orgKey(value);
+
+  for (var col = start; col <= end; col++) {
+    if (repo_orgKey(io_cell(values[target.rowIndex - 1], col)) === wanted) {
+      sheet.getRange(target.rowIndex, col + 1).clearContent();
+      return { removed: true, column: col + 1 };
+    }
+  }
+
+  throw new Error('`' + division + '`에서 값을 찾지 못했습니다: ' + value);
+}
+
+/**
+ * 사전에서 본부 행을 찾는다.
+ * @param {string} division 본부명
+ * @returns {Object} 사전 행 정보
+ * @throws {Error} 해당 본부가 없는 경우
+ */
+function svc_findDictionaryRow_(division) {
+  var wanted = repo_orgKey(division);
+  var rows = svc_listDivisionDictionary();
+
+  for (var i = 0; i < rows.length; i++) {
+    if (repo_orgKey(rows[i].division) === wanted) return rows[i];
+  }
+  throw new Error('등록되지 않은 본부입니다: ' + division);
+}
+
+/**
+ * 사전에는 있으나 `시트_내보내기`에 없는 본부를 찾는다.
+ *
+ * 왜 필요한가: 내보내기는 `시트_내보내기`의 본부명으로 대상 시트를 찾는다.
+ * 사전에만 본부를 추가하면 **그 본부 인원은 어디에도 내보내지지 않는데**,
+ * 오류가 아니라 "그냥 없는 것"처럼 보여서 알아채기 어렵다.
+ * @param {string[]} divisions 사전의 공식 본부 목록
+ * @returns {string[]} 내보내기 탭에 없는 본부명
+ */
+function svc_findDivisionsMissingInExportMap_(divisions) {
+  var exportDivisions = repo_listOfficialDivisions();
+  var exportKeys = {};
+  for (var i = 0; i < exportDivisions.length; i++) {
+    var key = repo_orgKey(exportDivisions[i]);
+    if (key !== null) exportKeys[key] = true;
+  }
+
+  var missing = [];
+  for (var j = 0; j < divisions.length; j++) {
+    var divisionKey = repo_orgKey(divisions[j]);
+    if (divisionKey !== null && !exportKeys[divisionKey]) missing.push(divisions[j]);
+  }
+  return missing;
+}
