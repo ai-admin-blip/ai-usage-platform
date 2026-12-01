@@ -21,7 +21,7 @@
  * 편집기로 만든 계정이 웹앱에서는 "비밀번호 불일치"로 거부되는 일이 있었다.
  * `ping`의 version을 보고 배포본 세대를 확인할 수 있어야 한다.
  */
-var APP_VERSION = '0.2.1';
+var APP_VERSION = '0.3.0';
 
 /**
  * 인증이 필요 없는 action.
@@ -277,6 +277,67 @@ var ROUTES = {
   provisionEmployeeAccounts: {
     handler: function (payload, context) {
       return svc_provisionEmployeeAccounts(payload, context.session, context.requestId);
+    },
+  },
+
+  // ── 집계·조회 (스텝 6) ────────────────────────────────────────
+  /** 대시보드 상단 KPI 요약. 실청구 금액이 포함되므로 관리자 전용이다 (Q-9). */
+  usageSummary: {
+    handler: function (payload) {
+      return svc_getUsageSummary(payload);
+    },
+  },
+
+  /** 본부별 사용액. */
+  spendByDivision: {
+    handler: function (payload) {
+      return svc_getSpendByDivision(payload);
+    },
+  },
+
+  /** 모델별 사용액. */
+  spendByModel: {
+    handler: function (payload) {
+      return svc_getSpendByModel(payload);
+    },
+  },
+
+  /** 제품별 사용액. */
+  spendByProduct: {
+    handler: function (payload) {
+      return svc_getSpendByProduct(payload);
+    },
+  },
+
+  /** 월별 추이. */
+  spendTrend: {
+    handler: function (payload) {
+      return svc_getSpendTrend(payload);
+    },
+  },
+
+  /** 본부 → 부서 → 개인 드릴다운. */
+  drilldown: {
+    handler: function (payload) {
+      return svc_getDrilldown(payload);
+    },
+  },
+
+  /** 사전 집계 재생성. 트리거와 수동 재동기화가 함께 쓴다. */
+  rebuildRollups: {
+    handler: function (payload) {
+      return svc_rebuildRollups(payload && payload.month);
+    },
+  },
+
+  /**
+   * 본인 사용량. **임직원도 호출할 수 있는 유일한 조회 action이다.**
+   * 대상 이메일은 서버가 세션으로 덮어쓰므로 타인 데이터가 나가지 않는다.
+   */
+  myUsage: {
+    access: ROLES.EMPLOYEE,
+    handler: function (payload, context) {
+      return svc_getMyUsage(payload, context.session);
     },
   },
 

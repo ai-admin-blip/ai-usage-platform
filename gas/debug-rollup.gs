@@ -1,0 +1,180 @@
+/**
+ * ===================================================================
+ * 집계 진단 — Apps Script 편집기에서 직접 실행
+ * ===================================================================
+ * 실행 순서
+ *   1. `debug_inspectUsageMonths()` → 어떤 달에 데이터가 있는지 확인
+ *   2. `debug_rebuildRollups()`     → 사전 집계 생성 (가장 최근 달)
+ *   3. `debug_inspectSummary()`     → 대시보드가 받을 숫자를 그대로 출력
+ */
+
+/**
+ * 사용량 탭에 어떤 달의 데이터가 있는지 본다.
+ *
+ * 집계를 돌리기 전에 확인하는 이유: 데이터가 없는 달로 집계하면 빈 결과가 나오는데,
+ * 그게 "집계가 안 됐다"인지 "그 달에 사용이 없다"인지 구분되지 않는다.
+ * @returns {void}
+ */
+function debug_inspectUsageMonths() {
+  Logger.log('=== 사용량 데이터 현황 ===');
+
+  // `repo_listUsageMonths()`는 인자를 받지 않고 **모든 탭의 합집합**을 돌려준다.
+  // 탭 이름을 넘기며 루프를 돌면 탭마다 같은 목록이 찍힌다(실제로 그렇게 짰다가 고쳤다).
+  try {
+    var months = repo_listUsageMonths();
+    Logger.log(
+      '데이터가 있는 달 (전체 탭 합집합): ' +
+        (months.length === 0 ? '없음' : months.length + '개월 — ' + months.join(', ')),
+    );
+  } catch (error) {
+    Logger.log('❌ 월 목록 조회 실패 — ' + error.message);
+  }
+
+  Logger.log('');
+  Logger.log('탭별 행 수 (헤더 제외)');
+
+  var sheets = config_listUsageSheets();
+  for (var i = 0; i < sheets.length; i++) {
+    try {
+      var values = io_readAll(sheets[i]);
+      var rowCount = Math.max(0, values.length - 1);
+      Logger.log('  ' + sheets[i] + ' — ' + (rowCount === 0 ? '비어 있음' : rowCount + '행'));
+    } catch (error) {
+      Logger.log('  ❌ ' + sheets[i] + ' — ' + error.message);
+    }
+  }
+}
+
+/**
+ * 사전 집계를 만든다. 인자가 없으면 **데이터가 있는 가장 최근 달**을 쓴다.
+ * @param {string} [month] `YYYY-MM`
+ * @returns {void}
+ */
+function debug_rebuildRollups(month) {
+  var targetMonth = lib_normalizeMonth(month);
+
+  if (targetMonth === '') {
+    try {
+      var all = repo_listUsageMonths();
+      all.sort();
+      targetMonth = all.length > 0 ? all[all.length - 1] : '';
+    } catch (error) {
+      Logger.log('월 목록을 읽지 못했습니다: ' + error.message);
+    }
+  }
+
+  Logger.log('=== 사전 집계 생성 ===');
+  if (targetMonth === '') {
+    Logger.log('❌ 사용량 데이터가 있는 달을 찾지 못했습니다.');
+    Logger.log('   `debug_inspectUsageMonths()`로 먼저 확인하세요.');
+    return;
+  }
+  Logger.log('대상 월: ' + targetMonth);
+
+  var started = new Date().getTime();
+  try {
+    var result = svc_rebuildRollups(targetMonth);
+    var elapsed = new Date().getTime() - started;
+
+    Logger.log('');
+    Logger.log('✅ 완료 (' + Math.round(elapsed / 1000) + '초)');
+    Logger.log('  사용량 원본 행 : ' + result.monthly.usageRowCount + '행');
+    Logger.log('  _집계_월별     : ' + result.monthly.rowCount + '행');
+    Logger.log('  _집계_개인월별 : ' + result.person.rowCount + '행');
+    Logger.log('  활성 사용자    : ' + result.monthly.activeUserCount + '명');
+    Logger.log('  한도 초과자    : ' + result.person.overLimitCount + '명');
+    Logger.log('');
+
+    // 조용히 틀린 분류가 생기지 않도록, 가리지 못한 것들을 금액과 함께 드러낸다.
+    if (result.monthly.unresolvedTierUsd > 0) {
+      Logger.log('⚠️ 등급을 가리지 못한 사용액: $' + result.monthly.unresolvedTierUsd.toFixed(2));
+      Logger.log('   사용량 탭을 공유하는 구독(프리미엄·스탠다드)을 가르려면');
+      Logger.log('   명부의 한도 또는 라이선스 열이 채워져 있어야 합니다 (Q-15).');
+      Logger.log('   그때까지는 그룹 키(claude-team 등)로 묶여 기록됩니다.');
+      Logger.log('');
+    }
+    if (result.monthly.unknownEmails.length > 0) {
+      Logger.log('⚠️ 명부에 없는 이메일 ' + result.monthly.unknownEmails.length + '건');
+      Logger.log('   `미등록` 조직으로 집계됩니다(합계에서 빠지지 않습니다).');
+      var sample = result.monthly.unknownEmails.slice(0, 5);
+      for (var k = 0; k < sample.length; k++) Logger.log('     · ' + sample[k]);
+      if (result.monthly.unknownEmails.length > 5) {
+        Logger.log('     … 외 ' + (result.monthly.unknownEmails.length - 5) + '건');
+      }
+    }
+
+    if (elapsed > 180000) {
+      Logger.log('');
+      Logger.log('⚠️ 3분을 넘었습니다. 6분 제한에 가까우므로 월 단위로 나눠 실행하세요.');
+    }
+  } catch (error) {
+    Logger.log('❌ ' + error.message);
+  }
+}
+
+/**
+ * 대시보드가 받을 KPI 숫자를 그대로 출력한다.
+ *
+ * 화면을 만들기 전에 숫자를 눈으로 확인하기 위함이다. 차트가 비어 있을 때
+ * "데이터가 없는 것"인지 "조회가 깨진 것"인지 여기서 먼저 가른다.
+ * @param {string} [month] `YYYY-MM`. 생략하면 집계된 가장 최근 달
+ * @returns {void}
+ */
+function debug_inspectSummary(month) {
+  var targetMonth = lib_normalizeMonth(month);
+
+  if (targetMonth === '') {
+    var rows = svc_readMonthlyRollup({});
+    var months = {};
+    for (var i = 0; i < rows.length; i++) months[rows[i].month] = true;
+    var sorted = Object.keys(months).sort();
+    targetMonth = sorted.length > 0 ? sorted[sorted.length - 1] : '';
+  }
+
+  Logger.log('=== 대시보드 요약 ===');
+  if (targetMonth === '') {
+    Logger.log('❌ 사전 집계가 비어 있습니다. `debug_rebuildRollups()`를 먼저 실행하세요.');
+    return;
+  }
+
+  try {
+    var summary = svc_getUsageSummary({ month: targetMonth });
+
+    Logger.log('대상 월: ' + summary.month + ' (전월: ' + summary.previousMonth + ')');
+    Logger.log('');
+    Logger.log('  사용액        : $' + summary.spendUsd.toFixed(2));
+    Logger.log('  전월 사용액   : $' + summary.previousSpendUsd.toFixed(2));
+    Logger.log('  요청수        : ' + summary.requests);
+    Logger.log('  활성 사용자   : ' + summary.activeUserCount + '명');
+    Logger.log('  계약 좌석수   : ' + summary.seatTotal + '석');
+    Logger.log('  한도 초과자   : ' + summary.overLimitCount + '명');
+    Logger.log('  적용 환율     : ' + (summary.exchangeRateKrwPerUsd || '(없음)'));
+    Logger.log(
+      '  실청구(수기)  : ' +
+        (summary.billing.hasData ? '$' + summary.billing.totalUsd.toFixed(2) : '미입력'),
+    );
+    Logger.log('');
+
+    var divisions = svc_getSpendByDivision({ month: targetMonth }).rows;
+    Logger.log('본부별 상위 5개');
+    for (var d = 0; d < Math.min(5, divisions.length); d++) {
+      Logger.log('  ' + divisions[d].label + ' — $' + divisions[d].spendUsd.toFixed(2));
+    }
+
+    var models = svc_getSpendByModel({ month: targetMonth }).rows;
+    Logger.log('');
+    Logger.log('모델별 상위 5개');
+    for (var m = 0; m < Math.min(5, models.length); m++) {
+      Logger.log('  ' + models[m].label + ' — $' + models[m].spendUsd.toFixed(2));
+    }
+
+    var trend = svc_getSpendTrend({ months: 6 }).rows;
+    Logger.log('');
+    Logger.log('월별 추이 (' + trend.length + '개월)');
+    for (var t = 0; t < trend.length; t++) {
+      Logger.log('  ' + trend[t].month + ' — $' + trend[t].spendUsd.toFixed(2));
+    }
+  } catch (error) {
+    Logger.log('❌ ' + error.message);
+  }
+}

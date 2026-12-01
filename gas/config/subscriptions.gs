@@ -33,6 +33,7 @@ var PLAN_TIER = { NONE: 'none', PREMIUM: 'premium', STANDARD: 'standard' };
 var SUBSCRIPTIONS = [
   {
     key: 'claude-ent',
+    groupKey: 'claude-ent',
     provider: 'anthropic',
     label: 'Claude Enterprise',
     tier: PLAN_TIER.NONE,
@@ -48,6 +49,7 @@ var SUBSCRIPTIONS = [
   },
   {
     key: 'claude-team-premium',
+    groupKey: 'claude-team',
     provider: 'anthropic',
     label: 'Claude Team Premium',
     tier: PLAN_TIER.PREMIUM,
@@ -63,6 +65,7 @@ var SUBSCRIPTIONS = [
   },
   {
     key: 'claude-team-standard',
+    groupKey: 'claude-team',
     provider: 'anthropic',
     label: 'Claude Team Standard',
     tier: PLAN_TIER.STANDARD,
@@ -78,6 +81,7 @@ var SUBSCRIPTIONS = [
   },
   {
     key: 'claude-team-premium-teammint',
+    groupKey: 'claude-team-teammint',
     provider: 'anthropic',
     label: 'Claude Team Premium (팀민트)',
     tier: PLAN_TIER.PREMIUM,
@@ -93,6 +97,7 @@ var SUBSCRIPTIONS = [
   },
   {
     key: 'claude-team-standard-teammint',
+    groupKey: 'claude-team-teammint',
     provider: 'anthropic',
     label: 'Claude Team Standard (팀민트)',
     tier: PLAN_TIER.STANDARD,
@@ -108,6 +113,7 @@ var SUBSCRIPTIONS = [
   },
   {
     key: 'chatgpt-ent',
+    groupKey: 'chatgpt-ent',
     provider: 'openai',
     label: 'ChatGPT Enterprise',
     tier: PLAN_TIER.NONE,
@@ -123,6 +129,7 @@ var SUBSCRIPTIONS = [
   },
   {
     key: 'chatgpt-biz-premium',
+    groupKey: 'chatgpt-biz',
     provider: 'openai',
     label: 'ChatGPT Business Premium',
     tier: PLAN_TIER.PREMIUM,
@@ -138,6 +145,7 @@ var SUBSCRIPTIONS = [
   },
   {
     key: 'chatgpt-biz-standard',
+    groupKey: 'chatgpt-biz',
     provider: 'openai',
     label: 'ChatGPT Business Standard',
     tier: PLAN_TIER.STANDARD,
@@ -166,6 +174,7 @@ var SHEET_NAMES = {
   AUDIT_LOG: '_감사로그',
   TASK_QUEUE: '_작업큐',
   ACCOUNTS: '_계정',
+  BILLING: '_청구',
 };
 
 /**
@@ -217,4 +226,73 @@ function config_findSiblings(key) {
     }
   }
   return siblings;
+}
+
+/**
+ * 사용량 탭 이름 → 그 탭을 쓰는 구독 정의 배열.
+ * @param {string} sheetName 사용량 탭 이름
+ * @returns {Object[]} 구독 정의 배열 (없으면 빈 배열)
+ */
+function config_findBySheet(sheetName) {
+  var found = [];
+  for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
+    if (SUBSCRIPTIONS[i].usageSheet === sheetName) found.push(SUBSCRIPTIONS[i]);
+  }
+  return found;
+}
+
+/**
+ * 구독 그룹 키 → 사람이 읽을 이름.
+ *
+ * 그룹 키는 **사용량 탭을 공유하는 구독 묶음**의 식별자다(등급만 다른 짝).
+ * 등급을 가릴 수 없는 사용량을 어디에 기록할지 결정할 때 쓴다.
+ * @param {string} groupKey 그룹 키
+ * @returns {string} 표시 이름
+ */
+function config_groupLabel(groupKey) {
+  var labels = {
+    'claude-ent': 'Claude Enterprise',
+    'claude-team': 'Claude Team',
+    'claude-team-teammint': 'Claude Team (팀민트)',
+    'chatgpt-ent': 'ChatGPT Enterprise',
+    'chatgpt-biz': 'ChatGPT Business',
+  };
+  return labels[groupKey] || groupKey;
+}
+
+/**
+ * 사용량 행 하나가 **어느 구독에 속하는지** 판정한다.
+ *
+ * 왜 단순하지 않은가: 사용량 탭 5개가 구독 8개를 담고, 탭을 공유하는 짝은 **등급만 다르다**.
+ * 등급은 사용량 데이터 어디에도 없고 **명부의 좌석 정보에만** 있다.
+ *
+ * 그런데 명부의 한도·라이선스 열이 전부 공백이면(Q-15) 좌석이 한 건도 만들어지지 않아
+ * 등급을 가릴 수 없다. 그때 한쪽 등급에 몰아넣으면 **조용히 틀린 분류**가 된다.
+ * 그래서 가릴 수 없으면 **그룹 키**를 돌려주고, 호출 측이 "미해결"로 집계·보고하게 한다.
+ * @param {string} sheetName 사용량 탭 이름
+ * @param {Object[]} seats 해당 사용자의 좌석 배열 (`EmployeeRecord.seats`)
+ * @returns {{key: string, groupKey: string, resolved: boolean}|null} 판정 결과. 탭이 레지스트리에 없으면 null
+ */
+function config_resolveSubscription(sheetName, seats) {
+  var candidates = config_findBySheet(sheetName);
+  if (candidates.length === 0) return null;
+
+  var groupKey = candidates[0].groupKey;
+
+  // 탭을 한 구독만 쓰면 등급을 가릴 필요가 없다.
+  if (candidates.length === 1) {
+    return { key: candidates[0].key, groupKey: groupKey, resolved: true };
+  }
+
+  // 명부 좌석으로 등급을 가린다. 후보 중 이 사람이 실제로 가진 좌석을 찾는다.
+  for (var s = 0; seats && s < seats.length; s++) {
+    for (var c = 0; c < candidates.length; c++) {
+      if (seats[s].subscriptionKey === candidates[c].key) {
+        return { key: candidates[c].key, groupKey: groupKey, resolved: true };
+      }
+    }
+  }
+
+  // 가릴 수 없음 — 그룹 단위로만 기록한다.
+  return { key: groupKey, groupKey: groupKey, resolved: false };
 }
