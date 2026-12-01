@@ -20,17 +20,44 @@
  * 검증되므로 일괄 재해시 없이 점진적으로 넘어갈 수 있다. (passlib·PHC 문자열과 같은 발상)
  */
 
-/** 해시 알고리즘 식별자. 저장 포맷의 첫 필드로 들어간다. */
-var PASSWORD_ALGORITHM = 'pbkdf2-sha256';
+/**
+ * 해시 알고리즘 식별자. 저장 포맷의 첫 필드로 들어간다.
+ *
+ * `p1` 접미사는 **페퍼를 섞은 1세대**라는 뜻이다. 페퍼 없이 만든 옛 해시와 구분하기 위해
+ * 식별자를 바꿨다. 같은 문자열이면 검증 방식이 달라진 것을 알아챌 수 없다.
+ */
+var PASSWORD_ALGORITHM = 'pbkdf2-sha256p1';
 
 /**
  * 신규 해시에 쓸 PBKDF2 반복 횟수.
  *
- * ⚠️ **실측 전 잠정값이다.** `debug_benchmarkPasswordHash()`로 측정한 뒤
- * 목표(1회 해시 ≈ 300ms)에 맞춰 조정하고 `docs/01-architecture.md`에 기록한다.
- * 이 값을 바꿔도 기존 계정은 그대로 로그인된다(위 저장 포맷 참고).
+ * **1,000회인 근거** (2026-12-01 실측, `debug_benchmarkPasswordHash()`)
+ * GAS는 반복 1회당 약 1.1~1.8ms가 들어 초당 550~1,000회가 한계다.
+ * 1,000회면 해시 1회에 약 1.1~1.8초로, 6시간에 한 번 하는 로그인에는 감수할 만하다.
+ * 더 올리면 로그인이 체감되게 느려지고, 일괄 생성이 6분 제한에 걸린다.
+ *
+ * ⚠️ **이 숫자는 오프라인 공격을 막지 못한다.** GPU는 초당 10억 회 규모로 돌린다.
+ * GAS에서는 반복 횟수로 이길 수 없어서, 실제 방어는 **페퍼**가 담당한다(아래).
+ * 반복 횟수는 "페퍼까지 함께 털린 경우"를 조금 늦추는 보조 수단일 뿐이다.
+ *
+ * 이 값을 바꿔도 기존 계정은 그대로 로그인된다(해시에 반복 횟수가 들어 있다).
  */
-var PASSWORD_ITERATIONS = 2000;
+var PASSWORD_ITERATIONS = 1000;
+
+/**
+ * 페퍼(서버 비밀값)를 담는 스크립트 속성 키.
+ *
+ * **왜 페퍼가 반복 횟수보다 중요한가**
+ * 해시 크래킹의 전제는 "공격자가 해시를 손에 넣었다"이고, 이 시스템에서 그것은
+ * **`_계정` 탭을 읽었다**는 뜻이다. 현실적인 유출 경로는 시트 공유 설정 실수다.
+ * 그런데 스크립트 속성은 **시트와 접근 경계가 다르다.** 시트 열람 권한만으로는 읽을 수 없다.
+ * 따라서 페퍼를 섞어 두면 시트가 통째로 유출돼도 **해시만으로는 비밀번호를 복원할 수 없다.**
+ * GAS처럼 반복 횟수를 올릴 수 없는 환경에서 이 차이가 결정적이다.
+ *
+ * ⚠️ **페퍼를 잃어버리면 모든 비밀번호를 복구할 수 없다.** 전원 재발급만이 방법이다.
+ *    값을 바꾸거나 지우지 말 것. 설정은 `debug_setupPepper()`로 한다.
+ */
+var PASSWORD_PEPPER_PROPERTY = 'PASSWORD_PEPPER';
 
 /** 사용자가 직접 정하는 비밀번호의 최소 길이. */
 var PASSWORD_MIN_LENGTH = 10;
@@ -96,20 +123,57 @@ function auth_generateSalt() {
 }
 
 /**
+ * 페퍼를 읽는다. 없으면 **해시를 만들지 않고 멈춘다.**
+ *
+ * 실패를 열어두지 않는(fail-closed) 이유: 페퍼가 없을 때 조용히 페퍼 없이 해시하면
+ * **아무도 모르게 보호 수준이 떨어진 계정**이 만들어진다. 나중에 페퍼를 넣으면
+ * 그 계정들은 로그인조차 못 하게 되어 원인 추적이 더 어려워진다.
+ * @returns {string} base64 페퍼
+ * @throws {Error} 스크립트 속성에 페퍼가 없는 경우
+ */
+function auth_requirePepper_() {
+  var pepper = PropertiesService.getScriptProperties().getProperty(PASSWORD_PEPPER_PROPERTY);
+  if (!pepper) {
+    throw new Error(
+      '스크립트 속성 `' +
+        PASSWORD_PEPPER_PROPERTY +
+        '`가 없습니다. `debug_setupPepper()`를 먼저 실행하세요.',
+    );
+  }
+  return pepper;
+}
+
+/**
+ * 새 페퍼 값을 만든다. (설정용 — 실제 저장은 `debug_setupPepper()`가 한다)
+ * @returns {string} base64 인코딩된 32바이트 페퍼
+ */
+function auth_generatePepper() {
+  return Utilities.base64Encode(auth_randomBytes_(32));
+}
+
+/**
  * PBKDF2-HMAC-SHA256 유도 키를 계산한다.
  *
  * 블록을 1개만 쓰는 이유: SHA-256 출력이 32바이트이고 우리가 쓰는 키 길이도 32바이트라
  * PBKDF2의 블록 반복(`INT(i)`)이 1회로 끝난다.
+ *
+ * 페퍼를 `HMAC(key=페퍼, msg=비밀번호)`로 **먼저 섞은 뒤** 그 결과를 PBKDF2의 비밀번호로
+ * 쓰는 이유: 단순히 문자열을 이어 붙이면 길이 경계가 모호해져(`"ab"+"c"`와 `"a"+"bc"`가
+ * 같은 입력이 된다) 서로 다른 입력이 같은 해시로 겹칠 수 있다. HMAC은 그 모호함이 없다.
  * @param {string} password 평문 비밀번호
  * @param {string} saltBase64 base64 솔트
  * @param {number} iterations 반복 횟수
  * @returns {string} base64 유도 키 (32바이트)
- * @throws {Error} 반복 횟수가 1 미만인 경우
+ * @throws {Error} 반복 횟수가 1 미만이거나 페퍼가 설정되지 않은 경우
  */
 function auth_deriveKey(password, saltBase64, iterations) {
   if (!(iterations >= 1)) throw new Error('반복 횟수는 1 이상이어야 합니다: ' + iterations);
 
-  var passwordBytes = Utilities.newBlob(String(password)).getBytes();
+  var pepperBytes = Utilities.base64Decode(auth_requirePepper_());
+  var passwordBytes = Utilities.computeHmacSha256Signature(
+    Utilities.newBlob(String(password)).getBytes(),
+    pepperBytes,
+  );
   var salt = Utilities.base64Decode(saltBase64);
 
   // PBKDF2의 첫 입력 = salt || INT_32_BE(1)

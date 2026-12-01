@@ -6,18 +6,25 @@
  * (스텝 3에서 서비스 함수를 그냥 실행했다가 결과를 못 봐서 한 번 헛돌았다.)
  *
  * 실행 순서
- *   1. `debug_benchmarkPasswordHash()` → `PASSWORD_ITERATIONS` 확정
- *   2. `debug_selfTestAuth()`          → 해시·세션·권한 로직 검증 (시트를 건드리지 않음)
- *   3. `debug_bootstrapAdmin()`        → 최초 관리자 계정 발급
- *   4. `debug_inspectAccounts()`       → `_계정` 탭 상태 확인
+ *   1. `debug_setupPepper()`           → **최초 1회.** 서버 비밀값 생성 (이게 없으면 해시 불가)
+ *   2. `debug_benchmarkPasswordHash()` → `PASSWORD_ITERATIONS` 확정
+ *   3. `debug_selfTestAuth()`          → 해시·세션·권한 로직 검증 (시트를 건드리지 않음)
+ *   4. `debug_setupAutoSheets()`       → `_계정`·`_감사로그` 헤더 기록
+ *   5. `debug_bootstrapAdmin()`        → 최초 관리자 계정 발급
+ *   6. `debug_inspectAccounts()`       → `_계정` 탭 상태 확인
  */
 
 /**
  * PBKDF2 반복 횟수별 소요 시간을 측정한다.
  *
- * 왜 측정이 필요한가: GAS는 반복 1회마다 JS→Java 왕복이 일어나 속도가 환경에 좌우된다.
- * 일반적인 권장치(수십만 회)를 그대로 쓰면 로그인 한 번이 수 분 걸린다.
- * **로그인 1회 ≈ 300ms**를 목표로, 측정값에서 역산한 권장값을 출력한다.
+ * **측정 방식을 고친 이유** (2026-12-01)
+ * 처음에는 표본을 한 번씩만 재고 **마지막 표본으로 역산**했는데, GAS는 첫 호출에서
+ * JIT 워밍업·GC가 섞여 1회당 비용이 0.93~1.79ms로 2배 가까이 흔들렸다.
+ * 그래서 ① 측정 전에 워밍업을 돌리고 ② 각 표본을 2회 재어 **최솟값**을 쓴다.
+ * 최솟값을 쓰는 이유는, 더 걸린 쪽은 항상 바깥 요인(GC·스케줄링)이 섞인 값이기 때문이다.
+ *
+ * 또한 "권장값 하나"를 찍지 않는다. 반복 횟수는 **로그인 지연과 맞바꾸는 선택**이라
+ * 사람이 보고 고를 수 있게 표로 보여준다.
  * @returns {void}
  */
 function debug_benchmarkPasswordHash() {
@@ -29,32 +36,87 @@ function debug_benchmarkPasswordHash() {
   Logger.log('현재 설정값: PASSWORD_ITERATIONS = ' + PASSWORD_ITERATIONS);
   Logger.log('');
 
-  var perIterationMs = 0;
+  // 워밍업: 첫 호출에는 JIT 컴파일 비용이 섞여 1회당 비용이 절반 가까이 낮게 나온다.
+  auth_deriveKey(password, salt, 200);
+
+  var best = 0;
 
   for (var i = 0; i < samples.length; i++) {
-    var started = new Date().getTime();
-    auth_deriveKey(password, salt, samples[i]);
-    var elapsed = new Date().getTime() - started;
+    var fastest = -1;
+    // 같은 표본을 2회 재고 최솟값을 쓴다. 느린 쪽은 GC·스케줄링이 섞인 값이다.
+    for (var run = 0; run < 2; run++) {
+      var started = new Date().getTime();
+      auth_deriveKey(password, salt, samples[i]);
+      var elapsed = new Date().getTime() - started;
+      if (fastest < 0 || elapsed < fastest) fastest = elapsed;
+    }
 
-    perIterationMs = elapsed / samples[i];
+    var perIteration = fastest / samples[i];
+    if (best === 0 || perIteration < best) best = perIteration;
+
     Logger.log(
-      '  ' + samples[i] + '회 → ' + elapsed + 'ms  (1회당 ' + perIterationMs.toFixed(4) + 'ms)',
+      '  ' + samples[i] + '회 → ' + fastest + 'ms  (1회당 ' + perIteration.toFixed(3) + 'ms)',
+    );
+  }
+
+  if (best === 0) return;
+
+  Logger.log('');
+  Logger.log('1회당 최저 비용: ' + best.toFixed(3) + 'ms → 초당 약 ' + Math.round(1 / best) + '회');
+  Logger.log('');
+  Logger.log('반복 횟수별 예상 비용 (로그인 1회 = 해시 1~2회):');
+  Logger.log('  반복      로그인 지연    100명 일괄생성');
+
+  var options = [500, 1000, 2000, 4000];
+  for (var k = 0; k < options.length; k++) {
+    var loginMs = options[k] * best;
+    var bulkSec = (options[k] * best * 100) / 1000;
+    Logger.log(
+      '  ' +
+        ('     ' + options[k]).slice(-5) +
+        '    ' +
+        ('      ' + Math.round(loginMs) + 'ms').slice(-9) +
+        '    ' +
+        ('     ' + Math.round(bulkSec) + '초').slice(-8),
     );
   }
 
   Logger.log('');
-  if (perIterationMs > 0) {
-    var recommended = Math.round(300 / perIterationMs / 100) * 100;
-    Logger.log('▶ 300ms 목표 기준 권장값: 약 ' + recommended + '회');
-    Logger.log('  `gas/auth/password.gs`의 PASSWORD_ITERATIONS를 이 값으로 바꾸세요.');
-    Logger.log('  (기존 계정은 해시에 반복 횟수가 들어 있어 그대로 로그인됩니다.)');
+  Logger.log('⚠️ 이 숫자 중 어느 것도 오프라인 공격을 막지 못한다(GPU는 초당 10억 회 규모).');
+  Logger.log('   실제 방어는 페퍼가 담당한다 — `debug_setupPepper()` 참고.');
+  Logger.log('   반복 횟수는 "페퍼까지 함께 털린 경우"를 늦추는 보조 수단일 뿐이다.');
+}
+
+/**
+ * 페퍼(서버 비밀값)를 스크립트 속성에 설정한다. **최초 1회만 실행한다.**
+ *
+ * 이미 있으면 덮어쓰지 않는 이유: 페퍼를 바꾸면 **기존 비밀번호가 전부 검증 불가**가 되어
+ * 전원이 로그인하지 못한다. 실수로 한 번 더 실행하는 것만으로 그런 일이 생기면 안 된다.
+ * @returns {void}
+ */
+function debug_setupPepper() {
+  var properties = PropertiesService.getScriptProperties();
+  var existing = properties.getProperty(PASSWORD_PEPPER_PROPERTY);
+
+  Logger.log('=== 페퍼 설정 ===');
+
+  if (existing) {
+    Logger.log('✅ 이미 설정돼 있습니다. (길이 ' + existing.length + '자)');
     Logger.log('');
-    Logger.log(
-      '  참고: 480명 일괄 생성 시 예상 소요 = 약 ' +
-        Math.round((recommended * perIterationMs * 480) / 1000) +
-        '초 → 6분 제한에 걸리면 provisionEmployeeAccounts의 limit을 줄이세요.',
-    );
+    Logger.log('⚠️ 값을 바꾸거나 지우지 마세요. 바꾸면 모든 계정이 로그인 불가가 되어');
+    Logger.log('   비밀번호를 전원 재발급해야 합니다.');
+    return;
   }
+
+  properties.setProperty(PASSWORD_PEPPER_PROPERTY, auth_generatePepper());
+  Logger.log('✅ 새 페퍼를 생성해 스크립트 속성에 저장했습니다.');
+  Logger.log('');
+  Logger.log('   키 이름: ' + PASSWORD_PEPPER_PROPERTY);
+  Logger.log('   값은 로그에 찍지 않습니다. 확인이 필요하면');
+  Logger.log('   프로젝트 설정 → 스크립트 속성에서 볼 수 있습니다.');
+  Logger.log('');
+  Logger.log('⚠️ 이 값을 잃어버리면 모든 비밀번호를 복구할 수 없습니다.');
+  Logger.log('   스크립트 프로젝트를 옮기거나 재생성할 때 반드시 함께 옮기세요.');
 }
 
 /**
@@ -65,6 +127,16 @@ function debug_benchmarkPasswordHash() {
  * @returns {void}
  */
 function debug_selfTestAuth() {
+  // 페퍼가 없으면 모든 해시 검사가 같은 예외로 터져 원인을 알기 어렵다. 먼저 걸러낸다.
+  try {
+    auth_requirePepper_();
+  } catch (error) {
+    Logger.log('=== 인증 로직 자가 검증 ===');
+    Logger.log('❌ ' + error.message);
+    Logger.log('   `debug_setupPepper()`를 먼저 실행한 뒤 다시 시도하세요.');
+    return;
+  }
+
   var results = [];
 
   /**
