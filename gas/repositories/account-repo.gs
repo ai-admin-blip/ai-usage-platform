@@ -169,6 +169,10 @@ function repo_listAccountSummaries() {
       lastLoginAt: account.lastLoginAt,
       passwordChangedAt: account.passwordChangedAt,
       hasPassword: account.passwordHash !== '',
+      // 해시 자체는 절대 내보내지 않고, **어떤 세대의 알고리즘으로 저장됐는지만** 알려준다.
+      // 배포본 코드와 저장된 해시의 세대가 어긋나면 "비밀번호 불일치"로만 보여
+      // 원인을 찾기 어렵다. 그 진단을 가능하게 하려는 최소한의 정보다.
+      hashAlgorithm: String(account.passwordHash).split('$')[0] || '',
     });
   }
   return summaries;

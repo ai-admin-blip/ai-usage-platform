@@ -352,6 +352,7 @@ function debug_inspectAccounts() {
     var pending = 0;
     var locked = 0;
     var now = new Date().getTime();
+    var algorithms = {};
 
     for (var i = 0; i < summary.accounts.length; i++) {
       var account = summary.accounts[i];
@@ -360,10 +361,26 @@ function debug_inspectAccounts() {
       if (!account.hasPassword) {
         Logger.log('  ⚠️ 비밀번호 미설정: ' + account.email);
       }
+      algorithms[account.hashAlgorithm] = (algorithms[account.hashAlgorithm] || 0) + 1;
     }
 
     Logger.log('  비밀번호 변경 대기: ' + pending + '명');
     Logger.log('  현재 잠긴 계정    : ' + locked + '명');
+    Logger.log('');
+
+    // 저장된 해시의 세대가 지금 코드와 다르면 로그인이 "비밀번호 불일치"로만 보인다.
+    // 원인을 바로 집어낼 수 있도록 세대를 세어 보여준다.
+    Logger.log('저장된 해시 알고리즘 (현재 코드 기준: ' + PASSWORD_ALGORITHM + ')');
+    var algorithmKeys = Object.keys(algorithms);
+    for (var a = 0; a < algorithmKeys.length; a++) {
+      var key = algorithmKeys[a];
+      var mark = key === PASSWORD_ALGORITHM ? '✅' : '⚠️';
+      Logger.log('  ' + mark + ' ' + (key || '(없음)') + ' — ' + algorithms[key] + '건');
+      if (key !== PASSWORD_ALGORITHM && key !== '') {
+        Logger.log('     이 계정들은 현재 코드로 검증되지 않습니다.');
+        Logger.log('     웹앱이 옛 버전을 돌고 있지 않은지(재배포 누락) 확인하세요.');
+      }
+    }
     Logger.log('');
 
     var employees = repo_listActiveEmployees();
