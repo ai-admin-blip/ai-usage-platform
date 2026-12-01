@@ -271,7 +271,7 @@ Claude Code가 이 저장소에서 작업할 때 **항상 먼저 읽는 규칙 �
 
 - `npm run verify` 통과: lint · format · typecheck · **테스트 107건(8파일)** · GAS **22개 파일**
 - `npm run build` 통과 / `npm run gas:bundle` → `dist/gas-bundle.gs` **4,717줄**
-- **git 커밋 0건 / 리모트 없음** (여전히)
+- **git 커밋 9건 / 리모트 없음** — 푸시 전에 Q-14(시트 ID 공개 여부) 결론 필요
 
 ### 9.2 스텝 4에서 추가된 파일
 
@@ -337,18 +337,26 @@ Claude Code가 이 저장소에서 작업할 때 **항상 먼저 읽는 규칙 �
 | **Q-16** | 임직원 480명 계정을 **언제** 일괄 발급할지 (임시 비번 480개 배포 부담) | 스텝 10        |
 | —        | `팀민트`가 **법인이자 본부**로 들어가 있음 (동작은 하나 표기가 겹침)   | 선택           |
 
-### 9.6 커밋 제안 (미실행 — 커밋 0건)
+### 9.6 커밋 이력 (2026-12-01, 전부 로컬)
 
 ```
-build: 프로젝트 골격과 툴체인 구성 (Vite·TS·ESLint·Vitest·CI)
-docs: 설계 문서와 시트 구조 명세 추가
-feat(gas): 구독 레지스트리와 시트 접근 계층 구현
-feat(gas): 본부 사전 조회와 조직 매핑 관리 action 추가
-feat(shared): 값 정규화·본부 사전 로직과 단위 테스트 추가
-feat(auth): PBKDF2 해시와 CacheService 세션 기반 자체 로그인 구현
-feat(auth): 역할 기반 접근 제어와 계정 관리 action 추가
-feat(web): 로그인·비밀번호 강제 변경 화면과 보호 라우트 추가
+5ac0cef feat(web): 로그인·비밀번호 강제 변경 화면과 보호 라우트 추가
+904b5ba feat(auth): 역할 기반 접근 제어와 계정 관리 action 추가
+5260c30 feat(auth): PBKDF2 해시와 CacheService 세션 기반 자체 로그인 구현
+00b23b4 feat(shared): 값 정규화·본부 사전 로직과 단위 테스트 추가
+2b66c7f feat(gas): 본부 사전 조회와 조직 매핑 관리 action 추가
+b2b8e01 feat(gas): 구독 레지스트리와 시트 접근 계층 구현
+14d3783 chore: 기존 GAS 코드를 참고용으로 보관
+f976015 docs: 설계 문서와 시트 구조 명세 추가
+50328bd build: 프로젝트 골격과 툴체인 구성 (Vite·TS·ESLint·Vitest·CI)
 ```
+
+추적 파일 89개. `dist`·`node_modules`·`.env`·`.clasp.json`은 `.gitignore`로 제외된다.
+실제 API 키와 개인 이메일이 커밋에 없는 것을 확인했다(키 문자열 4건은 전부 형식 설명).
+
+> ⚠️ **푸시 전 확인**: `CLAUDE.md`와 `docs/`에 **스프레드시트 ID와 본부·부서 구조**가 들어 있다.
+> 저장소를 public으로 만들면 그대로 공개된다 (Q-14). private으로 만들거나, 공개해야 하면
+> 시트 ID를 스크립트 속성으로 옮기고 문서에서 빼야 한다.
 
 ### 9.7 메모
 
