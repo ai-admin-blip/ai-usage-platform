@@ -1,0 +1,73 @@
+/**
+ * GAS 소스를 하나의 파일로 합친다.
+ *
+ * 왜 필요한가: `clasp`를 쓰지 않고 Apps Script 편집기에 **직접 붙여넣을 때**
+ * 파일을 11번 만들지 않아도 되게 하기 위함이다.
+ * GAS는 모든 파일을 한 전역 스코프로 합치므로, 합쳐도 동작은 동일하다.
+ *
+ * 사용: `npm run gas:bundle` → `dist/gas-bundle.gs`
+ */
+import { readdir, readFile, mkdir, writeFile } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+
+const GAS_DIR = 'gas';
+const OUT_FILE = join('dist', 'gas-bundle.gs');
+
+/**
+ * 디렉터리를 재귀 순회하며 `.gs` 파일 경로를 모은다.
+ * @param {string} dir 탐색할 디렉터리
+ * @returns {Promise<string[]>} `.gs` 파일 경로 배열
+ */
+async function collectGasFiles(dir) {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const files = [];
+
+  for (const entry of entries) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...(await collectGasFiles(path)));
+    } else if (entry.name.endsWith('.gs')) {
+      files.push(path);
+    }
+  }
+  return files;
+}
+
+/**
+ * 합친 파일을 만든다.
+ *
+ * 정렬 순서를 고정하는 이유: 출력이 매번 같아야 변경 여부를 눈으로 비교할 수 있다.
+ * (GAS는 전역 스코프이고 상호 참조가 모두 함수 본문 안에서 일어나므로 순서 자체는 동작에 영향이 없다)
+ * @returns {Promise<void>}
+ */
+async function main() {
+  const files = (await collectGasFiles(GAS_DIR)).sort();
+  const parts = [
+    '/**',
+    ' * ⚠️ 자동 생성 파일 — 직접 수정하지 마세요.',
+    ' * 원본: gas/ 디렉터리. 재생성: npm run gas:bundle',
+    ` * 생성 시각: ${new Date().toISOString()}`,
+    ' */',
+    '',
+  ];
+
+  for (const file of files) {
+    const source = await readFile(file, 'utf8');
+    parts.push(
+      `// ${'='.repeat(70)}`,
+      `// ▼ ${relative(GAS_DIR, file).replace(/\\/g, '/')}`,
+      `// ${'='.repeat(70)}`,
+      '',
+      source.trimEnd(),
+      '',
+    );
+  }
+
+  await mkdir('dist', { recursive: true });
+  await writeFile(OUT_FILE, parts.join('\n'), 'utf8');
+
+  const lineCount = parts.join('\n').split('\n').length;
+  console.log(`${files.length}개 파일 → ${OUT_FILE} (${lineCount}줄)`);
+}
+
+await main();

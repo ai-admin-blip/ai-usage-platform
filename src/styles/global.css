@@ -1,0 +1,70 @@
+@import './tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  /* 모바일 가로 전환 시 글자가 임의로 커지는 것을 막는다. */
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-base);
+  line-height: 1.5;
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+/* 모바일 퍼스트: 기본은 좁은 화면 기준, 넓어질 때 덧얹는다 (CLAUDE.md 4.8). */
+.container {
+  width: 100%;
+  max-width: var(--container-max);
+  margin-inline: auto;
+  padding-inline: var(--space-4);
+}
+
+/* 터치 대상 최소 크기 보장 */
+button,
+a[role='button'],
+input[type='checkbox'] {
+  min-height: var(--touch-target-min);
+  min-width: var(--touch-target-min);
+}
+
+@media (min-width: 768px) {
+  .container {
+    padding-inline: var(--space-6);
+  }
+
+  /* 포인터가 정밀한 환경에서만 터치 최소 크기를 완화한다. */
+  button,
+  a[role='button'] {
+    min-height: 2.25rem;
+    min-width: auto;
+  }
+}
+
+/* 인쇄(PDF 저장) 시에는 조작 UI를 숨기고 표를 펼친다. */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #fff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

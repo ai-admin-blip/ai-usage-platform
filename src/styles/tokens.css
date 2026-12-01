@@ -1,0 +1,73 @@
+/**
+ * 디자인 토큰.
+ *
+ * 브레이크포인트를 CSS 변수로 정의하지 않은 이유:
+ * `@media (min-width: var(--bp-md))` 는 CSS 사양상 동작하지 않는다(미디어 쿼리는 변수 미해석).
+ * 그래서 값은 아래 주석을 단일 기준으로 삼고, 각 미디어 쿼리에 리터럴로 적는다.
+ * 임의의 값을 새로 만들지 않는다 (CLAUDE.md 4.8).
+ *
+ *   기본  ~479px   모바일 세로
+ *   sm    480px~   큰 모바일
+ *   md    768px~   태블릿
+ *   lg    1024px~  데스크톱
+ *   xl    1280px~  와이드
+ */
+
+:root {
+  /* 색 — 중립 */
+  --color-bg: #f5f6f7;
+  --color-surface: #ffffff;
+  --color-border: #e3e5e8;
+  --color-text: #1a1c1e;
+  --color-text-muted: #6b7076;
+
+  /* 색 — 상태 (한도 대비율 경고 단계) */
+  --color-accent: #1a1c1e;
+  --color-warn: #b8860b;
+  --color-danger: #c0392b;
+  --color-ok: #2e7d32;
+
+  /* 간격 — 4px 배수 */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  /* 타이포 */
+  --font-sans: 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif;
+  --font-size-sm: 0.8125rem;
+  --font-size-base: 0.875rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.375rem;
+
+  /* 모양 */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --shadow-card: 0 1px 4px rgb(0 0 0 / 8%);
+
+  /* 레이아웃 */
+  --container-max: 1200px;
+  --touch-target-min: 44px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --color-bg: #16181a;
+    --color-surface: #1f2224;
+    --color-border: #32363a;
+    --color-text: #f2f3f4;
+    --color-text-muted: #9ba1a7;
+    --color-accent: #f2f3f4;
+  }
+}
+
+:root[data-theme='dark'] {
+  --color-bg: #16181a;
+  --color-surface: #1f2224;
+  --color-border: #32363a;
+  --color-text: #f2f3f4;
+  --color-text-muted: #9ba1a7;
+  --color-accent: #f2f3f4;
+}
