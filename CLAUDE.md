@@ -12,9 +12,19 @@ Claude Code가 이 저장소에서 작업할 때 **항상 먼저 읽는 규칙 �
 | 이름         | `ai-usage-platform` (사내 AI 사용량 관리 플랫폼)                                                  |
 | 목적         | 총무팀이 전사 AI 구독의 **사용량·비용·한도·라이선스**를 관리하고, 임직원은 **본인 사용량만** 조회 |
 | 구조         | **GitHub Pages(정적 SPA) + Google Apps Script(백엔드) + Google Sheets(DB)**                       |
-| 스프레드시트 | `AI_Management` (ID: `1Oy0CYtRVB5-7WyvnmhZ1EkVSmyFbRCk8pec75TdLcUs`)                              |
+| 스프레드시트 | `AI_Management` (ID는 저장소에 두지 않음 — 아래 참고)                                             |
 | 사용자       | ① 총무팀 관리자 ② 전 임직원(본인 조회 전용)                                                       |
 | 선례         | 사내 `IT 자산관리` 프로젝트가 동일 패턴(Pages + GAS)을 사용 중                                    |
+
+> **스프레드시트 ID를 저장소에 두지 않는 이유** (2026-12-01)
+> 저장소가 public이라 ID가 그대로 공개된다. ID만으로 시트가 열리지는 않지만,
+> 시트 공유 설정이 한 번이라도 "링크가 있는 모든 사용자"로 잘못 바뀌면 **그때 ID를 아는
+> 사람이 바로 열 수 있다.** 총무팀에서 시트를 돌려 쓰는 동안 충분히 일어날 수 있는 사고다.
+>
+> 코드는 ID를 알 필요가 없다. Apps Script 프로젝트가 **종속형(container-bound)** 이라
+> `ss_get()`이 `getActiveSpreadsheet()`로 붙고, 독립형으로 바뀌면 스크립트 속성
+> `SPREADSHEET_ID`에서 읽는다 (`gas/lib/spreadsheet.gs`).
+> 사람이 ID가 필요하면 시트 URL이나 스크립트 속성에서 확인한다.
 
 ### 관리 대상 구독 (4종 + 자회사 1)
 
