@@ -4,7 +4,8 @@ import { Panel } from '../../components/Panel';
 import { TabBar, type TabItem } from '../../components/TabBar';
 import { fetchDrilldown } from '../../api/usage';
 import { useAsyncData } from '../../hooks/use-async-data';
-import { formatCount, formatMonthLabel, formatUsd } from '../../lib/format';
+import { formatCount, formatMonthLabel } from '../../lib/format';
+import { useCurrency } from '../currency/use-currency';
 import {
   EMPTY_PERSON_FILTER,
   filterPeople,
@@ -30,6 +31,7 @@ import './usage-analysis.css';
  * @returns 사용량 분석 화면
  */
 export function UsageAnalysisPage() {
+  const { formatMoney } = useCurrency();
   const [latestMonth] = useState(resolveLatestMonth);
   const [month, setMonth] = useState(latestMonth);
   const [groupKey, setGroupKey] = useState('');
@@ -81,7 +83,7 @@ export function UsageAnalysisPage() {
 
       <Panel
         title={`${formatMonthLabel(month)} 사용 내역`}
-        description={`필터 결과 ${formatCount(totals.headcount, '명')} · 합계 ${formatUsd(
+        description={`필터 결과 ${formatCount(totals.headcount, '명')} · 합계 ${formatMoney(
           totals.totalSpendUsd,
         )}`}
       >

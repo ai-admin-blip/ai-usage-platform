@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { renderWithProviders } from '../../test/render-with-providers';
 import { UsageAnalysisPage } from './UsageAnalysisPage';
 import { fetchDrilldown } from '../../api/usage';
 import { GasRequestError } from '../../api/gas-client';
@@ -90,7 +91,7 @@ describe('UsageAnalysisPage', () => {
   });
 
   it('개인별 행을 보여준다', async () => {
-    render(<UsageAnalysisPage />);
+    renderWithProviders(<UsageAnalysisPage />);
 
     expect(await screen.findByText('소현진')).toBeInTheDocument();
     expect(screen.getByText('윤지호B')).toBeInTheDocument();
@@ -99,14 +100,14 @@ describe('UsageAnalysisPage', () => {
 
   it('이름 아래에 이메일을 함께 보여준다', async () => {
     // 총무팀은 이름으로, 티켓 문의는 이메일로 사람을 특정한다.
-    render(<UsageAnalysisPage />);
+    renderWithProviders(<UsageAnalysisPage />);
 
     expect(await screen.findByText('sohyunjin@thesmc.co.kr')).toBeInTheDocument();
   });
 
   describe('한도 대비', () => {
     it('한도를 넘으면 초과로 표시한다', async () => {
-      render(<UsageAnalysisPage />);
+      renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('소현진');
 
       // 3471.68 / 50 = 6943%
@@ -115,7 +116,7 @@ describe('UsageAnalysisPage', () => {
 
     it('한도를 알 수 없으면 미상으로 두고 비율은 비운다', async () => {
       // null은 "한도 없음"이 아니라 알 수 없음이다. 0으로 바꾸면 전원이 초과로 보인다.
-      render(<UsageAnalysisPage />);
+      renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('김웅지');
 
       expect(screen.getByText('미상')).toBeInTheDocument();
@@ -123,7 +124,7 @@ describe('UsageAnalysisPage', () => {
   });
 
   it('전월이 0이면 증감을 `신규`로 표시한다', async () => {
-    render(<UsageAnalysisPage />);
+    renderWithProviders(<UsageAnalysisPage />);
     await screen.findByText('윤지호B');
 
     expect(screen.getByText('신규')).toBeInTheDocument();
@@ -131,7 +132,7 @@ describe('UsageAnalysisPage', () => {
 
   describe('제품 비중', () => {
     it('예시 이미지 순서대로 열을 둔다', async () => {
-      render(<UsageAnalysisPage />);
+      renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('소현진');
 
       const headers = screen.getAllByRole('columnheader').map((cell) => cell.textContent);
@@ -139,7 +140,7 @@ describe('UsageAnalysisPage', () => {
     });
 
     it('비중의 합이 100%가 되게 계산한다', async () => {
-      render(<UsageAnalysisPage />);
+      renderWithProviders(<UsageAnalysisPage />);
       const row = (await screen.findByText('윤지호B')).closest('tr');
       expect(row).not.toBeNull();
 
@@ -150,7 +151,7 @@ describe('UsageAnalysisPage', () => {
 
   describe('구독 그룹 탭', () => {
     it('서버가 내려준 그룹으로 탭을 그린다', async () => {
-      render(<UsageAnalysisPage />);
+      renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('소현진');
 
       expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
@@ -163,7 +164,7 @@ describe('UsageAnalysisPage', () => {
 
     it('탭을 바꾸면 그 구독으로 다시 조회한다', async () => {
       const user = userEvent.setup();
-      render(<UsageAnalysisPage />);
+      renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('소현진');
 
       const selected = screen.getByLabelText<HTMLSelectElement>('조회 월').value;
@@ -178,7 +179,7 @@ describe('UsageAnalysisPage', () => {
   describe('필터와 검색', () => {
     it('본부로 거른다', async () => {
       const user = userEvent.setup();
-      render(<UsageAnalysisPage />);
+      renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('소현진');
 
       await user.selectOptions(screen.getByLabelText('본부'), '경영본부');
@@ -190,7 +191,7 @@ describe('UsageAnalysisPage', () => {
     it('본부를 바꾸면 부서 선택지가 그 본부 것만 남는다', async () => {
       // 다른 본부의 부서가 남아 있으면 결과 0건이 되어 필터가 고장난 것처럼 보인다.
       const user = userEvent.setup();
-      render(<UsageAnalysisPage />);
+      renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('소현진');
 
       await user.selectOptions(screen.getByLabelText('본부'), '경영본부');
@@ -203,7 +204,7 @@ describe('UsageAnalysisPage', () => {
 
     it('이름으로 검색한다', async () => {
       const user = userEvent.setup();
-      render(<UsageAnalysisPage />);
+      renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('소현진');
 
       await user.type(screen.getByLabelText('이름 · 이메일 검색'), '김웅');
@@ -214,7 +215,7 @@ describe('UsageAnalysisPage', () => {
 
     it('이메일로도 검색한다', async () => {
       const user = userEvent.setup();
-      render(<UsageAnalysisPage />);
+      renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('소현진');
 
       await user.type(screen.getByLabelText('이름 · 이메일 검색'), 'yoonjiho');
@@ -226,7 +227,7 @@ describe('UsageAnalysisPage', () => {
     it('필터 검색은 서버를 다시 때리지 않는다', async () => {
       // 타이핑할 때마다 서버를 호출하면 느리고 GAS 실행 횟수만 늘어난다.
       const user = userEvent.setup();
-      render(<UsageAnalysisPage />);
+      renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('소현진');
 
       const before = vi.mocked(fetchDrilldown).mock.calls.length;
@@ -237,7 +238,7 @@ describe('UsageAnalysisPage', () => {
 
     it('조건에 맞는 사람이 없으면 필터를 조정하라고 안내한다', async () => {
       const user = userEvent.setup();
-      render(<UsageAnalysisPage />);
+      renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('소현진');
 
       await user.type(screen.getByLabelText('이름 · 이메일 검색'), '없는사람');
@@ -249,7 +250,7 @@ describe('UsageAnalysisPage', () => {
 
     it('필터 초기화로 되돌린다', async () => {
       const user = userEvent.setup();
-      render(<UsageAnalysisPage />);
+      renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('소현진');
 
       await user.selectOptions(screen.getByLabelText('본부'), '경영본부');
@@ -261,7 +262,7 @@ describe('UsageAnalysisPage', () => {
 
   describe('합계', () => {
     it('필터 결과의 인원과 총액을 보여준다', async () => {
-      render(<UsageAnalysisPage />);
+      renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('소현진');
 
       // 3471.68 + 2629.30 + 2231.92 = 8332.90
@@ -271,7 +272,7 @@ describe('UsageAnalysisPage', () => {
 
     it('필터를 걸면 합계도 따라 줄어든다', async () => {
       const user = userEvent.setup();
-      render(<UsageAnalysisPage />);
+      renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('소현진');
 
       await user.selectOptions(screen.getByLabelText('본부'), '경영본부');
@@ -290,7 +291,7 @@ describe('UsageAnalysisPage', () => {
       vi.mocked(fetchDrilldown).mockRejectedValue(
         new GasRequestError('INTERNAL_ERROR', '서버 처리 중 오류가 발생했습니다.'),
       );
-      render(<UsageAnalysisPage />);
+      renderWithProviders(<UsageAnalysisPage />);
 
       expect(await screen.findByRole('alert')).toHaveTextContent(
         '서버 처리 중 오류가 발생했습니다.',
@@ -300,7 +301,7 @@ describe('UsageAnalysisPage', () => {
 
     it('집계가 없으면 무엇을 해야 하는지 알려준다', async () => {
       vi.mocked(fetchDrilldown).mockResolvedValue({ ...RESULT, people: [] });
-      render(<UsageAnalysisPage />);
+      renderWithProviders(<UsageAnalysisPage />);
 
       expect(await screen.findByText(/사전 집계를 먼저 생성해주세요/)).toBeInTheDocument();
     });

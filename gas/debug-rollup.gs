@@ -194,7 +194,7 @@ function debug_inspectSummary(month) {
   var targetMonth = lib_normalizeMonth(month) || '';
 
   if (targetMonth === '') {
-    var rows = svc_readMonthlyRollup({});
+    var rows = repo_readMonthlyRollup({});
     var months = {};
     for (var i = 0; i < rows.length; i++) months[rows[i].month] = true;
     var sorted = Object.keys(months).sort();

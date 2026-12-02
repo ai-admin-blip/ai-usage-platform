@@ -7,8 +7,9 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { formatMonthLabel, formatMonthTick, formatUsd } from '../../lib/format';
+import { formatMonthLabel, formatMonthTick } from '../../lib/format';
 import type { TrendPoint } from '../../types/usage';
+import { useCurrency } from '../currency/use-currency';
 import './trend-chart.css';
 
 /** `TrendChart`의 입력. */
@@ -65,6 +66,7 @@ function readRequests(item: unknown): number {
  * @returns 라인 차트 엘리먼트
  */
 export function TrendChart({ points }: TrendChartProps) {
+  const { formatMoney } = useCurrency();
   const seriesColor = readCssColor('--viz-series-1', '#257de0');
   const gridColor = readCssColor('--viz-grid', '#e7e7e7');
   const axisColor = readCssColor('--viz-axis', '#c2c2c2');
@@ -86,7 +88,7 @@ export function TrendChart({ points }: TrendChartProps) {
             tickLine={false}
           />
           <YAxis
-            tickFormatter={(value: number) => formatUsd(value, { compact: true })}
+            tickFormatter={(value: number) => formatMoney(value, { compact: true })}
             tick={{ fill: inkColor, fontSize: 12 }}
             stroke={axisColor}
             tickLine={false}
@@ -104,7 +106,7 @@ export function TrendChart({ points }: TrendChartProps) {
               formatMonthLabel(typeof label === 'string' ? label : '')
             }
             formatter={(value: unknown, _name: unknown, item: unknown) => [
-              `${formatUsd(typeof value === 'number' ? value : null)} · 요청 ${readRequests(
+              `${formatMoney(typeof value === 'number' ? value : null)} · 요청 ${readRequests(
                 item,
               ).toLocaleString('ko-KR')}건`,
               '사용액',
@@ -145,7 +147,7 @@ export function TrendChart({ points }: TrendChartProps) {
             {points.map((point) => (
               <tr key={point.month}>
                 <th scope="row">{formatMonthLabel(point.month)}</th>
-                <td>{formatUsd(point.spendUsd)}</td>
+                <td>{formatMoney(point.spendUsd)}</td>
                 <td>{point.requests.toLocaleString('ko-KR')}</td>
               </tr>
             ))}

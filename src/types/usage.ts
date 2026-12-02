@@ -171,6 +171,22 @@ export const drilldownResponseSchema = z.object({
 /** 드릴다운 결과. */
 export type DrilldownResult = z.infer<typeof drilldownResponseSchema>;
 
+/**
+ * 환율 응답.
+ *
+ * `rateKrwPerUsd`가 `null`일 수 있는 이유: `API연동` 탭의 값이 비었거나 타당한 범위를
+ * 벗어난 경우다(환율 칸에 50이 들어가 있던 사례가 있다). 그때 원화 표시를 막는다.
+ */
+export const exchangeRateSchema = z.object({
+  rateKrwPerUsd: z.number().nullable(),
+  source: z.string(),
+  /** 월별 환율인지. false면 "모든 달을 같은 환율로 환산 중"이라는 뜻이다 */
+  isMonthly: z.boolean(),
+});
+
+/** 환율 정보. */
+export type ExchangeRate = z.infer<typeof exchangeRateSchema>;
+
 /** 본인 사용량 응답 (임직원 포털). 실청구는 담기지 않는다. */
 export const myUsageResponseSchema = z.object({
   month: z.string(),

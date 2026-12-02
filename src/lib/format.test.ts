@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatAmount,
   formatChange,
   formatCount,
   formatKrwCompact,
@@ -153,5 +154,48 @@ describe('formatMonthTick', () => {
 
   it('형식이 다르면 입력을 그대로 돌려준다', () => {
     expect(formatMonthTick('bad')).toBe('bad');
+  });
+});
+
+describe('formatAmount', () => {
+  it('USD면 달러로 표시한다', () => {
+    expect(formatAmount(18297.71, 'USD', 1324.49)).toBe('$18,297.71');
+  });
+
+  it('KRW면 환율을 곱해 원화로 표시한다', () => {
+    expect(formatAmount(100, 'KRW', 1324.49)).toBe('₩132,449');
+  });
+
+  it('원화는 소수점을 쓰지 않는다', () => {
+    // 1원 미만은 회계상 의미가 없다.
+    expect(formatAmount(0.37, 'KRW', 1324.49)).toBe('₩490');
+  });
+
+  it('compact면 만 단위로 줄인다', () => {
+    expect(formatAmount(18297.71, 'KRW', 1324.49, { compact: true })).toBe('₩2,424만');
+    expect(formatAmount(18297.71, 'USD', 1324.49, { compact: true })).toBe('$18,298');
+  });
+
+  describe('환율을 모를 때', () => {
+    it('원화 표시는 달러로 되돌리지 않고 계산 불가로 둔다', () => {
+      // 달러 숫자를 그대로 보여주면 사용자가 그것을 원화로 읽는다. 1,300배 틀린 값을
+      // 믿게 만드는 것보다 "모른다"가 낫다.
+      expect(formatAmount(100, 'KRW', null)).toBe(NOT_AVAILABLE);
+      expect(formatAmount(100, 'KRW', 0)).toBe(NOT_AVAILABLE);
+      expect(formatAmount(100, 'KRW', -1)).toBe(NOT_AVAILABLE);
+    });
+
+    it('USD 표시는 환율과 무관하게 동작한다', () => {
+      expect(formatAmount(100, 'USD', null)).toBe('$100.00');
+    });
+  });
+
+  it('금액이 null이면 통화와 무관하게 계산 불가다', () => {
+    expect(formatAmount(null, 'USD', 1324.49)).toBe(NOT_AVAILABLE);
+    expect(formatAmount(null, 'KRW', 1324.49)).toBe(NOT_AVAILABLE);
+  });
+
+  it('0은 0으로 표시한다', () => {
+    expect(formatAmount(0, 'KRW', 1324.49)).toBe('₩0');
   });
 });

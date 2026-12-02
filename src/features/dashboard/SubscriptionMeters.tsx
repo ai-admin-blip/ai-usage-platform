@@ -1,5 +1,6 @@
 import { BarList, type BarItem } from '../../components/BarList';
-import { formatCount, formatPercent, formatUsd } from '../../lib/format';
+import { formatCount, formatPercent } from '../../lib/format';
+import { useCurrency } from '../currency/use-currency';
 import { calculateLimitUsage } from '../../lib/usage-metrics';
 import type { SpendGroupRow, SubscriptionInfo } from '../../types/usage';
 import './dashboard.css';
@@ -27,6 +28,7 @@ type SubscriptionMetersProps = {
  * @returns 미터 목록 엘리먼트
  */
 export function SubscriptionMeters({ subscriptions, rows }: SubscriptionMetersProps) {
+  const { formatMoney } = useCurrency();
   const spendByKey = new Map<string, number>();
   for (const row of rows) {
     spendByKey.set(row.label, (spendByKey.get(row.label) ?? 0) + row.spendUsd);
@@ -53,11 +55,11 @@ export function SubscriptionMeters({ subscriptions, rows }: SubscriptionMetersPr
     items.push({
       label: subscription.label,
       value: spendUsd,
-      valueText: formatUsd(spendUsd, { compact: true }),
+      valueText: formatMoney(spendUsd, { compact: true }),
       secondaryText:
         usage.ratio === null
           ? '상한 미상'
-          : `상한 ${formatUsd(capUsd, { compact: true })}의 ${formatPercent(usage.ratio, 0)}`,
+          : `상한 ${formatMoney(capUsd, { compact: true })}의 ${formatPercent(usage.ratio, 0)}`,
       isAlert: usage.state === 'over',
     });
   }
@@ -77,7 +79,7 @@ export function SubscriptionMeters({ subscriptions, rows }: SubscriptionMetersPr
         <p className="dashboard__note" role="note">
           <span aria-hidden="true">⚠️ </span>
           등급을 가리지 못한 사용액{' '}
-          {formatUsd(
+          {formatMoney(
             unmatched.reduce((sum, entry) => sum + entry.spendUsd, 0),
             { compact: true },
           )}

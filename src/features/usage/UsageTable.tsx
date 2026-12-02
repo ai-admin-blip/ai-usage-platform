@@ -3,13 +3,8 @@ import {
   PRODUCT_COLUMN_DEFS,
   summarizePeople,
 } from '../../lib/person-filter';
-import {
-  formatChange,
-  formatCount,
-  formatPercent,
-  formatUsd,
-  NOT_AVAILABLE,
-} from '../../lib/format';
+import { formatChange, formatCount, formatPercent, NOT_AVAILABLE } from '../../lib/format';
+import { useCurrency } from '../currency/use-currency';
 import { calculateLimitUsage, comparePeriods } from '../../lib/usage-metrics';
 import type { PersonUsage } from '../../types/usage';
 import './usage-analysis.css';
@@ -66,6 +61,7 @@ function toHeatStyle(share: number | null): { backgroundColor?: string } {
  * @returns 표 엘리먼트
  */
 export function UsageTable({ people, subscriptionLabels }: UsageTableProps) {
+  const { formatMoney } = useCurrency();
   const totals = summarizePeople(people);
 
   return (
@@ -123,10 +119,10 @@ export function UsageTable({ people, subscriptionLabels }: UsageTableProps) {
                 <td>{person.position}</td>
                 <td>{subscriptionLabels.get(person.subscriptionKey) ?? person.subscriptionKey}</td>
                 <td className="usage-table__num">
-                  {usage.state === 'unassigned' ? '미상' : formatUsd(usage.limitUsd)}
+                  {usage.state === 'unassigned' ? '미상' : formatMoney(usage.limitUsd)}
                 </td>
                 <td className="usage-table__num usage-table__spend">
-                  {formatUsd(person.spendUsd)}
+                  {formatMoney(person.spendUsd)}
                 </td>
                 <td
                   className={
@@ -165,7 +161,7 @@ export function UsageTable({ people, subscriptionLabels }: UsageTableProps) {
               {totals.rowCount !== totals.headcount && `${formatCount(totals.rowCount)}행`}
             </td>
             <td className="usage-table__num usage-table__spend">
-              {formatUsd(totals.totalSpendUsd)}
+              {formatMoney(totals.totalSpendUsd)}
             </td>
             <td colSpan={2 + PRODUCT_COLUMN_DEFS.length} />
           </tr>

@@ -1,6 +1,7 @@
 import { BarList, type BarItem } from '../../components/BarList';
-import { formatPercent, formatUsd } from '../../lib/format';
+import { formatPercent } from '../../lib/format';
 import { toShareSlices } from '../../lib/usage-metrics';
+import { useCurrency } from '../currency/use-currency';
 import type { SpendGroupRow } from '../../types/usage';
 
 /** `SpendBreakdown`의 입력. */
@@ -23,6 +24,7 @@ type SpendBreakdownProps = {
  * @returns 바 목록 엘리먼트
  */
 export function SpendBreakdown({ rows, maxSlices = 0 }: SpendBreakdownProps) {
+  const { formatMoney } = useCurrency();
   const slices = toShareSlices(
     rows.map((row) => ({ label: row.label, valueUsd: row.spendUsd })),
     maxSlices,
@@ -31,7 +33,7 @@ export function SpendBreakdown({ rows, maxSlices = 0 }: SpendBreakdownProps) {
   const items: BarItem[] = slices.map((slice) => ({
     label: slice.label,
     value: slice.valueUsd,
-    valueText: formatUsd(slice.valueUsd, { compact: true }),
+    valueText: formatMoney(slice.valueUsd, { compact: true }),
     secondaryText: formatPercent(slice.share, 0),
   }));
 

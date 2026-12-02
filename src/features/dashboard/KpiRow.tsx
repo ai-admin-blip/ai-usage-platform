@@ -1,13 +1,7 @@
 import { StatTile } from '../../components/StatTile';
-import {
-  formatChange,
-  formatCount,
-  formatKrwCompact,
-  formatPercent,
-  formatUsd,
-} from '../../lib/format';
+import { formatChange, formatCount, formatPercent } from '../../lib/format';
 import { calculateAdoptionRate, calculateShare, comparePeriods } from '../../lib/usage-metrics';
-import { convertUsdToKrw } from '../../lib/usage-metrics';
+import { useCurrency } from '../currency/use-currency';
 import type { UsageSummary } from '../../types/usage';
 import './dashboard.css';
 
@@ -27,8 +21,8 @@ type KpiRowProps = {
  * @returns KPI 카드 행
  */
 export function KpiRow({ summary }: KpiRowProps) {
+  const { formatMoney } = useCurrency();
   const change = comparePeriods(summary.spendUsd, summary.previousSpendUsd);
-  const spendKrw = convertUsdToKrw(summary.spendUsd, summary.exchangeRateKrwPerUsd ?? 0);
   const adoptionRate = calculateAdoptionRate(summary.activeUserCount, summary.seatTotal);
   const overLimitShare = calculateShare(summary.overLimitCount, summary.activeUserCount);
 
@@ -36,12 +30,11 @@ export function KpiRow({ summary }: KpiRowProps) {
     <div className="kpi-row">
       <StatTile
         label="월 사용액"
-        value={formatUsd(summary.spendUsd, { compact: true })}
-        secondary={spendKrw === null ? undefined : `${formatKrwCompact(spendKrw)} 환산`}
+        value={formatMoney(summary.spendUsd, { compact: true })}
         change={formatChange(change.changeRatio)}
         hint={
           summary.billing.hasData
-            ? `실청구 ${formatUsd(summary.billing.totalUsd, { compact: true })}`
+            ? `실청구 ${formatMoney(summary.billing.totalUsd, { compact: true })}`
             : '실청구 미입력'
         }
       />

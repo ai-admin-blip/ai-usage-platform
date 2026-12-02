@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { renderWithProviders } from '../../test/render-with-providers';
 import { DashboardPage } from './DashboardPage';
 import {
   fetchSpendByDivision,
@@ -76,7 +77,7 @@ describe('DashboardPage', () => {
   });
 
   it('제목과 부제를 보여준다', async () => {
-    render(<DashboardPage />);
+    renderWithProviders(<DashboardPage />);
 
     expect(screen.getByRole('heading', { name: 'AI 사용량 대시보드' })).toBeInTheDocument();
     expect(screen.getByText('AI 구독의 사용량 및 결과(제품수)')).toBeInTheDocument();
@@ -87,7 +88,7 @@ describe('DashboardPage', () => {
 
   describe('KPI', () => {
     it('실제 집계 값을 포맷해 보여준다', async () => {
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
 
       expect(await screen.findByText('$18,298')).toBeInTheDocument();
       expect(screen.getByText('333명')).toBeInTheDocument();
@@ -96,7 +97,7 @@ describe('DashboardPage', () => {
     });
 
     it('도입률과 초과 비율을 계산해 보여준다', async () => {
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
 
       // 333/564 = 59.0%, 115/333 = 34.5%
       expect(await screen.findByText('도입률 59.0%')).toBeInTheDocument();
@@ -105,13 +106,13 @@ describe('DashboardPage', () => {
 
     it('전월이 0이면 증감을 `신규`로 표시한다', async () => {
       // +100%로 찍으면 처음 도입한 구독이 전부 급증처럼 보인다.
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
 
       expect(await screen.findByText('신규')).toBeInTheDocument();
     });
 
     it('실청구 미입력을 숨기지 않고 알린다', async () => {
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
 
       expect(await screen.findByText('실청구 미입력')).toBeInTheDocument();
     });
@@ -131,7 +132,7 @@ describe('DashboardPage', () => {
       vi.mocked(fetchSpendByProduct).mockReturnValue(pending());
       vi.mocked(fetchSpendBySubscription).mockReturnValue(pending());
 
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
 
       expect(screen.getAllByText('불러오는 중…').length).toBeGreaterThan(0);
     });
@@ -140,7 +141,7 @@ describe('DashboardPage', () => {
       vi.mocked(fetchSpendByModel).mockRejectedValue(
         new GasRequestError('INTERNAL_ERROR', '서버 처리 중 오류가 발생했습니다.'),
       );
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
 
       const alert = await screen.findByRole('alert');
       expect(alert).toHaveTextContent('서버 처리 중 오류가 발생했습니다.');
@@ -152,7 +153,7 @@ describe('DashboardPage', () => {
       vi.mocked(fetchSpendByModel).mockRejectedValueOnce(
         new GasRequestError('NETWORK_ERROR', '서버에 연결하지 못했습니다.'),
       );
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
 
       await user.click(await screen.findByRole('button', { name: '다시 시도' }));
 
@@ -163,7 +164,7 @@ describe('DashboardPage', () => {
 
     it('집계가 없으면 무엇을 해야 하는지 알려준다', async () => {
       vi.mocked(fetchSpendByDivision).mockResolvedValue([]);
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
 
       expect(await screen.findByText('표시할 데이터가 없습니다.')).toBeInTheDocument();
     });
@@ -172,7 +173,7 @@ describe('DashboardPage', () => {
       vi.mocked(fetchSpendTrend).mockResolvedValue([
         { month: '2026-11', spendUsd: 18297.71, requests: 179441 },
       ]);
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
 
       expect(
         await screen.findByText(/집계된 달이 1개뿐이라 추세를 읽을 수 없습니다/),
@@ -183,7 +184,7 @@ describe('DashboardPage', () => {
   describe('구독별 현황', () => {
     it('계약 상한 대비 사용률을 보여준다', async () => {
       // 420석 × $50 = $21,000 상한, $14,230 사용 → 68%
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
 
       expect(await screen.findByText(/상한 \$21,000의 68%/)).toBeInTheDocument();
     });
@@ -194,7 +195,7 @@ describe('DashboardPage', () => {
         { label: 'claude-ent', spendUsd: 14230, requests: 120000 },
         { label: 'claude-team', spendUsd: 3500, requests: 20000 },
       ]);
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
 
       expect(await screen.findByText(/등급을 가리지 못한 사용액/)).toBeInTheDocument();
     });
@@ -202,7 +203,7 @@ describe('DashboardPage', () => {
 
   describe('구독 그룹 탭', () => {
     it('서버가 내려준 그룹으로 탭을 그린다', async () => {
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
       await screen.findByText('$18,298');
 
       const tabs = screen.getAllByRole('tab').map((tab) => tab.textContent);
@@ -211,7 +212,7 @@ describe('DashboardPage', () => {
     });
 
     it('기본 선택은 전체다', async () => {
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
       await screen.findByText('$18,298');
 
       expect(screen.getByRole('tab', { name: '전체' })).toHaveAttribute('aria-selected', 'true');
@@ -220,7 +221,7 @@ describe('DashboardPage', () => {
     it('탭을 바꾸면 그 구독으로 KPI를 다시 조회한다', async () => {
       // 좌석 총 시트와 사용 시트가 계정마다 다르므로 KPI의 분모도 탭마다 달라져야 한다.
       const user = userEvent.setup();
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
       await screen.findByText('$18,298');
 
       // 기본 월은 실행 시점의 전월이라 하드코딩하면 달이 바뀔 때 테스트가 깨진다.
@@ -238,7 +239,7 @@ describe('DashboardPage', () => {
     it('추이 차트는 탭을 따라가지 않는다', async () => {
       // 탭마다 추세선이 갈아엎어지면 전사 흐름을 읽을 수 없다.
       const user = userEvent.setup();
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
       await screen.findByText('$18,298');
 
       const before = vi.mocked(fetchSpendTrend).mock.calls.length;
@@ -254,7 +255,7 @@ describe('DashboardPage', () => {
   describe('월 선택', () => {
     it('월을 바꾸면 그 월로 다시 조회한다', async () => {
       const user = userEvent.setup();
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
       await screen.findByText('$18,298');
 
       const select = screen.getByLabelText('조회 월');
@@ -272,7 +273,7 @@ describe('DashboardPage', () => {
       // 목록을 선택값 기준으로 만들면 고를 때마다 밀려 더 최근 달이 사라진다.
       // 그러면 뒤로만 갈 수 있고 되돌아올 수 없다.
       const user = userEvent.setup();
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
       await screen.findByText('$18,298');
 
       const before = screen.getAllByRole('option').map((option) => option.getAttribute('value'));
@@ -289,7 +290,7 @@ describe('DashboardPage', () => {
 
     it('더 과거로 두 번 이동해도 되돌아올 수 있다', async () => {
       const user = userEvent.setup();
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
       await screen.findByText('$18,298');
 
       const options = screen.getAllByRole('option').map((option) => option.getAttribute('value'));
@@ -306,7 +307,7 @@ describe('DashboardPage', () => {
     });
 
     it('미래 달은 선택지에 없다', async () => {
-      render(<DashboardPage />);
+      renderWithProviders(<DashboardPage />);
       await screen.findByText('$18,298');
 
       const values = screen.getAllByRole('option').map((option) => option.getAttribute('value'));

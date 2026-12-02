@@ -21,7 +21,7 @@
  * 편집기로 만든 계정이 웹앱에서는 "비밀번호 불일치"로 거부되는 일이 있었다.
  * `ping`의 version을 보고 배포본 세대를 확인할 수 있어야 한다.
  */
-var APP_VERSION = '0.5.0';
+var APP_VERSION = '0.6.0';
 
 /**
  * 인증이 필요 없는 action.
@@ -313,6 +313,20 @@ var ROUTES = {
   spendByProduct: {
     handler: function (payload) {
       return svc_getSpendByProduct(payload);
+    },
+  },
+
+  /**
+   * 원화 환산 환율. 통화 토글이 화면 상단에 있어 페이지보다 먼저 필요하다.
+   *
+   * 임직원도 호출할 수 있게 둔 이유: 임직원 포털에서도 본인 사용액을 원화로 볼 수 있어야
+   * 하는데, 환율은 **민감 정보가 아니다**(공시 환율). 여기에 관리자 전용을 걸면
+   * 임직원 화면에서 토글만 동작하지 않는다.
+   */
+  exchangeRate: {
+    access: ROLES.EMPLOYEE,
+    handler: function () {
+      return svc_getExchangeRate();
     },
   },
 

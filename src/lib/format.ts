@@ -1,3 +1,5 @@
+import { convertUsdToKrw } from './usage-metrics';
+
 /**
  * 표시용 포맷터.
  *
@@ -140,4 +142,48 @@ export function formatMonthTick(month: string): string {
   // 1월에 연도를 붙이는 이유: 가로축이 해를 넘어갈 때 어디서 넘어갔는지 보이지 않으면
   // 12개월 추이가 한 해처럼 읽힌다.
   return monthNumber === 1 ? `${matched[1] ?? ''}년 1월` : `${String(monthNumber)}월`;
+}
+
+/** 표시 통화. */
+export const CURRENCIES = ['USD', 'KRW'] as const;
+
+/** 표시 통화 유니온. */
+export type Currency = (typeof CURRENCIES)[number];
+
+/**
+ * 금액을 선택된 통화로 표시한다.
+ *
+ * **환율을 모르면 USD로 되돌리지 않고 `—`를 돌려주는 이유**: 사용자가 원화를 보려고
+ * 토글을 눌렀는데 달러 숫자가 그대로 보이면 **그 숫자를 원화로 읽는다.** 1,300배 틀린
+ * 값을 믿게 만드는 것보다 "값을 모른다"가 낫다. 토글 쪽에서 환율 없음을 따로 알린다.
+ * @param amountUsd 금액 (USD). null이면 계산 불가
+ * @param currency 표시 통화
+ * @param rateKrwPerUsd 환율 (원/달러). 원화 표시에만 쓰인다
+ * @param options 표시 옵션
+ * @param options.compact true면 자릿수를 줄인다 (KPI 카드용)
+ * @returns 표시 문자열
+ * @example
+ * formatAmount(100, 'KRW', 1324.49); // '₩132,449'
+ * formatAmount(100, 'KRW', null);    // '—'
+ */
+export function formatAmount(
+  amountUsd: number | null | undefined,
+  currency: Currency,
+  rateKrwPerUsd: number | null,
+  options: { compact?: boolean } = {},
+): string {
+  if (currency === 'USD') return formatUsd(amountUsd, options);
+
+  if (amountUsd === null || amountUsd === undefined || !Number.isFinite(amountUsd)) {
+    return NOT_AVAILABLE;
+  }
+  // 환산을 직접 곱하지 않고 `convertUsdToKrw`를 쓰는 이유: 환율 유효성 판정(0·음수 거부)이
+  // 두 군데로 갈라지면 한쪽만 고쳐질 수 있다. 계산 규칙은 `usage-metrics`가 기준이다.
+  const amountKrw = convertUsdToKrw(amountUsd, rateKrwPerUsd ?? 0);
+  if (amountKrw === null) return NOT_AVAILABLE;
+
+  if (options.compact === true) return formatKrwCompact(amountKrw);
+
+  // 원화는 소수점을 쓰지 않는다. 1원 미만은 회계상 의미가 없다.
+  return `₩${Math.round(amountKrw).toLocaleString(LOCALE)}`;
 }

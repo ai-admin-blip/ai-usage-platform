@@ -9,92 +9,6 @@
  * 비율 계산을 프론트에 맡긴다. 양쪽에서 비율을 따로 구하면 반올림이 어긋난다.
  */
 
-/** `_집계_월별` 탭의 열 순서 (헤더 이름으로 조회하되 기본값으로 쓴다). */
-var ROLLUP_MONTHLY_HEADERS = {
-  MONTH: '월',
-  SUBSCRIPTION_KEY: '구독키',
-  COMPANY: '소속법인',
-  DIVISION: '본부',
-  DEPARTMENT: '부서',
-  PRODUCT: '제품',
-  MODEL: '모델',
-  REQUESTS: '요청수',
-  PROMPT_TOKENS: '입력토큰',
-  COMPLETION_TOKENS: '출력토큰',
-  SPEND_USD: '사용액_USD',
-  ACTIVE_USERS: '활성사용자수',
-};
-
-/** `_집계_개인월별` 탭의 헤더 이름. */
-var ROLLUP_PERSON_HEADERS = {
-  MONTH: '월',
-  SUBSCRIPTION_KEY: '구독키',
-  EMAIL: '사내이메일',
-  NAME: '성명',
-  COMPANY: '소속법인',
-  DIVISION: '본부',
-  DEPARTMENT: '부서',
-  SPEND_USD: '사용액_USD',
-  LIMIT_USD: '한도_USD',
-  REQUESTS: '요청수',
-  POSITION: '직급',
-  PRODUCT_CHAT: '제품_Chat_USD',
-  PRODUCT_CODE: '제품_ClaudeCode_USD',
-  PRODUCT_DESIGN: '제품_ClaudeDesign_USD',
-  PRODUCT_COWORK: '제품_Cowork_USD',
-  PRODUCT_OTHER: '제품_기타_USD',
-};
-
-/**
- * `_집계_월별`을 읽어 조건에 맞는 행만 돌려준다.
- * @param {{month?: string, subscriptionKey?: string, division?: string}} filter 조회 조건
- * @returns {Object[]} 집계 행 배열
- */
-function svc_readMonthlyRollup(filter) {
-  var values = io_readAll(SHEET_NAMES.ROLLUP_MONTHLY);
-  if (values.length < 2) return [];
-
-  var index = io_buildHeaderIndex(values[0]);
-  var conditions = filter || {};
-  var rows = [];
-
-  for (var i = 1; i < values.length; i++) {
-    var current = values[i];
-    // `lib_normalizeMonth`는 해석 실패 시 **null**을 돌려준다(TS `normalizeMonth`와 같은 계약).
-    // 비교를 ''로 통일하려고 여기서 접는다. null을 그대로 두면 `=== ''` 비교가 전부 빗나간다.
-    var month = lib_normalizeMonth(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.MONTH])) || '';
-    if (month === '') continue;
-    if (conditions.month && month !== conditions.month) continue;
-
-    var subscriptionKey = lib_cleanText(
-      io_cell(current, index[ROLLUP_MONTHLY_HEADERS.SUBSCRIPTION_KEY]),
-    );
-    if (conditions.subscriptionKey && subscriptionKey !== conditions.subscriptionKey) continue;
-    if (conditions.groupKeys && conditions.groupKeys.indexOf(subscriptionKey) === -1) continue;
-
-    var division = lib_cleanText(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.DIVISION]));
-    if (conditions.division && division !== conditions.division) continue;
-
-    rows.push({
-      month: month,
-      subscriptionKey: subscriptionKey,
-      company: lib_cleanText(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.COMPANY])),
-      division: division,
-      department: lib_cleanText(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.DEPARTMENT])),
-      product: lib_cleanText(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.PRODUCT])),
-      model: lib_cleanText(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.MODEL])),
-      requests: lib_parseNumber(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.REQUESTS])),
-      promptTokens: lib_parseNumber(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.PROMPT_TOKENS])),
-      completionTokens: lib_parseNumber(
-        io_cell(current, index[ROLLUP_MONTHLY_HEADERS.COMPLETION_TOKENS]),
-      ),
-      spendUsd: lib_parseNumber(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.SPEND_USD])),
-      activeUsers: lib_parseNumber(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.ACTIVE_USERS])),
-    });
-  }
-  return rows;
-}
-
 /**
  * 주어진 축으로 사용액을 합산한다.
  * @param {Object[]} rows 집계 행
@@ -134,15 +48,15 @@ function svc_getUsageSummary(payload) {
   var groupKey = lib_cleanText(payload && payload.groupKey);
   var filter = svc_buildGroupFilter_(groupKey);
 
-  var rows = svc_readMonthlyRollup(svc_withMonth_(filter, month));
+  var rows = repo_readMonthlyRollup(svc_withMonth_(filter, month));
   var previous = svc_previousMonth_(month);
-  var previousRows = svc_readMonthlyRollup(svc_withMonth_(filter, previous));
+  var previousRows = repo_readMonthlyRollup(svc_withMonth_(filter, previous));
 
   var apiConfig = repo_readApiConfig();
   var totals = svc_sumRows_(rows);
 
   // 활성 사용자는 행마다 집계돼 있어 단순 합산하면 중복된다. 개인 집계 탭에서 센다.
-  var people = svc_readPersonRollup(svc_withMonth_(filter, month));
+  var people = repo_readPersonRollup(svc_withMonth_(filter, month));
   var activeEmails = {};
   for (var p = 0; p < people.length; p++) activeEmails[people[p].email] = true;
 
@@ -221,7 +135,7 @@ function svc_groupedResponse_(payload, field) {
   if (month === '') throw new Error('월은 YYYY-MM 형식이어야 합니다.');
 
   var groupKey = lib_cleanText(payload && payload.groupKey);
-  var rows = svc_readMonthlyRollup(svc_withMonth_(svc_buildGroupFilter_(groupKey), month));
+  var rows = repo_readMonthlyRollup(svc_withMonth_(svc_buildGroupFilter_(groupKey), month));
 
   return { month: month, groupKey: groupKey, rows: svc_groupSpend_(rows, field) };
 }
@@ -271,67 +185,6 @@ function svc_countOverLimit_(people) {
     if (limitUsd === 0 ? people[i].spendUsd > 0 : people[i].spendUsd > limitUsd) count++;
   }
   return count;
-}
-
-/**
- * `_집계_개인월별`을 읽는다.
- * @param {{month?: string, email?: string, division?: string}} filter 조회 조건
- * @returns {Object[]} 개인 집계 행 배열
- */
-function svc_readPersonRollup(filter) {
-  var values = io_readAll(SHEET_NAMES.ROLLUP_PERSON);
-  if (values.length < 2) return [];
-
-  var index = io_buildHeaderIndex(values[0]);
-  var conditions = filter || {};
-  var rows = [];
-
-  for (var i = 1; i < values.length; i++) {
-    var current = values[i];
-    var month = lib_normalizeMonth(io_cell(current, index[ROLLUP_PERSON_HEADERS.MONTH])) || '';
-    if (month === '') continue;
-    if (conditions.month && month !== conditions.month) continue;
-
-    var email = lib_normalizeEmail(io_cell(current, index[ROLLUP_PERSON_HEADERS.EMAIL]));
-    if (conditions.email && email !== conditions.email) continue;
-
-    var personSubscriptionKey = lib_cleanText(
-      io_cell(current, index[ROLLUP_PERSON_HEADERS.SUBSCRIPTION_KEY]),
-    );
-    if (conditions.groupKeys && conditions.groupKeys.indexOf(personSubscriptionKey) === -1) {
-      continue;
-    }
-
-    var division = lib_cleanText(io_cell(current, index[ROLLUP_PERSON_HEADERS.DIVISION]));
-    if (conditions.division && division !== conditions.division) continue;
-
-    var limitCell = io_cell(current, index[ROLLUP_PERSON_HEADERS.LIMIT_USD]);
-
-    rows.push({
-      month: month,
-      subscriptionKey: personSubscriptionKey,
-      email: email,
-      name: lib_cleanText(io_cell(current, index[ROLLUP_PERSON_HEADERS.NAME])),
-      position: lib_cleanText(io_cell(current, index[ROLLUP_PERSON_HEADERS.POSITION]), '-'),
-      company: lib_cleanText(io_cell(current, index[ROLLUP_PERSON_HEADERS.COMPANY])),
-      division: division,
-      department: lib_cleanText(io_cell(current, index[ROLLUP_PERSON_HEADERS.DEPARTMENT])),
-      spendUsd: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.SPEND_USD])),
-      // 빈 칸은 "한도 없음"이 아니라 **한도를 알 수 없음**이다. 0으로 바꾸면 전원 초과가 된다.
-      limitUsd: lib_cleanText(limitCell) === '' ? null : lib_parseNumber(limitCell),
-      requests: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.REQUESTS])),
-      products: {
-        Chat: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.PRODUCT_CHAT])),
-        ClaudeCode: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.PRODUCT_CODE])),
-        ClaudeDesign: lib_parseNumber(
-          io_cell(current, index[ROLLUP_PERSON_HEADERS.PRODUCT_DESIGN]),
-        ),
-        Cowork: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.PRODUCT_COWORK])),
-        Other: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.PRODUCT_OTHER])),
-      },
-    });
-  }
-  return rows;
 }
 
 /**
@@ -391,7 +244,7 @@ function svc_getSpendByProduct(payload) {
  * @returns {{rows: Object[]}} 월별 합계
  */
 function svc_getSpendTrend(payload) {
-  var all = svc_readMonthlyRollup({});
+  var all = repo_readMonthlyRollup({});
   var monthly = {};
   for (var i = 0; i < all.length; i++) {
     if (!monthly[all[i].month])
@@ -427,7 +280,7 @@ function svc_getDrilldown(payload) {
   var current = svc_withMonth_(filter, month);
   if (division !== '') current.division = division;
 
-  var people = svc_readPersonRollup(current).sort(function (a, b) {
+  var people = repo_readPersonRollup(current).sort(function (a, b) {
     return b.spendUsd - a.spendUsd;
   });
 
@@ -435,7 +288,7 @@ function svc_getDrilldown(payload) {
   // 하는데, 프론트가 그 판정을 하려면 **전월 금액 자체**가 필요하다. 화면에서 다시 조회하면
   // 같은 탭을 두 번 읽게 된다.
   var previousMonth = svc_previousMonth_(month);
-  var previousRows = svc_readPersonRollup(svc_withMonth_(filter, previousMonth));
+  var previousRows = repo_readPersonRollup(svc_withMonth_(filter, previousMonth));
   var previousSpend = {};
   for (var i = 0; i < previousRows.length; i++) {
     var key = previousRows[i].subscriptionKey + ROLLUP_KEY_SEPARATOR + previousRows[i].email;
@@ -473,9 +326,33 @@ function svc_getMyUsage(payload, session) {
   var month = lib_normalizeMonth(payload && payload.month) || '';
   if (month === '') throw new Error('월은 YYYY-MM 형식이어야 합니다.');
 
-  var rows = svc_readPersonRollup({ month: month, email: email });
+  var rows = repo_readPersonRollup({ month: month, email: email });
   var spendUsd = 0;
   for (var i = 0; i < rows.length; i++) spendUsd += rows[i].spendUsd;
 
   return { month: month, email: email, spendUsd: spendUsd, subscriptions: rows };
+}
+
+/**
+ * 원화 환산에 쓸 환율을 돌려준다.
+ *
+ * 별도 action으로 둔 이유: 통화 토글이 **화면 전체 상단**에 있어 어느 페이지보다 먼저
+ * 떠야 한다. KPI 조회(`usageSummary`)에 묻어 가면 대시보드를 열기 전에는 토글이
+ * 동작하지 않고, 사용량 분석에서는 아예 환율을 받지 못한다.
+ *
+ * ⚠️ 지금은 `API연동` 탭의 `실시간환율` 하나를 쓴다. 이 값은 **수기 입력**이고 시점이
+ * 불분명해서, 11월 사용액을 오늘 환율로 바꾸는 셈이 된다. 월별 환율 수집(`_환율` 탭)이
+ * 들어오면 `month`를 받아 **그 달의 환율**로 바꾼다.
+ * @returns {{rateKrwPerUsd: (number|null), source: string, isMonthly: boolean}} 환율 정보
+ */
+function svc_getExchangeRate() {
+  var apiConfig = repo_readApiConfig();
+  var rate = repo_getExchangeRate(apiConfig);
+
+  return {
+    rateKrwPerUsd: rate,
+    source: rate === null ? '없음' : 'API연동 탭 · 수기 입력',
+    // 프론트가 "이 환산은 참고값"이라고 알릴지 판단하는 데 쓴다.
+    isMonthly: false,
+  };
 }

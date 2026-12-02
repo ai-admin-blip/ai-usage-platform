@@ -4,6 +4,7 @@ import { UsageAnalysisPage } from '../usage/UsageAnalysisPage';
 import { RequireAuth } from '../auth/RequireAuth';
 import { useAuth } from '../auth/use-auth';
 import { formatRole } from '../../lib/roles';
+import { CurrencyToggle } from '../currency/CurrencyToggle';
 import { SideNav } from './SideNav';
 import './shell.css';
 
@@ -32,9 +33,13 @@ export function AppShell() {
               {user.email} · {formatRole(user.role)}
             </span>
           </div>
-          <button className="shell__logout" type="button" onClick={() => void signOut()}>
-            로그아웃
-          </button>
+          <div className="shell__actions">
+            {/* 통화 토글은 항상 오른쪽 위에 있어야 해서 헤더를 상단 고정으로 둔다. */}
+            <CurrencyToggle />
+            <button className="shell__logout" type="button" onClick={() => void signOut()}>
+              로그아웃
+            </button>
+          </div>
         </header>
 
         <main className="container shell__main">

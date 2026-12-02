@@ -1,11 +1,13 @@
 import { callGas } from './gas-client';
 import {
   drilldownResponseSchema,
+  exchangeRateSchema,
   myUsageResponseSchema,
   spendGroupResponseSchema,
   trendResponseSchema,
   usageSummarySchema,
   type DrilldownResult,
+  type ExchangeRate,
   type PersonUsage,
   type SpendGroupRow,
   type TrendPoint,
@@ -123,6 +125,18 @@ export async function fetchDrilldown(
   division = '',
 ): Promise<DrilldownResult> {
   return callGas('drilldown', { month, groupKey, division }, drilldownResponseSchema);
+}
+
+/**
+ * 원화 환산에 쓸 환율을 가져온다.
+ *
+ * 임직원도 호출할 수 있다. 환율은 공시 값이라 민감 정보가 아니고, 관리자 전용으로 막으면
+ * 임직원 화면에서 통화 토글만 동작하지 않는다.
+ * @returns 환율 정보
+ * @throws {GasRequestError} 조회 실패
+ */
+export async function fetchExchangeRate(): Promise<ExchangeRate> {
+  return callGas('exchangeRate', {}, exchangeRateSchema);
 }
 
 /**

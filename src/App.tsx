@@ -1,5 +1,6 @@
 import { AuthProvider } from './features/auth/AuthProvider';
 import { RequireAuth } from './features/auth/RequireAuth';
+import { CurrencyProvider } from './features/currency/CurrencyProvider';
 import { AppShell } from './features/shell/AppShell';
 
 /**
@@ -16,7 +17,13 @@ export function App() {
   return (
     <AuthProvider>
       <RequireAuth>
-        <AppShell />
+        {/*
+          통화 프로바이더를 인증 **안쪽**에 둔 이유: 환율 조회가 로그인된 세션을 요구한다.
+          로그인 화면에서 호출하면 매번 UNAUTHORIZED가 난다.
+        */}
+        <CurrencyProvider>
+          <AppShell />
+        </CurrencyProvider>
       </RequireAuth>
     </AuthProvider>
   );

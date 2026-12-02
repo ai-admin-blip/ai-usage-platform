@@ -1,0 +1,157 @@
+/**
+ * ===================================================================
+ * 사전 집계 저장소 — `_집계_월별` · `_집계_개인월별`
+ * ===================================================================
+ * 조회는 **이 탭들만 읽는다.** 사용량 원본(7,000행 이상)을 요청마다 훑으면 6분 실행
+ * 제한에 걸린다 (CLAUDE.md 2절 제약 5).
+ *
+ * 서비스 레이어가 탭 이름과 열 위치를 알지 못하도록 접근을 여기로 모은다 (3절).
+ * 처음에는 `services/query-service.gs`에 있었는데, 그건 레이어 위반이었다.
+ */
+
+/** `_집계_월별` 탭의 열 순서 (헤더 이름으로 조회하되 기본값으로 쓴다). */
+var ROLLUP_MONTHLY_HEADERS = {
+  MONTH: '월',
+  SUBSCRIPTION_KEY: '구독키',
+  COMPANY: '소속법인',
+  DIVISION: '본부',
+  DEPARTMENT: '부서',
+  PRODUCT: '제품',
+  MODEL: '모델',
+  REQUESTS: '요청수',
+  PROMPT_TOKENS: '입력토큰',
+  COMPLETION_TOKENS: '출력토큰',
+  SPEND_USD: '사용액_USD',
+  ACTIVE_USERS: '활성사용자수',
+};
+
+/** `_집계_개인월별` 탭의 헤더 이름. */
+var ROLLUP_PERSON_HEADERS = {
+  MONTH: '월',
+  SUBSCRIPTION_KEY: '구독키',
+  EMAIL: '사내이메일',
+  NAME: '성명',
+  COMPANY: '소속법인',
+  DIVISION: '본부',
+  DEPARTMENT: '부서',
+  SPEND_USD: '사용액_USD',
+  LIMIT_USD: '한도_USD',
+  REQUESTS: '요청수',
+  POSITION: '직급',
+  PRODUCT_CHAT: '제품_Chat_USD',
+  PRODUCT_CODE: '제품_ClaudeCode_USD',
+  PRODUCT_DESIGN: '제품_ClaudeDesign_USD',
+  PRODUCT_COWORK: '제품_Cowork_USD',
+  PRODUCT_OTHER: '제품_기타_USD',
+};
+
+/**
+ * `_집계_월별`을 읽어 조건에 맞는 행만 돌려준다.
+ * @param {{month?: string, subscriptionKey?: string, division?: string}} filter 조회 조건
+ * @returns {Object[]} 집계 행 배열
+ */
+function repo_readMonthlyRollup(filter) {
+  var values = io_readAll(SHEET_NAMES.ROLLUP_MONTHLY);
+  if (values.length < 2) return [];
+
+  var index = io_buildHeaderIndex(values[0]);
+  var conditions = filter || {};
+  var rows = [];
+
+  for (var i = 1; i < values.length; i++) {
+    var current = values[i];
+    // `lib_normalizeMonth`는 해석 실패 시 **null**을 돌려준다(TS `normalizeMonth`와 같은 계약).
+    // 비교를 ''로 통일하려고 여기서 접는다. null을 그대로 두면 `=== ''` 비교가 전부 빗나간다.
+    var month = lib_normalizeMonth(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.MONTH])) || '';
+    if (month === '') continue;
+    if (conditions.month && month !== conditions.month) continue;
+
+    var subscriptionKey = lib_cleanText(
+      io_cell(current, index[ROLLUP_MONTHLY_HEADERS.SUBSCRIPTION_KEY]),
+    );
+    if (conditions.subscriptionKey && subscriptionKey !== conditions.subscriptionKey) continue;
+    if (conditions.groupKeys && conditions.groupKeys.indexOf(subscriptionKey) === -1) continue;
+
+    var division = lib_cleanText(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.DIVISION]));
+    if (conditions.division && division !== conditions.division) continue;
+
+    rows.push({
+      month: month,
+      subscriptionKey: subscriptionKey,
+      company: lib_cleanText(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.COMPANY])),
+      division: division,
+      department: lib_cleanText(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.DEPARTMENT])),
+      product: lib_cleanText(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.PRODUCT])),
+      model: lib_cleanText(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.MODEL])),
+      requests: lib_parseNumber(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.REQUESTS])),
+      promptTokens: lib_parseNumber(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.PROMPT_TOKENS])),
+      completionTokens: lib_parseNumber(
+        io_cell(current, index[ROLLUP_MONTHLY_HEADERS.COMPLETION_TOKENS]),
+      ),
+      spendUsd: lib_parseNumber(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.SPEND_USD])),
+      activeUsers: lib_parseNumber(io_cell(current, index[ROLLUP_MONTHLY_HEADERS.ACTIVE_USERS])),
+    });
+  }
+  return rows;
+}
+
+/**
+ * `_집계_개인월별`을 읽는다.
+ * @param {{month?: string, email?: string, division?: string}} filter 조회 조건
+ * @returns {Object[]} 개인 집계 행 배열
+ */
+function repo_readPersonRollup(filter) {
+  var values = io_readAll(SHEET_NAMES.ROLLUP_PERSON);
+  if (values.length < 2) return [];
+
+  var index = io_buildHeaderIndex(values[0]);
+  var conditions = filter || {};
+  var rows = [];
+
+  for (var i = 1; i < values.length; i++) {
+    var current = values[i];
+    var month = lib_normalizeMonth(io_cell(current, index[ROLLUP_PERSON_HEADERS.MONTH])) || '';
+    if (month === '') continue;
+    if (conditions.month && month !== conditions.month) continue;
+
+    var email = lib_normalizeEmail(io_cell(current, index[ROLLUP_PERSON_HEADERS.EMAIL]));
+    if (conditions.email && email !== conditions.email) continue;
+
+    var personSubscriptionKey = lib_cleanText(
+      io_cell(current, index[ROLLUP_PERSON_HEADERS.SUBSCRIPTION_KEY]),
+    );
+    if (conditions.groupKeys && conditions.groupKeys.indexOf(personSubscriptionKey) === -1) {
+      continue;
+    }
+
+    var division = lib_cleanText(io_cell(current, index[ROLLUP_PERSON_HEADERS.DIVISION]));
+    if (conditions.division && division !== conditions.division) continue;
+
+    var limitCell = io_cell(current, index[ROLLUP_PERSON_HEADERS.LIMIT_USD]);
+
+    rows.push({
+      month: month,
+      subscriptionKey: personSubscriptionKey,
+      email: email,
+      name: lib_cleanText(io_cell(current, index[ROLLUP_PERSON_HEADERS.NAME])),
+      position: lib_cleanText(io_cell(current, index[ROLLUP_PERSON_HEADERS.POSITION]), '-'),
+      company: lib_cleanText(io_cell(current, index[ROLLUP_PERSON_HEADERS.COMPANY])),
+      division: division,
+      department: lib_cleanText(io_cell(current, index[ROLLUP_PERSON_HEADERS.DEPARTMENT])),
+      spendUsd: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.SPEND_USD])),
+      // 빈 칸은 "한도 없음"이 아니라 **한도를 알 수 없음**이다. 0으로 바꾸면 전원 초과가 된다.
+      limitUsd: lib_cleanText(limitCell) === '' ? null : lib_parseNumber(limitCell),
+      requests: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.REQUESTS])),
+      products: {
+        Chat: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.PRODUCT_CHAT])),
+        ClaudeCode: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.PRODUCT_CODE])),
+        ClaudeDesign: lib_parseNumber(
+          io_cell(current, index[ROLLUP_PERSON_HEADERS.PRODUCT_DESIGN]),
+        ),
+        Cowork: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.PRODUCT_COWORK])),
+        Other: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.PRODUCT_OTHER])),
+      },
+    });
+  }
+  return rows;
+}

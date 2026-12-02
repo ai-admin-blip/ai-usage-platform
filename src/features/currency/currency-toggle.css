@@ -1,0 +1,66 @@
+/**
+ * 통화 토글. 셸 헤더 오른쪽에 붙고, 헤더가 상단에 고정된다.
+ *
+ * 선택 표시를 배경 + 굵기로 함께 준다. 색만 쓰면 색각 이상에서 어느 쪽이 켜졌는지
+ * 알 수 없고, `aria-pressed`가 스크린 리더에 상태를 알린다.
+ */
+
+.currency-toggle {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  align-items: flex-end;
+}
+
+.currency-toggle__group {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.currency-toggle__option {
+  min-width: 3.25rem;
+  min-height: var(--touch-target-min);
+  padding-inline: var(--space-3);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  background: var(--color-surface);
+  border: none;
+}
+
+@media (hover: hover) {
+  .currency-toggle__option:not(:disabled):not(.is-active):hover {
+    background: var(--color-bg);
+  }
+}
+
+.currency-toggle__option:focus-visible {
+  outline: 2px solid var(--viz-series-1);
+  outline-offset: -2px;
+}
+
+.currency-toggle__option.is-active {
+  font-weight: 700;
+  color: var(--color-surface);
+  background: var(--viz-series-1);
+}
+
+.currency-toggle__option:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.currency-toggle__rate {
+  font-size: 0.6875rem;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 768px) {
+  .currency-toggle__option {
+    min-height: 2.25rem;
+  }
+}
