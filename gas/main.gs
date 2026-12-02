@@ -21,7 +21,7 @@
  * 편집기로 만든 계정이 웹앱에서는 "비밀번호 불일치"로 거부되는 일이 있었다.
  * `ping`의 version을 보고 배포본 세대를 확인할 수 있어야 한다.
  */
-var APP_VERSION = '0.7.0';
+var APP_VERSION = '0.8.0';
 
 /**
  * 인증이 필요 없는 action.
@@ -362,6 +362,33 @@ var ROUTES = {
   rebuildRollups: {
     handler: function (payload) {
       return svc_rebuildRollups(payload && payload.month);
+    },
+  },
+
+  /**
+   * 한 달만 다시 집계한다. 화면의 "재집계" 버튼이 쓴다.
+   *
+   * 전체가 아니라 한 달인 이유: 12개월을 돌리면 4분이 걸려 사용자가 버튼을 누른 채로
+   * 한참 기다린다. 선택한 달만 돌리면 20초 남짓이라 기다릴 만하다.
+   * 과거 달 전체는 매일 도는 트리거가 맡는다.
+   */
+  refreshMonth: {
+    handler: function (payload) {
+      return svc_rebuildRollups(payload && payload.month);
+    },
+  },
+
+  /** 집계가 빠진 달을 찾아 메운다. 수기로 채운 과거 데이터가 이걸로 올라온다. */
+  repairRollups: {
+    handler: function (payload) {
+      return svc_repairRollups(payload && lib_parseNumber(payload.budgetMs));
+    },
+  },
+
+  /** 두 집계 탭과 사용량 탭의 월이 어긋났는지 점검한다. */
+  rollupGaps: {
+    handler: function () {
+      return svc_findRollupGaps();
     },
   },
 

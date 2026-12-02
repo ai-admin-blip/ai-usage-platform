@@ -155,3 +155,33 @@ function repo_readPersonRollup(filter) {
   }
   return rows;
 }
+
+/**
+ * 사전 집계 탭에 들어 있는 월 목록을 돌려준다.
+ *
+ * 왜 필요한가: 두 집계 탭의 월이 **서로 어긋날 수 있다.** 헤더를 바꾸면 그 탭만 본문을
+ * 비우기 때문에, 한쪽은 7~12월인데 다른 쪽은 11월만 남는 일이 실제로 생겼다.
+ * 그 어긋남을 발견하려면 탭별 월 목록을 각각 셀 수 있어야 한다.
+ * @param {string} sheetName 집계 탭 이름
+ * @returns {string[]} `YYYY-MM` 오름차순 배열
+ */
+function repo_listRollupMonths(sheetName) {
+  var values;
+  try {
+    values = io_readAll(sheetName);
+  } catch (error) {
+    return [];
+  }
+  if (values.length < 2) return [];
+
+  var index = io_buildHeaderIndex(values[0]);
+  var monthCol = index['월'];
+  if (monthCol === undefined) return [];
+
+  var seen = {};
+  for (var row = 1; row < values.length; row++) {
+    var month = lib_normalizeMonth(io_cell(values[row], monthCol));
+    if (month) seen[month] = true;
+  }
+  return Object.keys(seen).sort();
+}

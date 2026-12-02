@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../test/render-with-providers';
 import { UsageAnalysisPage } from './UsageAnalysisPage';
-import { fetchDrilldown } from '../../api/usage';
+import { fetchDrilldown, refreshMonth } from '../../api/usage';
 import { GasRequestError } from '../../api/gas-client';
 import type { DrilldownResult, PersonUsage } from '../../types/usage';
 
@@ -257,6 +257,101 @@ describe('UsageAnalysisPage', () => {
       await user.click(screen.getByRole('button', { name: '필터 초기화' }));
 
       expect(screen.getByText('소현진')).toBeInTheDocument();
+    });
+  });
+
+  describe('정렬', () => {
+    it('기본은 사용금액 내림차순이다', async () => {
+      renderWithProviders(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      const names = screen
+        .getAllByRole('row')
+        .slice(1, 4)
+        .map((row) => row.textContent ?? '');
+      expect(names[0]).toContain('소현진');
+      expect(names[2]).toContain('김웅지');
+    });
+
+    it('머리글을 누르면 그 열로 정렬한다', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      await user.click(screen.getByRole('button', { name: /직급/ }));
+
+      // 직급은 처음에 오름차순 — AM, AM, D
+      const rows = screen
+        .getAllByRole('row')
+        .slice(1, 4)
+        .map((row) => row.textContent ?? '');
+      expect(rows[2]).toContain('김웅지');
+    });
+
+    it('같은 머리글을 다시 누르면 방향이 뒤집힌다', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      const header = screen.getByRole('button', { name: /사용금액/ });
+      await user.click(header);
+
+      const rows = screen
+        .getAllByRole('row')
+        .slice(1, 4)
+        .map((row) => row.textContent ?? '');
+      expect(rows[0]).toContain('김웅지');
+    });
+
+    it('정렬 상태를 스크린 리더에 알린다', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      await user.click(screen.getByRole('button', { name: /맞춤한도/ }));
+
+      // 정렬 불가 열(제품 비중)은 aria-sort 속성 자체가 없어 null이다.
+      // 'none'과 비교하면 그 열들까지 걸려 든다.
+      const headers = screen.getAllByRole('columnheader');
+      const sorted = headers.filter((cell) => {
+        const value = cell.getAttribute('aria-sort');
+        return value === 'ascending' || value === 'descending';
+      });
+      expect(sorted).toHaveLength(1);
+      expect(sorted[0]?.textContent).toContain('맞춤한도');
+    });
+
+    it('정렬해도 서버를 다시 때리지 않는다', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      const before = vi.mocked(fetchDrilldown).mock.calls.length;
+      await user.click(screen.getByRole('button', { name: /이름/ }));
+
+      expect(vi.mocked(fetchDrilldown).mock.calls.length).toBe(before);
+    });
+  });
+
+  describe('재집계', () => {
+    it('누르면 그 달을 다시 집계하고 화면을 새로 읽는다', async () => {
+      // 시트에 수기로 채운 데이터를 즉시 올리는 경로다.
+      const user = userEvent.setup();
+      vi.mocked(refreshMonth).mockResolvedValue({ month: '2026-11' });
+      renderWithProviders(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      const selected = screen.getByLabelText<HTMLSelectElement>('조회 월').value;
+      const before = vi.mocked(fetchDrilldown).mock.calls.length;
+
+      await user.click(screen.getByRole('button', { name: '재집계' }));
+
+      await waitFor(() => {
+        expect(vi.mocked(refreshMonth)).toHaveBeenCalledWith(selected);
+      });
+      await waitFor(() => {
+        expect(vi.mocked(fetchDrilldown).mock.calls.length).toBeGreaterThan(before);
+      });
     });
   });
 

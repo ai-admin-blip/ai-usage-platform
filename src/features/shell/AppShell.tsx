@@ -42,7 +42,15 @@ export function AppShell() {
           </div>
         </header>
 
-        <main className="container shell__main">
+        {/*
+          사용량 분석은 열이 14개라 1200px 상한에 가두면 가로 스크롤만 길어진다.
+          그 화면만 폭 제한을 풀어 창을 꽉 쓰게 한다.
+        */}
+        <main
+          className={
+            activeId === 'usage' ? 'shell__main shell__main--wide' : 'container shell__main'
+          }
+        >
           {/*
             관리자 전용 화면은 여기서도 한 번 더 감싼다. 서버가 action마다 막고 있지만,
             임직원이 들어왔을 때 **빈 화면 대신 사유**를 보여주기 위함이다.

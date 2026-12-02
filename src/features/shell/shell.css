@@ -89,3 +89,18 @@
     grid-template-columns: var(--sidenav-width) minmax(0, 1fr);
   }
 }
+
+/*
+ * 폭 제한을 푼 본문. 사용량 분석처럼 열이 많은 표가 쓴다.
+ * `.container`의 1200px 상한에 가두면 가로 스크롤만 길어져 읽기 어렵다.
+ */
+.shell__main--wide {
+  width: 100%;
+  padding-inline: var(--space-4);
+}
+
+@media (min-width: 768px) {
+  .shell__main--wide {
+    padding-inline: var(--space-6);
+  }
+}

@@ -6,15 +6,21 @@ import {
 import { formatChange, formatCount, formatPercent, NOT_AVAILABLE } from '../../lib/format';
 import { useCurrency } from '../currency/use-currency';
 import { calculateLimitUsage, comparePeriods } from '../../lib/usage-metrics';
+import type { SortKey, SortState } from '../../lib/person-sort';
 import type { PersonUsage } from '../../types/usage';
+import { SortableHeader } from './SortableHeader';
 import './usage-analysis.css';
 
 /** `UsageTable`의 입력. */
 type UsageTableProps = {
-  /** 표시할 행 (금액 내림차순으로 정렬돼 들어온다) */
+  /** 표시할 행 (호출 측이 정렬해 넘긴다) */
   readonly people: readonly PersonUsage[];
   /** 구독키 → 표시 이름 */
   readonly subscriptionLabels: ReadonlyMap<string, string>;
+  /** 현재 정렬 상태 */
+  readonly sort: SortState;
+  /** 머리글을 눌렀을 때 호출 */
+  readonly onSort: (key: SortKey) => void;
 };
 
 /**
@@ -58,9 +64,11 @@ function toHeatStyle(share: number | null): { backgroundColor?: string } {
  * @param props 컴포넌트 입력
  * @param props.people 표시할 행
  * @param props.subscriptionLabels 구독키 → 표시 이름
+ * @param props.sort 현재 정렬 상태
+ * @param props.onSort 머리글 클릭 콜백
  * @returns 표 엘리먼트
  */
-export function UsageTable({ people, subscriptionLabels }: UsageTableProps) {
+export function UsageTable({ people, subscriptionLabels, sort, onSort }: UsageTableProps) {
   const { formatMoney } = useCurrency();
   const totals = summarizePeople(people);
 
@@ -68,30 +76,56 @@ export function UsageTable({ people, subscriptionLabels }: UsageTableProps) {
     <div className="usage-table__scroll">
       <table className="usage-table">
         <caption className="visually-hidden">
-          개인별 AI 사용량. 사용금액 내림차순으로 정렬돼 있습니다.
+          개인별 AI 사용량. 머리글을 눌러 정렬할 수 있습니다.
         </caption>
         <thead>
           <tr>
-            <th scope="col" className="usage-table__sticky usage-table__sticky--first">
-              부서
-            </th>
-            <th scope="col" className="usage-table__sticky usage-table__sticky--second">
-              이름
-            </th>
-            <th scope="col">직급</th>
-            <th scope="col">사용 AI</th>
-            <th scope="col" className="usage-table__num">
-              맞춤한도
-            </th>
-            <th scope="col" className="usage-table__num">
-              사용금액
-            </th>
-            <th scope="col" className="usage-table__num">
-              한도대비
-            </th>
-            <th scope="col" className="usage-table__num">
-              전월대비
-            </th>
+            <SortableHeader
+              sortKey="department"
+              sort={sort}
+              onSort={onSort}
+              label="부서"
+              stickyClass="usage-table__sticky usage-table__sticky--first"
+            />
+            <SortableHeader
+              sortKey="name"
+              sort={sort}
+              onSort={onSort}
+              label="이름"
+              stickyClass="usage-table__sticky usage-table__sticky--second"
+            />
+            <SortableHeader sortKey="position" sort={sort} onSort={onSort} label="직급" />
+            <SortableHeader sortKey="subscriptionKey" sort={sort} onSort={onSort} label="사용 AI" />
+            <SortableHeader
+              sortKey="limitUsd"
+              sort={sort}
+              onSort={onSort}
+              label="맞춤한도"
+              isNumeric
+            />
+            <SortableHeader
+              sortKey="spendUsd"
+              sort={sort}
+              onSort={onSort}
+              label="사용금액"
+              isNumeric
+            />
+            <SortableHeader
+              sortKey="limitRatio"
+              sort={sort}
+              onSort={onSort}
+              label="한도대비"
+              isNumeric
+            />
+            <SortableHeader
+              sortKey="changeRatio"
+              sort={sort}
+              onSort={onSort}
+              label="전월대비"
+              isNumeric
+            />
+            {/* 제품 비중은 정렬 대상에서 뺐다 — 열이 5개라 머리글이 비좁고, 비중으로
+                사람을 찾는 일은 없다. 필요해지면 정렬 기준에 추가하면 된다. */}
             {PRODUCT_COLUMN_DEFS.map((column) => (
               <th scope="col" className="usage-table__num" key={column.key}>
                 {column.label}

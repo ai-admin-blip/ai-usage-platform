@@ -14,6 +14,14 @@ import {
   summarizePeople,
   type PersonFilter,
 } from '../../lib/person-filter';
+import {
+  DEFAULT_SORT,
+  sortPeople,
+  toggleSort,
+  type SortKey,
+  type SortState,
+} from '../../lib/person-sort';
+import { refreshMonth } from '../../api/usage';
 import { MonthPicker } from '../dashboard/MonthPicker';
 import { resolveLatestMonth } from '../../lib/usage-metrics';
 import { UsageFilters } from './UsageFilters';
@@ -36,6 +44,8 @@ export function UsageAnalysisPage() {
   const [month, setMonth] = useState(latestMonth);
   const [groupKey, setGroupKey] = useState('');
   const [filter, setFilter] = useState<PersonFilter>(EMPTY_PERSON_FILTER);
+  const [sort, setSort] = useState<SortState>(DEFAULT_SORT);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   // 선택된 달의 환율로 환산하도록 통화 레이어에 알린다.
   // 알려주지 않으면 모든 달이 폴백(수기) 환율 하나로 환산된다.
@@ -52,7 +62,11 @@ export function UsageAnalysisPage() {
     () => listDepartments(people, filter.division),
     [people, filter.division],
   );
-  const visible = useMemo(() => filterPeople(people, filter), [people, filter]);
+  // 필터 → 정렬 순서로 거치는 이유: 정렬을 먼저 하면 걸러낼 행까지 비교하게 된다.
+  const visible = useMemo(
+    () => sortPeople(filterPeople(people, filter), sort),
+    [people, filter, sort],
+  );
   const totals = useMemo(() => summarizePeople(visible), [visible]);
 
   // 탭은 서버 레지스트리로 그린다. 조회가 실패해도 직전 목록이 남아 탭이 사라지지 않는다.
@@ -79,10 +93,34 @@ export function UsageAnalysisPage() {
         <div>
           <h1 className="usage-analysis__title">사용량 분석</h1>
           <p className="usage-analysis__subtitle">
-            개인별 사용금액과 제품 비중 · 사용금액 내림차순
+            개인별 사용금액과 제품 비중 · 머리글을 눌러 정렬
           </p>
         </div>
-        <MonthPicker value={month} latestMonth={latestMonth} onChange={setMonth} />
+        <div className="usage-analysis__actions no-print">
+          <MonthPicker value={month} latestMonth={latestMonth} onChange={setMonth} />
+          {/*
+            시트에 수기로 채운 데이터를 즉시 올리는 버튼.
+            API 연동 전까지는 사람이 사용량 탭을 채우는데, 매일 새벽 트리거를 기다리지 않고
+            바로 확인할 수 있어야 한다.
+          */}
+          <button
+            type="button"
+            className="usage-analysis__refresh"
+            disabled={isRefreshing}
+            onClick={() => {
+              setIsRefreshing(true);
+              void refreshMonth(month)
+                .then(() => {
+                  drilldown.reload();
+                })
+                .finally(() => {
+                  setIsRefreshing(false);
+                });
+            }}
+          >
+            {isRefreshing ? '집계 중…' : '재집계'}
+          </button>
+        </div>
       </header>
 
       <TabBar tabs={tabs} activeId={groupKey} onSelect={setGroupKey} label="구독 선택" />
@@ -111,7 +149,12 @@ export function UsageAnalysisPage() {
           }
           onRetry={drilldown.reload}
         >
-          <UsageTable people={visible} subscriptionLabels={subscriptionLabels} />
+          <UsageTable
+            people={visible}
+            subscriptionLabels={subscriptionLabels}
+            sort={sort}
+            onSort={(key: SortKey) => setSort((current) => toggleSort(current, key))}
+          />
         </DataState>
       </Panel>
     </div>

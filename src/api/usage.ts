@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { callGas } from './gas-client';
 import {
   drilldownResponseSchema,
@@ -125,6 +126,22 @@ export async function fetchDrilldown(
   division = '',
 ): Promise<DrilldownResult> {
   return callGas('drilldown', { month, groupKey, division }, drilldownResponseSchema);
+}
+
+/**
+ * 선택한 달의 집계를 다시 만든다.
+ *
+ * **한 달만** 돌리는 이유: 12개월을 전부 돌리면 4분이 걸려 사용자가 버튼을 누른 채로
+ * 한참 기다린다. 선택한 달만 돌리면 20초 남짓이라 기다릴 만하다. 과거 달 전체는
+ * 매일 새벽에 도는 트리거가 맡는다.
+ *
+ * 시트에 수기로 채운 데이터를 **즉시** 화면에 올릴 때 쓴다.
+ * @param month `YYYY-MM`
+ * @returns 집계 결과 요약
+ * @throws {GasRequestError} 조회 실패
+ */
+export async function refreshMonth(month: string): Promise<{ month: string }> {
+  return callGas('refreshMonth', { month }, z.object({ month: z.string() }).passthrough());
 }
 
 /**

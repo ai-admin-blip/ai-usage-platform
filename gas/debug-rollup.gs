@@ -5,7 +5,9 @@
  * 실행 순서
  *   1. `debug_inspectUsageMonths()` → 어떤 달에 데이터가 있는지 확인
  *   2. `debug_rebuildAllRollups()`  → **사용량이 있는 모든 달** 집계 (보통 이것을 쓴다)
- *   3. `debug_inspectSummary()`     → 대시보드가 받을 숫자를 그대로 출력
+ *   3. `debug_repairRollups()`      → **두 집계 탭의 월이 어긋났는지 점검·복구**
+ *   4. `debug_installRollupTrigger()` → 매일 자동 갱신 트리거 설치
+ *   5. `debug_inspectSummary()`     → 대시보드가 받을 숫자를 그대로 출력
  *
  * `debug_rebuildRollups(month)`는 **한 달만** 다시 돌릴 때 쓴다.
  * 인자 없이 부르면 가장 최근 달 하나만 집계되므로 추이 차트가 점 하나로 남는다.
@@ -177,6 +179,87 @@ function debug_rebuildAllRollups() {
       Logger.log('⚠️ 등급을 가리지 못한 사용액 합계: $' + totalUnresolvedUsd.toFixed(2));
       Logger.log('   명부의 한도·라이선스 열이 채워지면 프리미엄·스탠다드로 나뉩니다 (Q-15).');
     }
+  } catch (error) {
+    Logger.log('❌ ' + error.message);
+  }
+}
+
+/**
+ * 두 집계 탭과 사용량 탭의 월이 어긋났는지 점검하고, 빠진 달을 메운다.
+ *
+ * 왜 필요한가: `io_upgradeHeaders`는 **헤더가 바뀐 탭만** 본문을 비운다. 그래서 열을
+ * 추가한 쪽만 비워지고 다른 쪽은 과거 월이 남는다. 실제로 `_집계_월별`은 7~12월인데
+ * `_집계_개인월별`은 11월만 남는 일이 있었고, **화면은 그냥 비어 보였다.**
+ * @returns {void}
+ */
+function debug_repairRollups() {
+  Logger.log('=== 집계 누락 점검·복구 ===');
+
+  try {
+    var gaps = svc_findRollupGaps();
+    Logger.log('사용량 탭      : ' + (gaps.usageMonths.join(', ') || '없음'));
+    Logger.log('_집계_월별     : ' + (gaps.monthlyMonths.join(', ') || '없음'));
+    Logger.log('_집계_개인월별 : ' + (gaps.personMonths.join(', ') || '없음'));
+    Logger.log('');
+
+    if (gaps.missing.length === 0) {
+      Logger.log('✅ 빠진 달이 없습니다.');
+      return;
+    }
+
+    Logger.log('⚠️ 집계가 빠진 달: ' + gaps.missing.join(', '));
+    Logger.log('   메우는 중…');
+    Logger.log('');
+
+    var result = svc_repairRollups();
+    for (var i = 0; i < result.done.length; i++) {
+      var entry = result.done[i];
+      Logger.log(
+        '  ✅ ' +
+          entry.month +
+          ' — 월별 ' +
+          entry.monthlyRows +
+          '행 / 개인 ' +
+          entry.personRows +
+          '행 / 활성 ' +
+          entry.activeUserCount +
+          '명',
+      );
+    }
+
+    Logger.log('');
+    Logger.log('소요 ' + Math.round(result.elapsedMs / 1000) + '초');
+    if (result.remaining.length > 0) {
+      Logger.log('⏸ 시간이 모자라 남긴 달: ' + result.remaining.join(', '));
+      Logger.log('   **이 함수를 한 번 더 실행하면 이어서 진행됩니다.**');
+    } else {
+      Logger.log('✅ 모두 메웠습니다. 화면을 새로고침하세요.');
+    }
+  } catch (error) {
+    Logger.log('❌ ' + error.message);
+  }
+}
+
+/**
+ * 매일 도는 집계 갱신 트리거를 설치한다.
+ *
+ * 이걸 걸어두면 **시트에 수기로 채운 데이터가 다음 날 자동으로 화면에 올라온다.**
+ * 즉시 보고 싶으면 화면의 "재집계" 버튼을 쓴다.
+ * @returns {void}
+ */
+function debug_installRollupTrigger() {
+  Logger.log('=== 집계 갱신 트리거 설치 ===');
+
+  try {
+    var result = svc_installRollupTrigger();
+    Logger.log('✅ ' + result.action + ' — 매일 새벽 4시(한국시간)에 실행');
+    Logger.log('');
+    Logger.log('하는 일');
+    Logger.log('  ① 집계가 빠진 달을 메운다 (수기로 채운 과거 데이터가 올라온다)');
+    Logger.log('  ② 당월·전월을 다시 집계한다 (그 구간은 데이터가 계속 들어온다)');
+    Logger.log('');
+    Logger.log('업무 시간이 아니라 새벽에 도는 이유: 6분짜리 실행이 조회와 겹치면 느려진다.');
+    Logger.log('실패하면 `_감사로그`에 `집계갱신 / 실패`로 남습니다.');
   } catch (error) {
     Logger.log('❌ ' + error.message);
   }

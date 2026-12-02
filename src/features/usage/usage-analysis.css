@@ -212,3 +212,95 @@
     position: static;
   }
 }
+
+/* ── 조작 줄 ────────────────────────────────────────────────── */
+
+.usage-analysis__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-end;
+}
+
+.usage-analysis__refresh {
+  min-height: var(--touch-target-min);
+  padding-inline: var(--space-4);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text);
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+@media (hover: hover) {
+  .usage-analysis__refresh:not(:disabled):hover {
+    background: var(--color-bg);
+  }
+}
+
+.usage-analysis__refresh:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+/* ── 정렬 머리글 ────────────────────────────────────────────── */
+
+.usage-table__head {
+  padding: 0 !important;
+}
+
+/*
+ * 머리글 전체를 버튼으로 둔다. 작은 화살표만 누르게 하면 터치에서 맞히기 어렵다.
+ * 배경을 상속해 고정 열의 `sticky` 배경이 그대로 비치게 한다.
+ */
+.usage-table__sort {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  width: 100%;
+  min-height: var(--touch-target-min);
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.usage-table__num .usage-table__sort {
+  justify-content: flex-end;
+}
+
+@media (hover: hover) {
+  .usage-table__sort:hover {
+    color: var(--color-text);
+  }
+}
+
+.usage-table__sort:focus-visible {
+  outline: 2px solid var(--viz-series-1);
+  outline-offset: -2px;
+}
+
+.usage-table__sort.is-active {
+  color: var(--color-text);
+}
+
+/*
+ * 정렬 중이 아닌 열에도 기호 자리를 비워 둔다.
+ * 누를 때마다 머리글 폭이 바뀌면 표 전체가 흔들린다.
+ */
+.usage-table__sort-mark {
+  font-size: 0.625rem;
+  opacity: 0.45;
+}
+
+.usage-table__sort.is-active .usage-table__sort-mark {
+  opacity: 1;
+}
