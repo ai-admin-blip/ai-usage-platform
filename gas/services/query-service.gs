@@ -345,14 +345,34 @@ function svc_getMyUsage(payload, session) {
  * 들어오면 `month`를 받아 **그 달의 환율**로 바꾼다.
  * @returns {{rateKrwPerUsd: (number|null), source: string, isMonthly: boolean}} 환율 정보
  */
-function svc_getExchangeRate() {
+function svc_getExchangeRate(payload) {
+  var month = lib_normalizeMonth(payload && payload.month) || '';
+
+  // 1순위: `_환율` 탭의 그 달 환율. 없으면 직전 달로 거슬러 올라간다.
+  if (month !== '') {
+    var found = repo_findExchangeRateForMonth(month);
+    if (found.rateKrwPerUsd !== null) {
+      return {
+        rateKrwPerUsd: found.rateKrwPerUsd,
+        // 어느 달 환율을 썼는지 밝힌다. 조용히 다른 달 값을 쓰면 숫자를 믿을 수 없다.
+        source: found.isExact
+          ? found.appliedMonth + ' ' + (found.source || '월별 환율')
+          : found.appliedMonth + ' 환율 적용 (해당 월 미수집)',
+        appliedMonth: found.appliedMonth,
+        isMonthly: true,
+      };
+    }
+  }
+
+  // 2순위: `API연동` 탭의 수기 실시간환율. 월별 수집 전까지의 폴백이다.
   var apiConfig = repo_readApiConfig();
-  var rate = repo_getExchangeRate(apiConfig);
+  var fallback = repo_getExchangeRate(apiConfig);
 
   return {
-    rateKrwPerUsd: rate,
-    source: rate === null ? '없음' : 'API연동 탭 · 수기 입력',
-    // 프론트가 "이 환산은 참고값"이라고 알릴지 판단하는 데 쓴다.
+    rateKrwPerUsd: fallback,
+    source: fallback === null ? '없음' : 'API연동 탭 · 수기 입력',
+    appliedMonth: '',
+    // false면 "모든 달을 같은 환율로 환산 중"이라는 뜻이다. 프론트가 그 사실을 알린다.
     isMonthly: false,
   };
 }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { DataState } from '../../components/DataState';
 import { Panel } from '../../components/Panel';
 import { TabBar, type TabItem } from '../../components/TabBar';
@@ -6,6 +6,7 @@ import { fetchSpendBySubscription } from '../../api/usage';
 import { useAsyncData } from '../../hooks/use-async-data';
 import { formatMonthLabel } from '../../lib/format';
 import { resolveLatestMonth } from '../../lib/usage-metrics';
+import { useCurrency } from '../currency/use-currency';
 import { KpiRow } from './KpiRow';
 import { MonthPicker } from './MonthPicker';
 import { SpendBreakdown } from './SpendBreakdown';
@@ -35,10 +36,17 @@ const TrendChart = lazy(async () => {
 export function DashboardPage() {
   // 선택지의 기준점은 **마운트 시점에 한 번만** 정한다. 선택값에서 다시 계산하면
   // 월을 고를 때마다 목록이 밀려 더 최근 달이 사라진다.
+  const { setRateMonth } = useCurrency();
   const [latestMonth] = useState(resolveLatestMonth);
   const [month, setMonth] = useState(latestMonth);
   const [groupKey, setGroupKey] = useState('');
   const data = useDashboardData(month, groupKey);
+
+  // 선택된 달의 환율로 환산하도록 통화 레이어에 알린다.
+  // 알려주지 않으면 모든 달이 폴백(수기) 환율 하나로 환산된다.
+  useEffect(() => {
+    setRateMonth(month);
+  }, [month, setRateMonth]);
 
   const loadBySubscription = useCallback(
     () => fetchSpendBySubscription(month, groupKey),

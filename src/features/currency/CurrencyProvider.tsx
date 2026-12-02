@@ -25,8 +25,11 @@ type CurrencyProviderProps = {
  */
 export function CurrencyProvider({ children }: CurrencyProviderProps) {
   const [currency, setCurrency] = useState<Currency>(readCurrency);
+  // 페이지가 조회 월을 알려주면 **그 달의 환율**로 환산한다.
+  // 11월 사용액을 오늘 환율로 바꾸면 틀리기 때문이다.
+  const [rateMonth, setRateMonth] = useState('');
 
-  const load = useCallback(() => fetchExchangeRate(), []);
+  const load = useCallback(() => fetchExchangeRate(rateMonth), [rateMonth]);
   const rate = useAsyncData(load);
 
   const toggleCurrency = useCallback(() => {
@@ -44,11 +47,21 @@ export function CurrencyProvider({ children }: CurrencyProviderProps) {
       currency,
       rateKrwPerUsd,
       rateSource: rate.data?.source ?? '조회 중',
+      appliedMonth: rate.data?.appliedMonth ?? '',
+      isMonthlyRate: rate.data?.isMonthly ?? false,
       toggleCurrency,
+      setRateMonth,
       formatMoney: (amountUsd, options) =>
         formatAmount(amountUsd, currency, rateKrwPerUsd, options),
     }),
-    [currency, rateKrwPerUsd, rate.data?.source, toggleCurrency],
+    [
+      currency,
+      rateKrwPerUsd,
+      rate.data?.source,
+      rate.data?.appliedMonth,
+      rate.data?.isMonthly,
+      toggleCurrency,
+    ],
   );
 
   return <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>;

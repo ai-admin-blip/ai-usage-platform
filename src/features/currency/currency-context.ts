@@ -9,6 +9,19 @@ export type CurrencyContextValue = {
   readonly rateKrwPerUsd: number | null;
   /** 환율 출처 설명 (화면에 근거를 밝히기 위함) */
   readonly rateSource: string;
+  /** 실제로 적용된 환율의 월. 요청한 달에 수집분이 없으면 더 이른 달이 들어온다 */
+  readonly appliedMonth: string;
+  /** 월별 환율인지. false면 모든 달을 같은 환율로 환산 중이라는 뜻이다 */
+  readonly isMonthlyRate: boolean;
+  /**
+   * 환율을 가져올 기준 월을 바꾼다.
+   *
+   * 페이지가 호출한다. 토글은 헤더에 있고 조회 월은 페이지가 쥐고 있어서,
+   * 페이지가 알려주지 않으면 **모든 달을 같은 환율로 환산**하게 된다.
+   * @param month `YYYY-MM`. 빈 문자열이면 폴백 환율을 쓴다
+   * @returns 없음
+   */
+  readonly setRateMonth: (month: string) => void;
   /**
    * 통화를 전환한다.
    * @returns 없음

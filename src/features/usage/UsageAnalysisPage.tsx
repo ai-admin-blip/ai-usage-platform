@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DataState } from '../../components/DataState';
 import { Panel } from '../../components/Panel';
 import { TabBar, type TabItem } from '../../components/TabBar';
@@ -31,11 +31,17 @@ import './usage-analysis.css';
  * @returns 사용량 분석 화면
  */
 export function UsageAnalysisPage() {
-  const { formatMoney } = useCurrency();
+  const { formatMoney, setRateMonth } = useCurrency();
   const [latestMonth] = useState(resolveLatestMonth);
   const [month, setMonth] = useState(latestMonth);
   const [groupKey, setGroupKey] = useState('');
   const [filter, setFilter] = useState<PersonFilter>(EMPTY_PERSON_FILTER);
+
+  // 선택된 달의 환율로 환산하도록 통화 레이어에 알린다.
+  // 알려주지 않으면 모든 달이 폴백(수기) 환율 하나로 환산된다.
+  useEffect(() => {
+    setRateMonth(month);
+  }, [month, setRateMonth]);
 
   const load = useCallback(() => fetchDrilldown(month, groupKey), [month, groupKey]);
   const drilldown = useAsyncData(load);

@@ -132,11 +132,16 @@ export async function fetchDrilldown(
  *
  * 임직원도 호출할 수 있다. 환율은 공시 값이라 민감 정보가 아니고, 관리자 전용으로 막으면
  * 임직원 화면에서 통화 토글만 동작하지 않는다.
+ *
+ * 월을 넘기면 **그 달의 환율**을 돌려준다. 11월 사용액을 오늘 환율로 환산하면 틀리기
+ * 때문이다. 그 달 수집분이 없으면 더 이른 달 환율이 오고, 응답의 `appliedMonth`가
+ * 어느 달을 썼는지 밝힌다.
+ * @param month `YYYY-MM`. 생략하면 수기 폴백 환율을 쓴다
  * @returns 환율 정보
  * @throws {GasRequestError} 조회 실패
  */
-export async function fetchExchangeRate(): Promise<ExchangeRate> {
-  return callGas('exchangeRate', {}, exchangeRateSchema);
+export async function fetchExchangeRate(month = ''): Promise<ExchangeRate> {
+  return callGas('exchangeRate', { month }, exchangeRateSchema);
 }
 
 /**

@@ -175,6 +175,7 @@ var SHEET_NAMES = {
   TASK_QUEUE: '_작업큐',
   ACCOUNTS: '_계정',
   BILLING: '_청구',
+  EXCHANGE_RATE: '_환율',
 };
 
 /**

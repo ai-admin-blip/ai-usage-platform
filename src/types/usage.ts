@@ -180,6 +180,8 @@ export type DrilldownResult = z.infer<typeof drilldownResponseSchema>;
 export const exchangeRateSchema = z.object({
   rateKrwPerUsd: z.number().nullable(),
   source: z.string(),
+  /** 실제로 적용된 환율의 월. 요청한 달에 수집분이 없으면 더 이른 달이 들어온다 */
+  appliedMonth: z.string(),
   /** 월별 환율인지. false면 "모든 달을 같은 환율로 환산 중"이라는 뜻이다 */
   isMonthly: z.boolean(),
 });

@@ -21,7 +21,7 @@
  * 편집기로 만든 계정이 웹앱에서는 "비밀번호 불일치"로 거부되는 일이 있었다.
  * `ping`의 version을 보고 배포본 세대를 확인할 수 있어야 한다.
  */
-var APP_VERSION = '0.6.0';
+var APP_VERSION = '0.7.0';
 
 /**
  * 인증이 필요 없는 action.
@@ -325,8 +325,22 @@ var ROUTES = {
    */
   exchangeRate: {
     access: ROLES.EMPLOYEE,
-    handler: function () {
-      return svc_getExchangeRate();
+    handler: function (payload) {
+      return svc_getExchangeRate(payload);
+    },
+  },
+
+  /** 월별 환율 수집. 트리거와 수동 재수집이 함께 쓴다. */
+  collectExchangeRate: {
+    handler: function (payload) {
+      return svc_collectMonthlyExchangeRate(payload && payload.month);
+    },
+  },
+
+  /** 환율이 없는 과거 달을 소급 수집한다. */
+  backfillExchangeRates: {
+    handler: function (payload) {
+      return svc_backfillExchangeRates(payload && lib_parseNumber(payload.limit));
     },
   },
 

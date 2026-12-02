@@ -41,6 +41,7 @@ describe('CurrencyToggle', () => {
     vi.mocked(fetchExchangeRate).mockResolvedValue({
       rateKrwPerUsd: 1324.49,
       source: 'API연동 탭 · 수기 입력',
+      appliedMonth: '',
       isMonthly: false,
     });
   });
@@ -48,7 +49,7 @@ describe('CurrencyToggle', () => {
   it('두 통화를 모두 보여주고 선택된 쪽을 표시한다', async () => {
     // 버튼 하나에 현재 통화만 쓰면 "지금 보는 통화"인지 "누르면 바뀔 통화"인지 알 수 없다.
     renderToggle();
-    await screen.findByText('₩1,324.49 / $1');
+    await screen.findByText((content) => content.startsWith('₩1,324.49 / $1'));
 
     expect(screen.getByRole('button', { name: 'USD' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'KRW' })).toHaveAttribute('aria-pressed', 'false');
@@ -56,7 +57,7 @@ describe('CurrencyToggle', () => {
 
   it('기본은 달러다', async () => {
     renderToggle();
-    await screen.findByText('₩1,324.49 / $1');
+    await screen.findByText((content) => content.startsWith('₩1,324.49 / $1'));
 
     expect(screen.getByTestId('amount')).toHaveTextContent('$18,297.71');
   });
@@ -64,7 +65,7 @@ describe('CurrencyToggle', () => {
   it('KRW를 누르면 금액이 원화로 바뀐다', async () => {
     const user = userEvent.setup();
     renderToggle();
-    await screen.findByText('₩1,324.49 / $1');
+    await screen.findByText((content) => content.startsWith('₩1,324.49 / $1'));
 
     await user.click(screen.getByRole('button', { name: 'KRW' }));
 
@@ -76,7 +77,7 @@ describe('CurrencyToggle', () => {
   it('다시 USD를 누르면 되돌아온다', async () => {
     const user = userEvent.setup();
     renderToggle();
-    await screen.findByText('₩1,324.49 / $1');
+    await screen.findByText((content) => content.startsWith('₩1,324.49 / $1'));
 
     await user.click(screen.getByRole('button', { name: 'KRW' }));
     await user.click(screen.getByRole('button', { name: 'USD' }));
@@ -88,7 +89,7 @@ describe('CurrencyToggle', () => {
     // 탭을 닫을 때마다 달러로 돌아가면 원화로 보는 사람이 매번 다시 눌러야 한다.
     const user = userEvent.setup();
     renderToggle();
-    await screen.findByText('₩1,324.49 / $1');
+    await screen.findByText((content) => content.startsWith('₩1,324.49 / $1'));
 
     await user.click(screen.getByRole('button', { name: 'KRW' }));
 
@@ -100,6 +101,7 @@ describe('CurrencyToggle', () => {
       vi.mocked(fetchExchangeRate).mockResolvedValue({
         rateKrwPerUsd: null,
         source: '없음',
+        appliedMonth: '',
         isMonthly: false,
       });
     });
@@ -132,7 +134,7 @@ describe('CurrencyToggle', () => {
   it('저장된 값이 손상돼도 달러로 떨어진다', async () => {
     window.localStorage.setItem('ai-usage-platform.currency', 'BTC');
     renderToggle();
-    await screen.findByText('₩1,324.49 / $1');
+    await screen.findByText((content) => content.startsWith('₩1,324.49 / $1'));
 
     expect(screen.getByTestId('amount')).toHaveTextContent('$18,297.71');
   });

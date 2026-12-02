@@ -13,7 +13,8 @@ import './currency-toggle.css';
  * @returns 통화 토글 엘리먼트
  */
 export function CurrencyToggle() {
-  const { currency, rateKrwPerUsd, rateSource, toggleCurrency } = useCurrency();
+  const { currency, rateKrwPerUsd, rateSource, appliedMonth, isMonthlyRate, toggleCurrency } =
+    useCurrency();
   const canShowKrw = rateKrwPerUsd !== null;
 
   return (
@@ -55,9 +56,16 @@ export function CurrencyToggle() {
         </button>
       </div>
 
-      {/* 환율 근거를 숨기지 않는다. 환산값을 믿어도 되는지 판단할 재료다. */}
+      {/*
+        환율 근거를 숨기지 않는다. 환산값을 믿어도 되는지 판단할 재료다.
+        월별 수집분이 아니면 그 사실을 함께 밝힌다 — 모든 달을 같은 환율로 환산 중이라는 뜻이다.
+      */}
       <span className="currency-toggle__rate">
-        {canShowKrw ? `₩${rateKrwPerUsd.toLocaleString('ko-KR')} / $1` : '환율 없음'}
+        {canShowKrw
+          ? `₩${rateKrwPerUsd.toLocaleString('ko-KR')} / $1${
+              isMonthlyRate ? ` · ${appliedMonth}` : ' · 수기'
+            }`
+          : '환율 없음'}
       </span>
     </div>
   );
