@@ -322,3 +322,22 @@ export function monthRange(fromMonth: string, toMonth: string): string[] {
   }
   return months;
 }
+
+/**
+ * 조회 기본 월을 정한다. **당월이 아니라 전월**이다.
+ *
+ * 당월을 기본으로 두지 않는 이유: 사용량 수집이 하루 한 번이라 당월 1~2일에는 데이터가
+ * 거의 없다. 그러면 "비어 있는 대시보드"가 첫인상이 되고, 사용자는 집계가 고장난 것으로
+ * 받아들인다.
+ *
+ * `now`를 인자로 받는 이유: 월·연 경계 동작을 테스트로 고정하기 위함이다.
+ * @param now 기준 시각 (기본: 현재)
+ * @returns `YYYY-MM`
+ * @example
+ * resolveLatestMonth(new Date(2026, 0, 5)); // '2025-12' — 1월이면 전해 12월
+ */
+export function resolveLatestMonth(now: Date = new Date()): string {
+  const monthNumber = now.getMonth(); // 0-based이므로 그대로 쓰면 전월이 된다
+  const year = monthNumber === 0 ? now.getFullYear() - 1 : now.getFullYear();
+  return `${String(year)}-${String(monthNumber === 0 ? 12 : monthNumber).padStart(2, '0')}`;
+}

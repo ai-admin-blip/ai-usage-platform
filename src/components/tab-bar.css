@@ -1,0 +1,56 @@
+/**
+ * 가로 탭 막대.
+ *
+ * 선택 표시를 **아래쪽 밑줄**로 둔다. 배경만 바꾸면 다크 모드에서 대비가 약하고,
+ * 색만으로 선택을 알리게 되어 색각 이상에서 구분되지 않는다.
+ * 굵기와 밑줄을 함께 바꿔 색 없이도 읽히게 한다.
+ */
+
+.tab-bar {
+  display: flex;
+  gap: var(--space-1);
+  /* 구독 이름이 길어 좁은 화면에서는 가로로 넘긴다 — 줄바꿈하면 탭 높이가 들쭉날쭉해진다. */
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-border);
+  /* 스크롤바가 레이아웃을 흔들지 않게 한다. */
+  scrollbar-width: thin;
+}
+
+.tab-bar__tab {
+  flex: 0 0 auto;
+  min-height: var(--touch-target-min);
+  padding: var(--space-2) var(--space-3);
+  font-family: inherit;
+  font-size: var(--font-size-base);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  cursor: pointer;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  /* 밑줄이 컨테이너 경계선 위에 겹치도록 끌어올린다. */
+  margin-bottom: -1px;
+}
+
+.tab-bar__tab:hover {
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+.tab-bar__tab:focus-visible {
+  outline: 2px solid var(--viz-series-1);
+  outline-offset: -2px;
+}
+
+.tab-bar__tab.is-active {
+  font-weight: 700;
+  color: var(--color-text);
+  border-bottom-color: var(--viz-series-1);
+}
+
+/* 인쇄 시에는 선택된 탭만 남겨 어느 구독의 표인지 알 수 있게 한다. */
+@media print {
+  .tab-bar__tab:not(.is-active) {
+    display: none;
+  }
+}

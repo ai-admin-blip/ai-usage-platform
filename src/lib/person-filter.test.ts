@@ -1,0 +1,212 @@
+import { describe, expect, it } from 'vitest';
+import {
+  calculateProductShares,
+  EMPTY_PERSON_FILTER,
+  filterPeople,
+  listDepartments,
+  listDivisions,
+  PRODUCT_COLUMN_DEFS,
+  summarizePeople,
+} from './person-filter';
+import type { PersonUsage, ProductSpend } from '../types/usage';
+
+/**
+ * 테스트용 개인 집계 행을 만든다.
+ * @param overrides 덮어쓸 필드
+ * @returns 개인 집계 행
+ */
+function person(overrides: Partial<PersonUsage>): PersonUsage {
+  return {
+    month: '2026-11',
+    subscriptionKey: 'claude-ent',
+    email: 'a@thesmc.co.kr',
+    name: '홍길동',
+    position: 'P',
+    company: '더에스엠씨',
+    division: '경영본부',
+    department: '총무팀',
+    spendUsd: 100,
+    limitUsd: 50,
+    requests: 10,
+    products: { Chat: 100, ClaudeCode: 0, ClaudeDesign: 0, Cowork: 0, Other: 0 },
+    ...overrides,
+  };
+}
+
+const PEOPLE: PersonUsage[] = [
+  person({ email: 'a@thesmc.co.kr', name: '소현진', division: '경영본부', department: '총무팀' }),
+  person({
+    email: 'b@thesmc.co.kr',
+    name: '윤지호B',
+    division: '미래전략본부',
+    department: '미래전략 1팀',
+    spendUsd: 2629.3,
+  }),
+  person({
+    email: 'c@thesmc.co.kr',
+    name: '김웅지',
+    division: '미래전략본부',
+    department: '미래전략 2팀',
+    spendUsd: 2231.92,
+  }),
+];
+
+describe('filterPeople', () => {
+  it('빈 필터는 전부 돌려준다', () => {
+    expect(filterPeople(PEOPLE, EMPTY_PERSON_FILTER)).toHaveLength(3);
+  });
+
+  it('본부로 거른다', () => {
+    const result = filterPeople(PEOPLE, { ...EMPTY_PERSON_FILTER, division: '미래전략본부' });
+    expect(result.map((p) => p.name)).toEqual(['윤지호B', '김웅지']);
+  });
+
+  it('부서로 거른다', () => {
+    const result = filterPeople(PEOPLE, { ...EMPTY_PERSON_FILTER, department: '미래전략 1팀' });
+    expect(result.map((p) => p.name)).toEqual(['윤지호B']);
+  });
+
+  it('본부와 부서를 함께 적용한다', () => {
+    const result = filterPeople(PEOPLE, {
+      division: '미래전략본부',
+      department: '미래전략 2팀',
+      query: '',
+    });
+    expect(result.map((p) => p.name)).toEqual(['김웅지']);
+  });
+
+  describe('검색', () => {
+    it('이름 일부로 찾는다', () => {
+      expect(filterPeople(PEOPLE, { ...EMPTY_PERSON_FILTER, query: '김' })).toHaveLength(1);
+    });
+
+    it('이메일 일부로도 찾는다', () => {
+      // 총무팀은 이름으로, 티켓에서 온 문의는 이메일로 찾는다. 칸을 나누면 헷갈린다.
+      const result = filterPeople(PEOPLE, { ...EMPTY_PERSON_FILTER, query: 'b@thesmc' });
+      expect(result.map((p) => p.name)).toEqual(['윤지호B']);
+    });
+
+    it('대소문자를 가리지 않는다', () => {
+      expect(
+        filterPeople(PEOPLE, { ...EMPTY_PERSON_FILTER, query: 'B@THESMC.CO.KR' }),
+      ).toHaveLength(1);
+      expect(filterPeople(PEOPLE, { ...EMPTY_PERSON_FILTER, query: '윤지호b' })).toHaveLength(1);
+    });
+
+    it('앞뒤 공백을 무시한다 (붙여넣기 대비)', () => {
+      expect(filterPeople(PEOPLE, { ...EMPTY_PERSON_FILTER, query: '  김웅지  ' })).toHaveLength(1);
+    });
+
+    it('공백만 입력하면 전부 돌려준다', () => {
+      expect(filterPeople(PEOPLE, { ...EMPTY_PERSON_FILTER, query: '   ' })).toHaveLength(3);
+    });
+
+    it('맞는 것이 없으면 빈 배열이다', () => {
+      expect(filterPeople(PEOPLE, { ...EMPTY_PERSON_FILTER, query: '없는사람' })).toEqual([]);
+    });
+  });
+});
+
+describe('summarizePeople', () => {
+  it('인원은 고유 이메일로 센다 (행 수가 아니다)', () => {
+    // 한 사람이 Claude와 ChatGPT를 함께 쓰면 두 행으로 나온다.
+    // 행 수를 인원으로 쓰면 실제보다 많게 보고된다.
+    const rows = [
+      person({ email: 'a@x.com', subscriptionKey: 'claude-ent', spendUsd: 100 }),
+      person({ email: 'a@x.com', subscriptionKey: 'chatgpt-ent', spendUsd: 50 }),
+      person({ email: 'b@x.com', spendUsd: 30 }),
+    ];
+
+    expect(summarizePeople(rows)).toEqual({
+      headcount: 2,
+      totalSpendUsd: 180,
+      rowCount: 3,
+    });
+  });
+
+  it('빈 배열은 0이다', () => {
+    expect(summarizePeople([])).toEqual({ headcount: 0, totalSpendUsd: 0, rowCount: 0 });
+  });
+});
+
+describe('listDivisions', () => {
+  it('중복을 제거하고 가나다순으로 돌려준다', () => {
+    expect(listDivisions(PEOPLE)).toEqual(['경영본부', '미래전략본부']);
+  });
+
+  it('빈 본부명은 제외한다', () => {
+    expect(listDivisions([person({ division: '' })])).toEqual([]);
+  });
+});
+
+describe('listDepartments', () => {
+  it('본부를 고르면 그 본부의 부서만 돌려준다', () => {
+    // 전사 부서를 모두 보여주면 결과가 0건인 조합이 생겨 필터가 고장난 것처럼 보인다.
+    expect(listDepartments(PEOPLE, '미래전략본부')).toEqual(['미래전략 1팀', '미래전략 2팀']);
+  });
+
+  it('본부를 비우면 전체 부서를 돌려준다', () => {
+    expect(listDepartments(PEOPLE, '')).toEqual(['미래전략 1팀', '미래전략 2팀', '총무팀']);
+  });
+
+  it('빈 부서명은 제외한다', () => {
+    expect(listDepartments([person({ department: '' })], '')).toEqual([]);
+  });
+});
+
+describe('calculateProductShares', () => {
+  it('열 순서가 예시 이미지와 같다', () => {
+    expect(PRODUCT_COLUMN_DEFS.map((column) => column.label)).toEqual([
+      'Chat',
+      'Cowork',
+      'Code',
+      'Design',
+      '기타',
+    ]);
+  });
+
+  it('비중을 계산하고 합이 1이 된다', () => {
+    const products: ProductSpend = {
+      Chat: 16,
+      Cowork: 57,
+      ClaudeCode: 4,
+      ClaudeDesign: 23,
+      Other: 0,
+    };
+    const shares = calculateProductShares(products);
+
+    expect(shares.map((slice) => slice.label)).toEqual([
+      'Chat',
+      'Cowork',
+      'Code',
+      'Design',
+      '기타',
+    ]);
+    expect(shares[0]?.share).toBeCloseTo(0.16);
+    expect(shares.reduce((sum, slice) => sum + (slice.share ?? 0), 0)).toBeCloseTo(1);
+  });
+
+  it('전부 0이면 비중은 null이다 (0%가 아니다)', () => {
+    // 0%로 찍으면 "안 썼다"와 "계산할 수 없다"가 구분되지 않는다.
+    const shares = calculateProductShares({
+      Chat: 0,
+      ClaudeCode: 0,
+      ClaudeDesign: 0,
+      Cowork: 0,
+      Other: 0,
+    });
+    expect(shares.every((slice) => slice.share === null)).toBe(true);
+  });
+
+  it('한 제품에 몰려 있으면 100%다', () => {
+    const shares = calculateProductShares({
+      Chat: 0,
+      ClaudeCode: 500,
+      ClaudeDesign: 0,
+      Cowork: 0,
+      Other: 0,
+    });
+    expect(shares.find((slice) => slice.label === 'Code')?.share).toBe(1);
+    expect(shares.find((slice) => slice.label === 'Chat')?.share).toBe(0);
+  });
+});

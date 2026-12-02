@@ -19,6 +19,11 @@ vi.mock('../../api/usage');
 const SUMMARY: UsageSummary = {
   month: '2026-11',
   previousMonth: '2026-10',
+  groupKey: '',
+  groups: [
+    { groupKey: 'claude-ent', label: 'Claude Enterprise', provider: 'anthropic', company: 'hq' },
+    { groupKey: 'claude-team', label: 'Claude Team', provider: 'anthropic', company: 'hq' },
+  ],
   spendUsd: 18297.71,
   previousSpendUsd: 0,
   requests: 179441,
@@ -195,6 +200,57 @@ describe('DashboardPage', () => {
     });
   });
 
+  describe('구독 그룹 탭', () => {
+    it('서버가 내려준 그룹으로 탭을 그린다', async () => {
+      render(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      const tabs = screen.getAllByRole('tab').map((tab) => tab.textContent);
+      // 프론트에 5개를 박아두면 구독이 늘 때 갈리므로 서버 레지스트리로 그린다.
+      expect(tabs).toEqual(['전체', 'Claude Enterprise', 'Claude Team']);
+    });
+
+    it('기본 선택은 전체다', async () => {
+      render(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      expect(screen.getByRole('tab', { name: '전체' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('탭을 바꾸면 그 구독으로 KPI를 다시 조회한다', async () => {
+      // 좌석 총 시트와 사용 시트가 계정마다 다르므로 KPI의 분모도 탭마다 달라져야 한다.
+      const user = userEvent.setup();
+      render(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      // 기본 월은 실행 시점의 전월이라 하드코딩하면 달이 바뀔 때 테스트가 깨진다.
+      const selected = screen.getByLabelText<HTMLSelectElement>('조회 월').value;
+
+      await user.click(screen.getByRole('tab', { name: 'Claude Enterprise' }));
+
+      await waitFor(() => {
+        expect(vi.mocked(fetchUsageSummary)).toHaveBeenLastCalledWith(selected, 'claude-ent');
+      });
+      expect(vi.mocked(fetchSpendByDivision)).toHaveBeenLastCalledWith(selected, 'claude-ent');
+      expect(vi.mocked(fetchSpendByModel)).toHaveBeenLastCalledWith(selected, 'claude-ent');
+    });
+
+    it('추이 차트는 탭을 따라가지 않는다', async () => {
+      // 탭마다 추세선이 갈아엎어지면 전사 흐름을 읽을 수 없다.
+      const user = userEvent.setup();
+      render(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      const before = vi.mocked(fetchSpendTrend).mock.calls.length;
+      await user.click(screen.getByRole('tab', { name: 'Claude Enterprise' }));
+
+      await waitFor(() => {
+        expect(vi.mocked(fetchUsageSummary).mock.calls.length).toBeGreaterThan(1);
+      });
+      expect(vi.mocked(fetchSpendTrend).mock.calls.length).toBe(before);
+    });
+  });
+
   describe('월 선택', () => {
     it('월을 바꾸면 그 월로 다시 조회한다', async () => {
       const user = userEvent.setup();
@@ -207,7 +263,8 @@ describe('DashboardPage', () => {
       await user.selectOptions(select, earlier);
 
       await waitFor(() => {
-        expect(vi.mocked(fetchUsageSummary)).toHaveBeenCalledWith(earlier);
+        // 구독 그룹이 인자로 더해졌다. 전체 탭이면 빈 문자열이다.
+        expect(vi.mocked(fetchUsageSummary)).toHaveBeenCalledWith(earlier, '');
       });
     });
 
@@ -244,7 +301,7 @@ describe('DashboardPage', () => {
       await user.selectOptions(select, newest);
 
       await waitFor(() => {
-        expect(vi.mocked(fetchUsageSummary)).toHaveBeenLastCalledWith(newest);
+        expect(vi.mocked(fetchUsageSummary)).toHaveBeenLastCalledWith(newest, '');
       });
     });
 

@@ -45,9 +45,8 @@ export const NAV_SECTIONS: readonly NavSection[] = [
       {
         id: 'usage',
         label: '사용량 분석',
-        description: '본부 → 부서 → 개인 드릴다운',
+        description: '구독별 개인 사용 내역 · 필터와 검색',
         requiredRole: 'ADMIN',
-        isComingSoon: true,
       },
       {
         id: 'audit',

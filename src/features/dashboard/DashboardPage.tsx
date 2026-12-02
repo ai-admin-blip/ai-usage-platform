@@ -1,9 +1,11 @@
 import { lazy, Suspense, useCallback, useState } from 'react';
 import { DataState } from '../../components/DataState';
 import { Panel } from '../../components/Panel';
+import { TabBar, type TabItem } from '../../components/TabBar';
 import { fetchSpendBySubscription } from '../../api/usage';
 import { useAsyncData } from '../../hooks/use-async-data';
 import { formatMonthLabel } from '../../lib/format';
+import { resolveLatestMonth } from '../../lib/usage-metrics';
 import { KpiRow } from './KpiRow';
 import { MonthPicker } from './MonthPicker';
 import { SpendBreakdown } from './SpendBreakdown';
@@ -24,20 +26,6 @@ const TrendChart = lazy(async () => {
 });
 
 /**
- * 기본 조회 월을 정한다.
- *
- * 당월이 아니라 **전월**을 기본으로 두는 이유: 사용량 수집이 하루 한 번이라
- * 당월 1~2일에는 데이터가 거의 없어 "비어 있는 대시보드"가 첫인상이 된다.
- * @returns `YYYY-MM`
- */
-function resolveDefaultMonth(): string {
-  const now = new Date();
-  const year = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
-  const monthNumber = now.getMonth() === 0 ? 12 : now.getMonth();
-  return `${String(year)}-${String(monthNumber).padStart(2, '0')}`;
-}
-
-/**
  * 관리자 대시보드.
  *
  * 위젯마다 조회를 분리했다. 하나가 실패해도 나머지는 보여야 하고, GAS는 action당
@@ -47,12 +35,25 @@ function resolveDefaultMonth(): string {
 export function DashboardPage() {
   // 선택지의 기준점은 **마운트 시점에 한 번만** 정한다. 선택값에서 다시 계산하면
   // 월을 고를 때마다 목록이 밀려 더 최근 달이 사라진다.
-  const [latestMonth] = useState(resolveDefaultMonth);
+  const [latestMonth] = useState(resolveLatestMonth);
   const [month, setMonth] = useState(latestMonth);
-  const data = useDashboardData(month);
+  const [groupKey, setGroupKey] = useState('');
+  const data = useDashboardData(month, groupKey);
 
-  const loadBySubscription = useCallback(() => fetchSpendBySubscription(month), [month]);
+  const loadBySubscription = useCallback(
+    () => fetchSpendBySubscription(month, groupKey),
+    [month, groupKey],
+  );
   const bySubscription = useAsyncData(loadBySubscription);
+
+  // 탭은 서버 레지스트리로 그린다. 조회가 실패해도 직전 목록이 남아 탭이 사라지지 않는다.
+  const tabs: TabItem[] = [
+    { id: '', label: '전체' },
+    ...(data.summary.data?.groups ?? []).map((group) => ({
+      id: group.groupKey,
+      label: group.label,
+    })),
+  ];
 
   return (
     <div className="dashboard">
@@ -63,6 +64,12 @@ export function DashboardPage() {
         </div>
         <MonthPicker value={month} latestMonth={latestMonth} onChange={setMonth} />
       </header>
+
+      {/*
+        구독 그룹 탭. 좌석 총 시트와 사용 시트가 계정마다 달라, KPI의 분모(좌석수)도
+        탭마다 달라져야 한다. 전체 좌석을 그대로 두면 도입률이 전부 틀린다.
+      */}
+      <TabBar tabs={tabs} activeId={groupKey} onSelect={setGroupKey} label="구독 선택" />
 
       <DataState
         isLoading={data.summary.isLoading}

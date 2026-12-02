@@ -5,6 +5,7 @@ import {
   spendGroupResponseSchema,
   trendResponseSchema,
   usageSummarySchema,
+  type DrilldownResult,
   type PersonUsage,
   type SpendGroupRow,
   type TrendPoint,
@@ -19,48 +20,56 @@ import {
  *
  * `myUsage`를 제외한 나머지는 **관리자 전용**이다. 서버가 라우트에서 막으므로
  * 임직원이 호출하면 `FORBIDDEN`이 돌아온다 — 화면에서 숨기는 것에 기대지 않는다.
+ *
+ * `groupKey`는 구독 그룹(화면의 탭)이다. 빈 문자열이면 전체다. 등급을 가리지 못한
+ * 사용량은 집계 탭에 **그룹 키로** 기록되므로, 서버가 그룹 키와 소속 구독 키를 함께 걸러
+ * 탭 합계가 전체 합계와 어긋나지 않게 한다.
  */
 
 /**
  * 대시보드 KPI 요약을 가져온다.
  * @param month `YYYY-MM`
- * @returns KPI 요약
+ * @param groupKey 구독 그룹. 생략하면 전체
+ * @returns KPI 요약 (탭 목록 포함)
  * @throws {GasRequestError} 월 형식 오류·권한 부족·네트워크 실패
  */
-export async function fetchUsageSummary(month: string): Promise<UsageSummary> {
-  return callGas('usageSummary', { month }, usageSummarySchema);
+export async function fetchUsageSummary(month: string, groupKey = ''): Promise<UsageSummary> {
+  return callGas('usageSummary', { month, groupKey }, usageSummarySchema);
 }
 
 /**
  * 본부별 사용액을 가져온다.
  * @param month `YYYY-MM`
+ * @param groupKey 구독 그룹. 생략하면 전체
  * @returns 본부별 집계 (금액 내림차순)
  * @throws {GasRequestError} 조회 실패
  */
-export async function fetchSpendByDivision(month: string): Promise<SpendGroupRow[]> {
-  const result = await callGas('spendByDivision', { month }, spendGroupResponseSchema);
+export async function fetchSpendByDivision(month: string, groupKey = ''): Promise<SpendGroupRow[]> {
+  const result = await callGas('spendByDivision', { month, groupKey }, spendGroupResponseSchema);
   return result.rows;
 }
 
 /**
  * 모델별 사용액을 가져온다.
  * @param month `YYYY-MM`
+ * @param groupKey 구독 그룹. 생략하면 전체
  * @returns 모델별 집계 (금액 내림차순)
  * @throws {GasRequestError} 조회 실패
  */
-export async function fetchSpendByModel(month: string): Promise<SpendGroupRow[]> {
-  const result = await callGas('spendByModel', { month }, spendGroupResponseSchema);
+export async function fetchSpendByModel(month: string, groupKey = ''): Promise<SpendGroupRow[]> {
+  const result = await callGas('spendByModel', { month, groupKey }, spendGroupResponseSchema);
   return result.rows;
 }
 
 /**
  * 제품별 사용액을 가져온다. (Chat / Claude Code / Cowork 등)
  * @param month `YYYY-MM`
+ * @param groupKey 구독 그룹. 생략하면 전체
  * @returns 제품별 집계 (금액 내림차순)
  * @throws {GasRequestError} 조회 실패
  */
-export async function fetchSpendByProduct(month: string): Promise<SpendGroupRow[]> {
-  const result = await callGas('spendByProduct', { month }, spendGroupResponseSchema);
+export async function fetchSpendByProduct(month: string, groupKey = ''): Promise<SpendGroupRow[]> {
+  const result = await callGas('spendByProduct', { month, groupKey }, spendGroupResponseSchema);
   return result.rows;
 }
 
@@ -68,13 +77,21 @@ export async function fetchSpendByProduct(month: string): Promise<SpendGroupRow[
  * 구독별 사용액을 가져온다.
  *
  * `label`은 구독키다. 레지스트리에서 찾지 못하는 키는 **등급을 가리지 못한 그룹 키**이며
- * 화면이 따로 표시해야 한다 (Q-15).
+ * 서버가 `groupLabel`에 읽을 수 있는 이름을 붙여 준다 (Q-15).
  * @param month `YYYY-MM`
+ * @param groupKey 구독 그룹. 생략하면 전체
  * @returns 구독별 집계 (금액 내림차순)
  * @throws {GasRequestError} 조회 실패
  */
-export async function fetchSpendBySubscription(month: string): Promise<SpendGroupRow[]> {
-  const result = await callGas('spendBySubscription', { month }, spendGroupResponseSchema);
+export async function fetchSpendBySubscription(
+  month: string,
+  groupKey = '',
+): Promise<SpendGroupRow[]> {
+  const result = await callGas(
+    'spendBySubscription',
+    { month, groupKey },
+    spendGroupResponseSchema,
+  );
   return result.rows;
 }
 
@@ -90,15 +107,22 @@ export async function fetchSpendTrend(months = 6): Promise<TrendPoint[]> {
 }
 
 /**
- * 본부 → 개인 드릴다운을 가져온다.
+ * 개인별 사용량(드릴다운)을 가져온다.
+ *
+ * 본부 필터를 서버에서 거는 이유: 480명 × 구독 조합을 전부 내려받아 화면에서 거르면
+ * 응답이 커지고, 본부 판정 규칙이 프론트에 한 벌 더 생긴다.
  * @param month `YYYY-MM`
- * @param division 본부명. 비우면 전체
- * @returns 개인별 사용량 (금액 내림차순)
+ * @param groupKey 구독 그룹. 생략하면 전체
+ * @param division 본부명. 생략하면 전체
+ * @returns 개인별 사용량 (금액 내림차순) + 탭 목록
  * @throws {GasRequestError} 조회 실패
  */
-export async function fetchDrilldown(month: string, division = ''): Promise<PersonUsage[]> {
-  const result = await callGas('drilldown', { month, division }, drilldownResponseSchema);
-  return result.people;
+export async function fetchDrilldown(
+  month: string,
+  groupKey = '',
+  division = '',
+): Promise<DrilldownResult> {
+  return callGas('drilldown', { month, groupKey, division }, drilldownResponseSchema);
 }
 
 /**

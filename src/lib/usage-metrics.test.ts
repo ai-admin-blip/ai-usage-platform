@@ -8,6 +8,7 @@ import {
   monthRange,
   OTHER_SLICE_LABEL,
   previousMonth,
+  resolveLatestMonth,
   sameMonthLastYear,
   toShareSlices,
 } from './usage-metrics';
@@ -328,5 +329,21 @@ describe('monthRange', () => {
 
   it('최근 6개월을 만들 수 있다 (임직원 포털 추이)', () => {
     expect(monthRange('2026-07', '2026-12')).toHaveLength(6);
+  });
+});
+
+describe('resolveLatestMonth', () => {
+  it('당월이 아니라 전월을 돌려준다', () => {
+    // 당월 1~2일에는 수집 데이터가 거의 없어 빈 대시보드가 첫인상이 된다.
+    expect(resolveLatestMonth(new Date(2026, 10, 15))).toBe('2026-10');
+  });
+
+  it('1월이면 전해 12월이다 (연 경계)', () => {
+    expect(resolveLatestMonth(new Date(2026, 0, 5))).toBe('2025-12');
+  });
+
+  it('두 자리 월 표기를 유지한다', () => {
+    expect(resolveLatestMonth(new Date(2026, 1, 1))).toBe('2026-01');
+    expect(resolveLatestMonth(new Date(2026, 9, 1))).toBe('2026-09');
   });
 });

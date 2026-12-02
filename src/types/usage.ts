@@ -27,6 +27,23 @@ export const subscriptionInfoSchema = z.object({
 /** 구독 정보. */
 export type SubscriptionInfo = z.infer<typeof subscriptionInfoSchema>;
 
+/**
+ * 구독 그룹 — 화면의 탭 하나.
+ *
+ * 레지스트리는 등급까지 쪼개 8개지만, **좌석·시트 수가 따로 관리되는 단위는 5개 그룹**이다.
+ * 사용자가 보는 탭은 그 5개이고, 서버가 레지스트리에서 만들어 내려준다
+ * (프론트에 박아두면 구독이 늘 때 갈린다).
+ */
+export const subscriptionGroupSchema = z.object({
+  groupKey: z.string(),
+  label: z.string(),
+  provider: z.string(),
+  company: z.string(),
+});
+
+/** 구독 그룹. */
+export type SubscriptionGroup = z.infer<typeof subscriptionGroupSchema>;
+
 /** 실청구 요약 (Q-9: 표시 전용, 계산에 쓰지 않는다). */
 export const billingSummarySchema = z.object({
   totalUsd: z.number(),
@@ -39,6 +56,10 @@ export const billingSummarySchema = z.object({
 export const usageSummarySchema = z.object({
   month: z.string(),
   previousMonth: z.string(),
+  /** 선택된 구독 그룹. 빈 문자열이면 전체 */
+  groupKey: z.string(),
+  /** 탭으로 쓸 구독 그룹 목록 */
+  groups: z.array(subscriptionGroupSchema),
   spendUsd: z.number(),
   /** 전월 금액. 0이면 증감률이 `null`(신규)이 된다 */
   previousSpendUsd: z.number(),
@@ -73,6 +94,7 @@ export type SpendGroupRow = z.infer<typeof spendGroupRowSchema>;
 /** 축별 집계 응답. */
 export const spendGroupResponseSchema = z.object({
   month: z.string(),
+  groupKey: z.string(),
   rows: z.array(spendGroupRowSchema),
 });
 
@@ -92,11 +114,25 @@ export const trendResponseSchema = z.object({
 });
 
 /** 개인 집계 한 행. */
+/** 제품별 금액 (USD). 1인당 제품 비중 계산에 쓴다. */
+export const productSpendSchema = z.object({
+  Chat: z.number(),
+  ClaudeCode: z.number(),
+  ClaudeDesign: z.number(),
+  Cowork: z.number(),
+  Other: z.number(),
+});
+
+/** 제품별 금액. */
+export type ProductSpend = z.infer<typeof productSpendSchema>;
+
 export const personUsageSchema = z.object({
   month: z.string(),
   subscriptionKey: z.string(),
   email: z.string(),
   name: z.string(),
+  /** 직급. 명부에 없으면 `-` */
+  position: z.string(),
   company: z.string(),
   division: z.string(),
   department: z.string(),
@@ -109,6 +145,14 @@ export const personUsageSchema = z.object({
    */
   limitUsd: z.number().nullable(),
   requests: z.number(),
+  products: productSpendSchema,
+  /**
+   * 전월 같은 구독의 사용액. 드릴다운 조회에만 담긴다.
+   *
+   * 0이면 증감률이 `null`(신규)이 된다. 프론트가 그 판정을 하려면 **전월 금액 자체**가
+   * 필요해서 서버가 함께 내려준다 — 화면에서 다시 조회하면 같은 탭을 두 번 읽는다.
+   */
+  previousSpendUsd: z.number().optional(),
 });
 
 /** 개인 집계 행. */
@@ -117,9 +161,15 @@ export type PersonUsage = z.infer<typeof personUsageSchema>;
 /** 드릴다운 응답. */
 export const drilldownResponseSchema = z.object({
   month: z.string(),
+  previousMonth: z.string(),
+  groupKey: z.string(),
   division: z.string(),
+  groups: z.array(subscriptionGroupSchema),
   people: z.array(personUsageSchema),
 });
+
+/** 드릴다운 결과. */
+export type DrilldownResult = z.infer<typeof drilldownResponseSchema>;
 
 /** 본인 사용량 응답 (임직원 포털). 실청구는 담기지 않는다. */
 export const myUsageResponseSchema = z.object({

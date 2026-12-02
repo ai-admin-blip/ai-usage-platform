@@ -228,10 +228,15 @@ function svc_buildPersonRollup(month) {
           department: identity.department,
           spendUsd: 0,
           requests: 0,
+          productUsd: {},
         };
       }
       people[key].spendUsd += row.spendUsd;
       people[key].requests += row.requests;
+
+      // 제품별로 쪼개 담는다. 합산해버리면 1인당 제품 비중을 복원할 수 없다.
+      var product = row.product;
+      people[key].productUsd[product] = (people[key].productUsd[product] || 0) + row.spendUsd;
     }
   }
 
@@ -259,6 +264,7 @@ function svc_buildPersonRollup(month) {
       person.subscriptionKey,
       person.email,
       employee ? employee.name : '(명부 없음)',
+      employee ? employee.position : '-',
       person.company,
       person.division,
       person.department,
@@ -266,6 +272,11 @@ function svc_buildPersonRollup(month) {
       limitUsd === null ? '' : limitUsd,
       ratioPct,
       person.requests,
+      person.productUsd['Chat'] || 0,
+      person.productUsd['Claude Code'] || 0,
+      person.productUsd['Claude Design'] || 0,
+      person.productUsd['Cowork'] || 0,
+      person.productUsd['기타'] || 0,
       now,
     ]);
   }

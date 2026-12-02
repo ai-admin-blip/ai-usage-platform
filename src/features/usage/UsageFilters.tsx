@@ -1,0 +1,90 @@
+import type { PersonFilter } from '../../lib/person-filter';
+import './usage-analysis.css';
+
+/** `UsageFilters`의 입력. */
+type UsageFiltersProps = {
+  /** 현재 필터 */
+  readonly filter: PersonFilter;
+  /** 선택 가능한 본부 */
+  readonly divisions: readonly string[];
+  /** 선택 가능한 부서 (선택된 본부 기준) */
+  readonly departments: readonly string[];
+  /** 필터가 바뀔 때 호출 */
+  readonly onChange: (filter: PersonFilter) => void;
+};
+
+/**
+ * 사용량 분석의 필터 줄 — 본부·부서 드롭다운 + 이름/이메일 검색.
+ *
+ * 조작 요소를 표 위 **한 줄**에 모은다(dataviz 가이드 — 필터를 표 안에 섞지 않는다).
+ *
+ * 본부를 바꾸면 부서 선택을 **함께 비우는** 이유: 다른 본부의 부서가 남아 있으면
+ * 결과가 0건이 되는데, 사용자는 그것을 "데이터가 없다"로 읽는다. 실제로는 고를 수 없는
+ * 조합이 걸려 있는 것이다.
+ * @param props 컴포넌트 입력
+ * @param props.filter 현재 필터
+ * @param props.divisions 선택 가능한 본부
+ * @param props.departments 선택 가능한 부서
+ * @param props.onChange 필터 변경 콜백
+ * @returns 필터 줄 엘리먼트
+ */
+export function UsageFilters({ filter, divisions, departments, onChange }: UsageFiltersProps) {
+  return (
+    <div className="usage-filters no-print">
+      <label className="usage-filters__field" htmlFor="usage-division">
+        <span className="usage-filters__label">본부</span>
+        <select
+          id="usage-division"
+          value={filter.division}
+          onChange={(event) =>
+            onChange({ ...filter, division: event.target.value, department: '' })
+          }
+        >
+          <option value="">전체</option>
+          {divisions.map((division) => (
+            <option key={division} value={division}>
+              {division}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="usage-filters__field" htmlFor="usage-department">
+        <span className="usage-filters__label">부서</span>
+        <select
+          id="usage-department"
+          value={filter.department}
+          onChange={(event) => onChange({ ...filter, department: event.target.value })}
+        >
+          <option value="">전체</option>
+          {departments.map((department) => (
+            <option key={department} value={department}>
+              {department}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="usage-filters__field usage-filters__field--search" htmlFor="usage-search">
+        <span className="usage-filters__label">이름 · 이메일 검색</span>
+        <input
+          id="usage-search"
+          type="search"
+          placeholder="예: 김웅지 또는 kim@thesmc.co.kr"
+          value={filter.query}
+          onChange={(event) => onChange({ ...filter, query: event.target.value })}
+        />
+      </label>
+
+      {(filter.division !== '' || filter.department !== '' || filter.query !== '') && (
+        <button
+          className="usage-filters__reset"
+          type="button"
+          onClick={() => onChange({ division: '', department: '', query: '' })}
+        >
+          필터 초기화
+        </button>
+      )}
+    </div>
+  );
+}

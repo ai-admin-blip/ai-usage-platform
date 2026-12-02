@@ -33,15 +33,21 @@ export type DashboardData = {
  * 조회 함수를 `useCallback`으로 감싸는 이유: `useAsyncData`의 의존성에 들어가므로
  * 참조가 매번 바뀌면 **무한 조회**가 된다.
  * @param month `YYYY-MM`
+ * @param groupKey 구독 그룹(탭). 빈 문자열이면 전체
  * @param trendMonths 추이에 쓸 개월 수
  * @returns 위젯별 조회 상태
  */
-export function useDashboardData(month: string, trendMonths = 6): DashboardData {
-  const loadSummary = useCallback(() => fetchUsageSummary(month), [month]);
+export function useDashboardData(month: string, groupKey: string, trendMonths = 6): DashboardData {
+  const loadSummary = useCallback(() => fetchUsageSummary(month, groupKey), [month, groupKey]);
+  // 추이는 **그룹 필터를 적용하지 않는다.** 탭을 바꿀 때마다 추세선이 갈아엎어지면
+  // 전사 흐름을 읽을 수 없고, 월별 추이 action 자체가 구독 축을 받지 않는다.
   const loadTrend = useCallback(() => fetchSpendTrend(trendMonths), [trendMonths]);
-  const loadByDivision = useCallback(() => fetchSpendByDivision(month), [month]);
-  const loadByModel = useCallback(() => fetchSpendByModel(month), [month]);
-  const loadByProduct = useCallback(() => fetchSpendByProduct(month), [month]);
+  const loadByDivision = useCallback(
+    () => fetchSpendByDivision(month, groupKey),
+    [month, groupKey],
+  );
+  const loadByModel = useCallback(() => fetchSpendByModel(month, groupKey), [month, groupKey]);
+  const loadByProduct = useCallback(() => fetchSpendByProduct(month, groupKey), [month, groupKey]);
 
   return {
     summary: useAsyncData(loadSummary),

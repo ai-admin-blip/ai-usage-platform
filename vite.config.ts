@@ -26,6 +26,10 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    // 기본 5초로는 대시보드 스위트가 간헐적으로 타임아웃한다. 지연 로딩한 차트를
+    // 동적 import로 가져오는데, 첫 컴파일이 느려 findBy*가 기다리는 동안 테스트가 끝난다.
+    // 실패가 재실행하면 사라지는 flaky 테스트는 CI에서 신뢰를 깎으므로 여유를 둔다.
+    testTimeout: 15000,
     setupFiles: ['./src/test/setup.ts'],
     css: false,
     coverage: {

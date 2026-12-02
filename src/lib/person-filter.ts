@@ -1,0 +1,159 @@
+import type { PersonUsage, ProductSpend } from '../types/usage';
+
+/**
+ * 개인 사용량 표의 필터·검색·합계 — **순수 함수만 둔다.**
+ *
+ * 화면에서 직접 `filter`를 쓰지 않고 여기로 모으는 이유: 합계 행의 "인원"이
+ * **행 수가 아니라 고유 인원**이어야 하는데, 한 사람이 구독마다 한 행씩 나오기 때문에
+ * 화면마다 따로 세면 금방 어긋난다. 그 규칙을 한곳에 못박는다.
+ */
+
+/** 표 필터 조건. */
+export type PersonFilter = {
+  /** 본부명. 빈 문자열이면 전체 */
+  readonly division: string;
+  /** 부서명. 빈 문자열이면 전체 */
+  readonly department: string;
+  /** 이름 또는 이메일 검색어 */
+  readonly query: string;
+};
+
+/** 비어 있는 필터. */
+export const EMPTY_PERSON_FILTER: PersonFilter = { division: '', department: '', query: '' };
+
+/**
+ * 검색어를 비교 가능한 형태로 맞춘다.
+ *
+ * 소문자로 낮추는 이유: 이메일은 대소문자를 구분하지 않고, 이름 검색에 영문이 섞인다
+ * (`CEO Office`). 앞뒤 공백은 붙여넣기에서 흔히 섞인다.
+ * @param value 원본 문자열
+ * @returns 비교용 문자열
+ */
+function toSearchKey(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+/**
+ * 조건에 맞는 행만 남긴다.
+ *
+ * 검색을 이름·이메일 **양쪽**에 거는 이유: 총무팀은 이름으로 찾고, 로그·티켓에서 온
+ * 문의는 이메일로 찾는다. 둘을 따로 두면 어느 칸에 넣어야 하는지 매번 헷갈린다.
+ * @param people 개인 집계 행
+ * @param filter 필터 조건
+ * @returns 조건을 만족하는 행
+ * @example
+ * filterPeople(rows, { division: '경영본부', department: '', query: '김' });
+ */
+export function filterPeople(people: readonly PersonUsage[], filter: PersonFilter): PersonUsage[] {
+  const query = toSearchKey(filter.query);
+
+  return people.filter((person) => {
+    if (filter.division !== '' && person.division !== filter.division) return false;
+    if (filter.department !== '' && person.department !== filter.department) return false;
+    if (query === '') return true;
+
+    return toSearchKey(person.name).includes(query) || toSearchKey(person.email).includes(query);
+  });
+}
+
+/** 필터 결과 합계. */
+export type PersonTotals = {
+  /** 고유 인원 수 (행 수가 아니다) */
+  readonly headcount: number;
+  /** 사용액 합계 (USD) */
+  readonly totalSpendUsd: number;
+  /** 행 수 — 한 사람이 구독마다 한 행씩 나온다 */
+  readonly rowCount: number;
+};
+
+/**
+ * 필터 결과의 인원과 총액을 센다.
+ *
+ * **인원은 고유 이메일로 센다.** 한 사람이 Claude와 ChatGPT를 함께 쓰면 두 행으로
+ * 나오는데, 행 수를 인원으로 쓰면 실제보다 많게 보고된다.
+ * @param people 필터를 거친 행
+ * @returns 인원·총액·행 수
+ */
+export function summarizePeople(people: readonly PersonUsage[]): PersonTotals {
+  const emails = new Set<string>();
+  let totalSpendUsd = 0;
+
+  for (const person of people) {
+    emails.add(person.email);
+    totalSpendUsd += person.spendUsd;
+  }
+
+  return { headcount: emails.size, totalSpendUsd, rowCount: people.length };
+}
+
+/**
+ * 드롭다운에 쓸 본부 목록을 뽑는다. (가나다순)
+ * @param people 개인 집계 행
+ * @returns 중복을 제거한 본부명 배열
+ */
+export function listDivisions(people: readonly PersonUsage[]): string[] {
+  const divisions = new Set<string>();
+  for (const person of people) {
+    if (person.division !== '') divisions.add(person.division);
+  }
+  return [...divisions].sort((a, b) => a.localeCompare(b, 'ko'));
+}
+
+/**
+ * 드롭다운에 쓸 부서 목록을 뽑는다.
+ *
+ * 본부가 선택돼 있으면 **그 본부의 부서만** 돌려주는 이유: 전사 부서를 모두 보여주면
+ * 선택해도 결과가 0건인 조합이 생겨, 사용자가 필터가 고장난 것으로 받아들인다.
+ * @param people 개인 집계 행
+ * @param division 선택된 본부. 빈 문자열이면 전체
+ * @returns 중복을 제거한 부서명 배열 (가나다순)
+ */
+export function listDepartments(people: readonly PersonUsage[], division: string): string[] {
+  const departments = new Set<string>();
+  for (const person of people) {
+    if (division !== '' && person.division !== division) continue;
+    if (person.department !== '') departments.add(person.department);
+  }
+  return [...departments].sort((a, b) => a.localeCompare(b, 'ko'));
+}
+
+/** 제품 비중 한 칸. */
+export type ProductShare = {
+  /** 제품 식별자 */
+  readonly key: keyof ProductSpend;
+  /** 표 머리글에 쓸 이름 */
+  readonly label: string;
+  /** 비중. 사용액이 0이면 null */
+  readonly share: number | null;
+};
+
+/** 제품 열 순서와 이름. 예시 이미지의 순서를 따른다. */
+const PRODUCT_COLUMNS: readonly { key: keyof ProductSpend; label: string }[] = [
+  { key: 'Chat', label: 'Chat' },
+  { key: 'Cowork', label: 'Cowork' },
+  { key: 'ClaudeCode', label: 'Code' },
+  { key: 'ClaudeDesign', label: 'Design' },
+  { key: 'Other', label: '기타' },
+];
+
+/** 표 머리글에 쓸 제품 열 정의. */
+export const PRODUCT_COLUMN_DEFS = PRODUCT_COLUMNS;
+
+/**
+ * 한 사람의 제품별 비중을 계산한다.
+ *
+ * 분모를 `spendUsd`가 아니라 **제품 금액의 합**으로 쓰는 이유: 둘이 어긋날 수 있다.
+ * 제품 분류에 없는 값이 생기면 `기타`로 가지만, 집계 시점이 다르면 총액과 미세하게
+ * 달라질 수 있다. 비중의 합이 100%가 되는 쪽을 택한다.
+ * @param products 제품별 금액
+ * @returns 열 순서대로의 비중. 합이 0이면 전부 null
+ */
+export function calculateProductShares(products: ProductSpend): ProductShare[] {
+  const total = PRODUCT_COLUMNS.reduce((sum, column) => sum + products[column.key], 0);
+
+  return PRODUCT_COLUMNS.map((column) => ({
+    key: column.key,
+    label: column.label,
+    share: total > 0 ? products[column.key] / total : null,
+  }));
+}

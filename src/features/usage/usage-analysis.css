@@ -1,0 +1,214 @@
+/**
+ * 사용량 분석 — 필터 줄 + 개인별 표.
+ *
+ * 열이 14개라 좁은 화면에서도 **카드로 접지 않고 가로 스크롤**을 쓴다
+ * (CLAUDE.md 4.8의 예외 조항 — 10열 이상 상세 표). 대신 첫 두 열을 고정한다.
+ */
+
+.usage-analysis {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.usage-analysis__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.usage-analysis__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+}
+
+.usage-analysis__subtitle {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+/* ── 필터 줄 ────────────────────────────────────────────────── */
+
+.usage-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-end;
+  margin-bottom: var(--space-4);
+}
+
+.usage-filters__field {
+  display: flex;
+  flex: 1 1 10rem;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.usage-filters__field--search {
+  flex: 2 1 16rem;
+}
+
+.usage-filters__label {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.usage-filters select,
+.usage-filters input {
+  width: 100%;
+  min-height: var(--touch-target-min);
+  padding: var(--space-2) var(--space-3);
+  font-family: inherit;
+  /* 16px 미만이면 iOS Safari가 입력 시 화면을 확대한다. */
+  font-size: 1rem;
+  color: var(--color-text);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.usage-filters__reset {
+  min-height: var(--touch-target-min);
+  padding-inline: var(--space-4);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  white-space: nowrap;
+  cursor: pointer;
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+/* ── 표 ─────────────────────────────────────────────────────── */
+
+.usage-table__scroll {
+  /* 가로 스크롤은 이 컨테이너만. 페이지 전체가 밀리면 네비까지 흔들린다. */
+  overflow-x: auto;
+  /* 세로로도 길어 머리글을 붙여둔다. */
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.usage-table {
+  width: 100%;
+  font-size: var(--font-size-sm);
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.usage-table th,
+.usage-table td {
+  padding: var(--space-2) var(--space-3);
+  white-space: nowrap;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.usage-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  text-align: left;
+  background: var(--color-surface);
+}
+
+/* 첫 두 열 고정 — 가로로 밀어도 누구의 행인지 잃지 않게 한다. */
+.usage-table__sticky {
+  position: sticky;
+  z-index: 1;
+  background: var(--color-surface);
+}
+
+.usage-table__sticky--first {
+  left: 0;
+  min-width: 8rem;
+}
+
+.usage-table__sticky--second {
+  left: 8rem;
+  min-width: 9rem;
+  /* 고정 열의 오른쪽 끝을 선으로 끊어 스크롤 경계를 보이게 한다. */
+  box-shadow: 1px 0 0 var(--color-border);
+}
+
+.usage-table thead .usage-table__sticky {
+  z-index: 3;
+}
+
+.usage-table__name {
+  display: block;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.usage-table__email {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+/* 숫자 열은 오른쪽 정렬 + 표 숫자. 자릿수가 맞아야 눈으로 비교된다. */
+.usage-table__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-table__spend {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+/* 초과는 기호(▲)를 함께 쓰므로 색은 보조다. */
+.usage-table__over {
+  font-weight: 700;
+  color: var(--viz-critical);
+}
+
+/* 사용량 증가는 좋은 일이 아니라 비용 증가다. 상승에 초록을 쓰지 않는다. */
+.usage-table__change--up {
+  color: var(--viz-critical);
+}
+
+.usage-table__change--down {
+  color: var(--viz-good);
+}
+
+.usage-table__change--none {
+  color: var(--color-text-muted);
+}
+
+.usage-table tfoot th,
+.usage-table tfoot td {
+  position: sticky;
+  bottom: 0;
+  font-weight: 700;
+  background: var(--color-bg);
+  border-top: 2px solid var(--color-border);
+  border-bottom: none;
+}
+
+.usage-table__foot-note {
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+/* 인쇄: 스크롤을 펼치고 고정을 해제한다. */
+@media print {
+  .usage-table__scroll {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .usage-table thead th,
+  .usage-table__sticky,
+  .usage-table tfoot th,
+  .usage-table tfoot td {
+    position: static;
+  }
+}

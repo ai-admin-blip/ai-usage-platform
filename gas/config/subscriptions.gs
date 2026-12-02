@@ -223,6 +223,47 @@ function config_findBySheet(sheetName) {
 }
 
 /**
+ * 구독 그룹에 속한 **집계 키 전부**를 돌려준다.
+ *
+ * 그룹 키 자신을 함께 넣는 이유: 등급을 가리지 못한 사용량은 `_집계_월별`의 `구독키` 칸에
+ * **그룹 키로** 기록된다(`config_resolveSubscription` 참고). 구독 키만으로 거르면
+ * 그 금액이 통째로 빠져 **탭 합계가 전체 합계와 어긋난다.**
+ * @param {string} groupKey 그룹 키
+ * @returns {string[]} 그룹 키 + 소속 구독 키 배열
+ */
+function config_keysForGroup(groupKey) {
+  var keys = [groupKey];
+  for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
+    if (SUBSCRIPTIONS[i].groupKey === groupKey) keys.push(SUBSCRIPTIONS[i].key);
+  }
+  return keys;
+}
+
+/**
+ * 화면 탭으로 쓸 구독 그룹 목록을 돌려준다.
+ *
+ * 레지스트리는 등급까지 쪼개 8개지만, 좌석·시트 수가 따로 관리되는 단위는 **5개 그룹**이다.
+ * 사용자가 보는 탭은 그 5개다.
+ * @returns {Object[]} `{groupKey, label, provider, company, seatTotalItems}` 배열 (레지스트리 순서)
+ */
+function config_listGroups() {
+  var seen = {};
+  var groups = [];
+  for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
+    var key = SUBSCRIPTIONS[i].groupKey;
+    if (seen[key]) continue;
+    seen[key] = true;
+    groups.push({
+      groupKey: key,
+      label: config_groupLabel(key),
+      provider: SUBSCRIPTIONS[i].provider,
+      company: SUBSCRIPTIONS[i].company,
+    });
+  }
+  return groups;
+}
+
+/**
  * 구독 그룹 키 → 사람이 읽을 이름.
  *
  * 그룹 키는 **사용량 탭을 공유하는 구독 묶음**의 식별자다(등급만 다른 짝).

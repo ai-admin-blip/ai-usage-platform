@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { DashboardPage } from '../dashboard/DashboardPage';
+import { UsageAnalysisPage } from '../usage/UsageAnalysisPage';
 import { RequireAuth } from '../auth/RequireAuth';
 import { useAuth } from '../auth/use-auth';
 import { formatRole } from '../../lib/roles';
@@ -42,7 +43,7 @@ export function AppShell() {
             임직원이 들어왔을 때 **빈 화면 대신 사유**를 보여주기 위함이다.
           */}
           <RequireAuth requiredRole="ADMIN">
-            <DashboardPage />
+            {activeId === 'usage' ? <UsageAnalysisPage /> : <DashboardPage />}
           </RequireAuth>
         </main>
       </div>

@@ -24,11 +24,15 @@ var AUTO_SHEET_HEADERS = {
     '활성사용자수',
     '집계시각',
   ],
+  // 제품별 금액 5열을 개인 집계에 둔 이유: `_집계_월별`에는 제품 축이 있지만 **이메일이 없고**,
+  // 개인 집계는 이메일이 있지만 제품을 합산해버려 "개인 x 제품" 조합을 복원할 수 없었다.
+  // 사용량 분석 화면이 1인당 제품 비중을 보여주려면 이 열들이 필요하다 (2026-12-02).
   _집계_개인월별: [
     '월',
     '구독키',
     '사내이메일',
     '성명',
+    '직급',
     '소속법인',
     '본부',
     '부서',
@@ -36,6 +40,11 @@ var AUTO_SHEET_HEADERS = {
     '한도_USD',
     '한도대비_PCT',
     '요청수',
+    '제품_Chat_USD',
+    '제품_ClaudeCode_USD',
+    '제품_ClaudeDesign_USD',
+    '제품_Cowork_USD',
+    '제품_기타_USD',
     '집계시각',
   ],
   _감사로그: [
@@ -282,4 +291,48 @@ function svc_verifySheetStructure() {
   }
 
   return results;
+}
+
+/**
+ * 자동 생성 탭의 헤더를 **현재 정의로 맞춘다.** 바뀐 탭은 본문을 비운다.
+ *
+ * 왜 필요한가: `svc_setupAutoSheets`는 멱등을 위해 기존 헤더를 건드리지 않는다.
+ * 그래서 열을 추가해도 반영되지 않고, 새 코드가 없는 열을 읽으려다 조용히 빈 값을 얻는다.
+ * 사전 집계 탭은 재생성 가능하므로 **비우고 다시 집계**하는 편이 안전하다.
+ *
+ * ⚠️ 사람이 관리하는 탭(`_조직_본부매핑`·`_청구`)은 **대상에서 제외**한다.
+ *    수기 데이터를 지우면 복구할 수 없다.
+ * @returns {{upgraded: Object[], unchanged: string[], missing: string[]}} 처리 결과
+ */
+function svc_upgradeAutoSheetHeaders() {
+  // 사람이 적는 탭은 손대지 않는다.
+  var HUMAN_MANAGED = ['_청구'];
+
+  var upgraded = [];
+  var unchanged = [];
+  var missing = [];
+
+  Object.keys(AUTO_SHEET_HEADERS).forEach(function (sheetName) {
+    if (HUMAN_MANAGED.indexOf(sheetName) !== -1) {
+      unchanged.push(sheetName + ' (수기 관리 — 제외)');
+      return;
+    }
+    try {
+      var result = io_upgradeHeaders(sheetName, AUTO_SHEET_HEADERS[sheetName]);
+      if (result.changed) {
+        upgraded.push({
+          sheetName: sheetName,
+          clearedRows: result.clearedRows,
+          beforeCount: result.before.length,
+          afterCount: AUTO_SHEET_HEADERS[sheetName].length,
+        });
+      } else {
+        unchanged.push(sheetName);
+      }
+    } catch (error) {
+      missing.push(sheetName);
+    }
+  });
+
+  return { upgraded: upgraded, unchanged: unchanged, missing: missing };
 }

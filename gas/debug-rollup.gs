@@ -248,3 +248,50 @@ function debug_inspectSummary(month) {
     Logger.log('❌ ' + error.message);
   }
 }
+
+/**
+ * 자동 생성 탭의 헤더를 현재 코드 정의로 맞춘다. **열을 추가한 뒤 한 번 실행한다.**
+ *
+ * 열이 중간에 끼면 기존 행이 한 칸씩 밀려 조용히 어긋나므로, 바뀐 탭은 본문을 비운다.
+ * 비운 뒤에는 반드시 `debug_rebuildAllRollups()`로 다시 집계해야 한다.
+ * @returns {void}
+ */
+function debug_upgradeHeaders() {
+  Logger.log('=== 자동 생성 탭 헤더 갱신 ===');
+
+  try {
+    var result = svc_upgradeAutoSheetHeaders();
+
+    if (result.upgraded.length === 0) {
+      Logger.log('✅ 모든 탭이 현재 정의와 같습니다. 할 일 없음.');
+    } else {
+      for (var i = 0; i < result.upgraded.length; i++) {
+        var entry = result.upgraded[i];
+        Logger.log(
+          '  🔄 ' +
+            entry.sheetName +
+            ' — 열 ' +
+            entry.beforeCount +
+            '개 → ' +
+            entry.afterCount +
+            '개, 본문 ' +
+            entry.clearedRows +
+            '행 비움',
+        );
+      }
+      Logger.log('');
+      Logger.log('⚠️ 본문을 비웠습니다. **`debug_rebuildAllRollups()`를 반드시 실행**하세요.');
+      Logger.log('   그 전까지 대시보드는 빈 화면으로 보입니다.');
+    }
+
+    if (result.unchanged.length > 0) {
+      Logger.log('');
+      Logger.log('변경 없음: ' + result.unchanged.join(', '));
+    }
+    if (result.missing.length > 0) {
+      Logger.log('❌ 탭 없음: ' + result.missing.join(', '));
+    }
+  } catch (error) {
+    Logger.log('❌ ' + error.message);
+  }
+}

@@ -1,0 +1,308 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { UsageAnalysisPage } from './UsageAnalysisPage';
+import { fetchDrilldown } from '../../api/usage';
+import { GasRequestError } from '../../api/gas-client';
+import type { DrilldownResult, PersonUsage } from '../../types/usage';
+
+vi.mock('../../api/usage');
+
+/**
+ * 테스트용 개인 집계 행을 만든다.
+ * @param overrides 덮어쓸 필드
+ * @returns 개인 집계 행
+ */
+function person(overrides: Partial<PersonUsage>): PersonUsage {
+  return {
+    month: '2026-11',
+    subscriptionKey: 'claude-ent',
+    email: 'a@thesmc.co.kr',
+    name: '홍길동',
+    position: 'P',
+    company: '더에스엠씨',
+    division: '경영본부',
+    department: '총무팀',
+    spendUsd: 100,
+    limitUsd: 50,
+    requests: 10,
+    products: { Chat: 100, ClaudeCode: 0, ClaudeDesign: 0, Cowork: 0, Other: 0 },
+    previousSpendUsd: 0,
+    ...overrides,
+  };
+}
+
+/** 예시 이미지에서 가져온 축약 샘플. */
+const PEOPLE: PersonUsage[] = [
+  person({
+    email: 'sohyunjin@thesmc.co.kr',
+    name: '소현진',
+    position: 'AM',
+    subscriptionKey: 'chatgpt-ent',
+    division: '미래전략본부',
+    department: '미래전략 비주얼크리에이티브셀',
+    spendUsd: 3471.68,
+    limitUsd: 50,
+    products: { Chat: 16, Cowork: 57, ClaudeCode: 4, ClaudeDesign: 23, Other: 1 },
+    previousSpendUsd: 3000,
+  }),
+  person({
+    email: 'yoonjiho@thesmc.co.kr',
+    name: '윤지호B',
+    position: 'AM',
+    subscriptionKey: 'claude-team',
+    division: '미래전략본부',
+    department: '미래전략 1팀',
+    spendUsd: 2629.3,
+    limitUsd: 50,
+    products: { Chat: 2, Cowork: 14, ClaudeCode: 84, ClaudeDesign: 0, Other: 0 },
+    previousSpendUsd: 0,
+  }),
+  person({
+    email: 'kimwoongji@thesmc.co.kr',
+    name: '김웅지',
+    position: 'D',
+    division: '경영본부',
+    department: '총무팀',
+    spendUsd: 2231.92,
+    limitUsd: null,
+    products: { Chat: 46, Cowork: 27, ClaudeCode: 16, ClaudeDesign: 0, Other: 10 },
+    previousSpendUsd: 2500,
+  }),
+];
+
+const RESULT: DrilldownResult = {
+  month: '2026-11',
+  previousMonth: '2026-10',
+  groupKey: '',
+  division: '',
+  groups: [
+    { groupKey: 'claude-ent', label: 'Claude Enterprise', provider: 'anthropic', company: 'hq' },
+    { groupKey: 'claude-team', label: 'Claude Team', provider: 'anthropic', company: 'hq' },
+    { groupKey: 'chatgpt-ent', label: 'ChatGPT Enterprise', provider: 'openai', company: 'hq' },
+  ],
+  people: PEOPLE,
+};
+
+describe('UsageAnalysisPage', () => {
+  beforeEach(() => {
+    vi.mocked(fetchDrilldown).mockResolvedValue(RESULT);
+  });
+
+  it('개인별 행을 보여준다', async () => {
+    render(<UsageAnalysisPage />);
+
+    expect(await screen.findByText('소현진')).toBeInTheDocument();
+    expect(screen.getByText('윤지호B')).toBeInTheDocument();
+    expect(screen.getByText('김웅지')).toBeInTheDocument();
+  });
+
+  it('이름 아래에 이메일을 함께 보여준다', async () => {
+    // 총무팀은 이름으로, 티켓 문의는 이메일로 사람을 특정한다.
+    render(<UsageAnalysisPage />);
+
+    expect(await screen.findByText('sohyunjin@thesmc.co.kr')).toBeInTheDocument();
+  });
+
+  describe('한도 대비', () => {
+    it('한도를 넘으면 초과로 표시한다', async () => {
+      render(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      // 3471.68 / 50 = 6943%
+      expect(screen.getByText(/6,943%/)).toBeInTheDocument();
+    });
+
+    it('한도를 알 수 없으면 미상으로 두고 비율은 비운다', async () => {
+      // null은 "한도 없음"이 아니라 알 수 없음이다. 0으로 바꾸면 전원이 초과로 보인다.
+      render(<UsageAnalysisPage />);
+      await screen.findByText('김웅지');
+
+      expect(screen.getByText('미상')).toBeInTheDocument();
+    });
+  });
+
+  it('전월이 0이면 증감을 `신규`로 표시한다', async () => {
+    render(<UsageAnalysisPage />);
+    await screen.findByText('윤지호B');
+
+    expect(screen.getByText('신규')).toBeInTheDocument();
+  });
+
+  describe('제품 비중', () => {
+    it('예시 이미지 순서대로 열을 둔다', async () => {
+      render(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      const headers = screen.getAllByRole('columnheader').map((cell) => cell.textContent);
+      expect(headers.slice(-5)).toEqual(['Chat', 'Cowork', 'Code', 'Design', '기타']);
+    });
+
+    it('비중의 합이 100%가 되게 계산한다', async () => {
+      render(<UsageAnalysisPage />);
+      const row = (await screen.findByText('윤지호B')).closest('tr');
+      expect(row).not.toBeNull();
+
+      // Chat 2 / Cowork 14 / Code 84 → 2% / 14% / 84%
+      expect(within(row as HTMLElement).getByText('84%')).toBeInTheDocument();
+    });
+  });
+
+  describe('구독 그룹 탭', () => {
+    it('서버가 내려준 그룹으로 탭을 그린다', async () => {
+      render(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+        '전체',
+        'Claude Enterprise',
+        'Claude Team',
+        'ChatGPT Enterprise',
+      ]);
+    });
+
+    it('탭을 바꾸면 그 구독으로 다시 조회한다', async () => {
+      const user = userEvent.setup();
+      render(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      const selected = screen.getByLabelText<HTMLSelectElement>('조회 월').value;
+      await user.click(screen.getByRole('tab', { name: 'ChatGPT Enterprise' }));
+
+      await waitFor(() => {
+        expect(vi.mocked(fetchDrilldown)).toHaveBeenLastCalledWith(selected, 'chatgpt-ent');
+      });
+    });
+  });
+
+  describe('필터와 검색', () => {
+    it('본부로 거른다', async () => {
+      const user = userEvent.setup();
+      render(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      await user.selectOptions(screen.getByLabelText('본부'), '경영본부');
+
+      expect(screen.getByText('김웅지')).toBeInTheDocument();
+      expect(screen.queryByText('소현진')).not.toBeInTheDocument();
+    });
+
+    it('본부를 바꾸면 부서 선택지가 그 본부 것만 남는다', async () => {
+      // 다른 본부의 부서가 남아 있으면 결과 0건이 되어 필터가 고장난 것처럼 보인다.
+      const user = userEvent.setup();
+      render(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      await user.selectOptions(screen.getByLabelText('본부'), '경영본부');
+
+      const options = within(screen.getByLabelText('부서'))
+        .getAllByRole('option')
+        .map((option) => option.textContent);
+      expect(options).toEqual(['전체', '총무팀']);
+    });
+
+    it('이름으로 검색한다', async () => {
+      const user = userEvent.setup();
+      render(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      await user.type(screen.getByLabelText('이름 · 이메일 검색'), '김웅');
+
+      expect(screen.getByText('김웅지')).toBeInTheDocument();
+      expect(screen.queryByText('소현진')).not.toBeInTheDocument();
+    });
+
+    it('이메일로도 검색한다', async () => {
+      const user = userEvent.setup();
+      render(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      await user.type(screen.getByLabelText('이름 · 이메일 검색'), 'yoonjiho');
+
+      expect(screen.getByText('윤지호B')).toBeInTheDocument();
+      expect(screen.queryByText('김웅지')).not.toBeInTheDocument();
+    });
+
+    it('필터 검색은 서버를 다시 때리지 않는다', async () => {
+      // 타이핑할 때마다 서버를 호출하면 느리고 GAS 실행 횟수만 늘어난다.
+      const user = userEvent.setup();
+      render(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      const before = vi.mocked(fetchDrilldown).mock.calls.length;
+      await user.type(screen.getByLabelText('이름 · 이메일 검색'), '김');
+
+      expect(vi.mocked(fetchDrilldown).mock.calls.length).toBe(before);
+    });
+
+    it('조건에 맞는 사람이 없으면 필터를 조정하라고 안내한다', async () => {
+      const user = userEvent.setup();
+      render(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      await user.type(screen.getByLabelText('이름 · 이메일 검색'), '없는사람');
+
+      expect(
+        screen.getByText('조건에 맞는 사용자가 없습니다. 필터를 조정해보세요.'),
+      ).toBeInTheDocument();
+    });
+
+    it('필터 초기화로 되돌린다', async () => {
+      const user = userEvent.setup();
+      render(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      await user.selectOptions(screen.getByLabelText('본부'), '경영본부');
+      await user.click(screen.getByRole('button', { name: '필터 초기화' }));
+
+      expect(screen.getByText('소현진')).toBeInTheDocument();
+    });
+  });
+
+  describe('합계', () => {
+    it('필터 결과의 인원과 총액을 보여준다', async () => {
+      render(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      // 3471.68 + 2629.30 + 2231.92 = 8332.90
+      expect(screen.getByText('$8,332.90')).toBeInTheDocument();
+      expect(screen.getByText('3명')).toBeInTheDocument();
+    });
+
+    it('필터를 걸면 합계도 따라 줄어든다', async () => {
+      const user = userEvent.setup();
+      render(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      await user.selectOptions(screen.getByLabelText('본부'), '경영본부');
+
+      // 남은 사람이 1명이면 그 행의 금액과 합계가 같은 값이 된다.
+      // 합계 행으로 범위를 좁히지 않으면 둘 다 매칭돼 단언이 모호해진다.
+      const footer = screen.getByText('합계').closest('tr');
+      expect(footer).not.toBeNull();
+      expect(within(footer as HTMLElement).getByText('$2,231.92')).toBeInTheDocument();
+      expect(within(footer as HTMLElement).getByText('1명')).toBeInTheDocument();
+    });
+  });
+
+  describe('위젯 상태', () => {
+    it('오류가 나면 메시지와 다시 시도를 보여준다', async () => {
+      vi.mocked(fetchDrilldown).mockRejectedValue(
+        new GasRequestError('INTERNAL_ERROR', '서버 처리 중 오류가 발생했습니다.'),
+      );
+      render(<UsageAnalysisPage />);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        '서버 처리 중 오류가 발생했습니다.',
+      );
+      expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
+    });
+
+    it('집계가 없으면 무엇을 해야 하는지 알려준다', async () => {
+      vi.mocked(fetchDrilldown).mockResolvedValue({ ...RESULT, people: [] });
+      render(<UsageAnalysisPage />);
+
+      expect(await screen.findByText(/사전 집계를 먼저 생성해주세요/)).toBeInTheDocument();
+    });
+  });
+});

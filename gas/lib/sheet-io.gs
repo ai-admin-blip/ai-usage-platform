@@ -150,3 +150,54 @@ function io_replaceBody(sheetName, rows) {
   sheet.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
   return rows.length;
 }
+
+/**
+ * 헤더 정의가 바뀌었으면 1행을 갱신하고 **본문을 비운다.**
+ *
+ * 본문을 지우는 이유: 열을 중간에 끼워 넣으면 기존 행의 값이 한 칸씩 밀려
+ * **직급 칸에 소속법인이 들어가는** 식으로 조용히 어긋난다. 틀린 데이터를 남기느니
+ * 비우고 다시 집계하는 편이 안전하다. 사전 집계 탭은 언제든 재생성할 수 있다.
+ *
+ * `io_ensureHeaders`와 나눠 둔 이유: 그쪽은 "처음 한 번만, 덮어쓰지 않음"이 핵심이라
+ * 정의가 바뀌어도 아무것도 하지 않는다. 그 동작에 기대는 호출처가 있어 섞으면 안 된다.
+ * @param {string} sheetName 탭 이름
+ * @param {string[]} headers 기대하는 헤더 배열
+ * @returns {{changed: boolean, clearedRows: number, before: string[]}} 처리 결과
+ * @throws {Error} 탭이 존재하지 않는 경우
+ */
+function io_upgradeHeaders(sheetName, headers) {
+  var sheet = ss_getSheet(sheetName);
+  var lastRow = sheet.getLastRow();
+  var lastCol = Math.max(sheet.getLastColumn(), headers.length);
+
+  var before = [];
+  if (lastRow > 0) {
+    var existing = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+    for (var c = 0; c < existing.length; c++) {
+      var name = lib_cleanText(existing[c]);
+      if (name !== '') before.push(name);
+    }
+  }
+
+  var isSame = before.length === headers.length;
+  if (isSame) {
+    for (var i = 0; i < headers.length; i++) {
+      if (before[i] !== headers[i]) {
+        isSame = false;
+        break;
+      }
+    }
+  }
+  if (isSame) return { changed: false, clearedRows: 0, before: before };
+
+  var clearedRows = Math.max(0, lastRow - 1);
+  if (clearedRows > 0) {
+    sheet.getRange(2, 1, clearedRows, lastCol).clearContent();
+  }
+  // 옛 헤더가 더 길었을 수 있으므로 1행 전체를 비운 뒤 새 헤더를 쓴다.
+  sheet.getRange(1, 1, 1, lastCol).clearContent();
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+  sheet.setFrozenRows(1);
+
+  return { changed: true, clearedRows: clearedRows, before: before };
+}
