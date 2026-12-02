@@ -1,7 +1,35 @@
 # CLAUDE.md
 
 Claude Code가 이 저장소에서 작업할 때 **항상 먼저 읽는 규칙 문서**.
+이 파일 하나로 작업을 이어받을 수 있게 쓴다 — 규칙(§0~§7) · 지금까지(§8) · 다음 할 일(§9) · 있는 것(§10).
 상세 설계는 `docs/` 참조. 시트 실제 구조는 `docs/04-sheet-spec.md`가 유일한 기준.
+
+---
+
+## 0. 빠른 시작 (새 환경·새 세션에서 가장 먼저)
+
+```bash
+npm ci                 # 의존성 (node 24 · npm 11)
+npm run verify         # lint + format:check + typecheck + test + gas:check  ← 커밋 전 필수
+npm run dev            # 로컬 개발 서버
+npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙여넣을 한 덩어리)
+```
+
+| 알아야 할 것       | 어디서 확인                                                                |
+| ------------------ | -------------------------------------------------------------------------- |
+| 배포된 웹          | https://ai-admin-blip.github.io/ai-usage-platform/                         |
+| 저장소             | `ai-admin-blip/ai-usage-platform` (public)                                 |
+| GAS 웹앱 URL       | GitHub 저장소 secret `VITE_GAS_URL` (로컬은 `.env.local`)                  |
+| 스프레드시트       | `AI_Management` — **ID는 저장소에 없다.** 시트 URL에서 확인 (§1 참고)      |
+| Apps Script 편집기 | 그 시트의 `확장 프로그램 → Apps Script`                                    |
+| 스크립트 속성      | `PASSWORD_PEPPER`, `KOREAEXIM_API_KEY` — **값은 어디에도 기록하지 않는다** |
+
+**작업 재개 순서**: 이 절 → §9(이어서 할 일) → §10(구현 지도) → `docs/03-roadmap.md`
+
+> **새 계정·새 기기로 옮겼다면** 코드는 `git clone`으로 전부 따라온다. 따라오지 않는 것은
+> 스크립트 속성 두 개와 GAS 배포뿐이고, 둘 다 **시트 쪽에 그대로 살아 있다**(저장소가 아니라
+> Google 계정에 붙어 있어서). 시트 접근 권한만 있으면 바로 이어진다.
+> 페퍼를 잃은 경우에만 전원 비밀번호 재발급이 필요하다.
 
 ---
 
@@ -99,7 +127,7 @@ Claude Code가 이 저장소에서 작업할 때 **항상 먼저 읽는 규칙 �
 │  ├─ services/              # 유스케이스
 │  └─ lib/                   # 공용 유틸
 └─ src/                      # React SPA
-   ├─ features/              # dashboard, usage, limits, licenses, exports, auth, me
+   ├─ features/              # auth, shell, dashboard, usage, currency (구현) / limits, licenses, exports, me (예정)
    ├─ components/            # 도메인 지식 없는 범용 UI
    ├─ hooks/
    ├─ api/                   # GAS 호출 래퍼
@@ -266,6 +294,7 @@ Claude Code가 이 저장소에서 작업할 때 **항상 먼저 읽는 규칙 �
 - Q-7 Claude Ent 키 형식 오류: 키 삭제됨. **재발급 시 `sk-ant-admin01-…` 확인**
 - Q-8 팀민트 Admin 키: **발급 가능** → 5개 구독 모두 API 수집 전제
 - Q-10 자동 생성 탭: **승인** — `_집계_월별`, `_집계_개인월별`, `_감사로그`, `_작업큐`, `_계정`, `_조직_본부매핑`
+  (이후 `_청구`·`_환율`이 추가됐다. **현재 목록은 §10.5가 기준**)
 - Q-5-1 본부 확정값 관리: **(A) `_조직_본부매핑` 탭에서 조합 단위 관리** (명부 `집계본부` 열은 100% 자동)
 - Q-17 마케팅사업본부(23명): **본부 축에서 `팀민트`로 합침** (2026-12-01 확정)
   명부 `소속법인`이 이미 팀민트라 법인 축은 자동으로 맞는다. `_조직_본부매핑`의 팀민트 행
@@ -409,4 +438,84 @@ Claude Code가 이 저장소에서 작업할 때 **항상 먼저 읽는 규칙 �
   (이 규칙 덕에 집계 탭 리더가 서비스에 있던 레이어 위반을 발견해 `repositories/`로 옮겼다.)
 - ⛔ `svc_refreshOrgMapping()`은 **삭제됨.** 수기 사전을 덮어쓰는 함수였다.
 
-> 작업 재개 시: 이 절 → `docs/03-roadmap.md` → `docs/04-sheet-spec.md` → `docs/05-org-mapping.md`
+> 작업 재개 시: 이 절 → **§10 구현 지도** → `docs/03-roadmap.md` → `docs/04-sheet-spec.md` → `docs/05-org-mapping.md`
+
+---
+
+## 10. 구현 지도 (2026-12-02 현재 — **있는 것을 다시 만들지 않기 위한 절**)
+
+### 10.1 서버 액션 32개 (`gas/main.gs`의 `ROUTES`)
+
+라우트에 `access`를 안 적으면 **기본이 관리자 전용**이다. 아래 구분이 그 결과다.
+
+| 범위                 | 액션                                                                                                            |
+| -------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 공개                 | `ping` `login`                                                                                                  |
+| 로그인한 모든 사용자 | `logout` `me` `changePassword` `myUsage`                                                                        |
+| 관리자 — 점검·설정   | `verifySheets` `setupAutoSheets` `checkOrgMapping` `listOrgMapping` `recentAudit`                               |
+| 관리자 — 계정        | `listAccounts` `createAccount` `resetPassword` `setAccountRole` `unlockAccount` `provisionEmployeeAccounts`     |
+| 관리자 — 조회        | `usageSummary` `spendByDivision` `spendBySubscription` `spendByModel` `spendByProduct` `spendTrend` `drilldown` |
+| 관리자 — 집계        | `rebuildRollups` `refreshMonth` `repairRollups` `rollupGaps` `rebuildAllRollups`                                |
+| 관리자 — 환율        | `exchangeRate` `collectExchangeRate` `backfillExchangeRates`                                                    |
+
+**화면이 아직 안 쓰는 액션**: `listAccounts` `createAccount` `resetPassword` `setAccountRole`
+`unlockAccount` `provisionEmployeeAccounts` `listOrgMapping` `recentAudit` `myUsage`
+→ **스텝 8·10은 백엔드가 이미 있고 화면만 없다.** 서버부터 쓰지 말고 라우트를 먼저 확인할 것.
+
+### 10.2 편집기에서 사람이 직접 부르는 진입점 (`debug_*` 25개)
+
+`npm run gas:bundle` 결과를 붙여넣고 **재배포한 뒤** 편집기 드롭다운에서 고른다.
+
+| 파일                    | 함수                                                                                                                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gas/debug.gs`          | `debug_connection` `debug_verifySheets` `debug_setupAutoSheets`                                                                                                                                |
+| `gas/debug-auth.gs`     | `debug_setupPepper` `debug_bootstrapAdmin` `debug_selfTestAuth` `debug_inspectAccounts` `debug_recentAudit` `debug_benchmarkPasswordHash`                                                      |
+| `gas/debug-rollup.gs`   | `debug_rebuildRollups(month)` `debug_rebuildAllRollups` **`debug_repairRollups`** `debug_installRollupTrigger` `debug_inspectSummary(month)` `debug_inspectUsageMonths` `debug_upgradeHeaders` |
+| `gas/debug-exchange.gs` | `debug_verifyExchangeApi` `debug_backfillExchangeRates` `debug_installExchangeTrigger` `debug_inspectExchangeRates`                                                                            |
+| `gas/debug-inspect.gs`  | `debug_checkOrgMapping` `debug_inspectOrgMapping` `debug_inspectMembers` `debug_inspectUsage` `debug_inspectApiConfig`                                                                         |
+
+> ⚠️ `debug_upgradeHeaders()`는 **헤더가 바뀐 탭의 본문을 비운다.** 그래야 중간에 열이
+> 끼어들었을 때 모든 행이 한 칸씩 밀리는 사고를 막는다. 비운 뒤에는 반드시
+> `debug_repairRollups()`로 다시 채운다 — 이 순서를 빠뜨려 개인 집계가 한 달만 남았었다.
+
+### 10.3 구현된 화면
+
+| 화면            | 파일                      | 상태                                |
+| --------------- | ------------------------- | ----------------------------------- |
+| 로그인·강제변경 | `src/features/auth/`      | ✅ 실제 로그인까지 검증             |
+| 대시보드        | `src/features/dashboard/` | ✅ KPI·추이·구성·구독 미터          |
+| 사용량 분석     | `src/features/usage/`     | ✅ 필터·정렬·재집계                 |
+| 통화 토글       | `src/features/currency/`  | ✅ USD/KRW 전환 (상단 고정)         |
+| 셸·좌측 네비    | `src/features/shell/`     | ✅ 검정 네비, 메뉴는 `nav-items.ts` |
+| 조직 매핑       | —                         | ⬜ 서버만 있음 (`listOrgMapping`)   |
+| 한도·라이선스   | —                         | ⬜ 스텝 8                           |
+| 내보내기        | —                         | ⬜ 스텝 9                           |
+| 임직원 포털     | —                         | ⬜ 스텝 10 (`myUsage`는 이미 있음)  |
+
+> §3의 폴더 구조는 **최종 목표**다. `limits` `licenses` `exports` `me` 폴더는 아직 없다.
+
+### 10.4 순수 계산 — `src/lib` (커버리지 98%, **계산을 새로 쓰기 전에 여기부터 본다**)
+
+| 파일                     | 역할                                                              |
+| ------------------------ | ----------------------------------------------------------------- |
+| `usage-metrics.ts`       | 한도 대비율·도입률·비중·전월 대비·USD→KRW 환산·월 범위            |
+| `format.ts`              | 금액·비율·개수 표기. **`null`을 `—`·`신규`로 바꾸는 유일한 자리** |
+| `person-filter.ts`       | 본부·부서·검색어 필터, 제품 비중, 인원수(이메일 기준 중복 제거)   |
+| `person-sort.ts`         | 표 정렬. 값 미상 행을 방향과 무관하게 뒤로                        |
+| `division-dictionary.ts` | 본부 사전 조회 (추론 아님 — 추론 방식은 폐기됨)                   |
+| `normalize.ts`           | 이메일·조직명·날짜 정규화                                         |
+| `password-policy.ts`     | 비밀번호 규칙 (GAS `auth_checkPasswordPolicy`와 쌍)               |
+| `roles.ts`               | 역할 서열 (GAS `ROLE_RANK`와 쌍)                                  |
+
+### 10.5 시트 탭
+
+| 구분                                      | 탭                                                                          |
+| ----------------------------------------- | --------------------------------------------------------------------------- |
+| `setupAutoSheets`가 헤더를 기록 (7개)     | `_집계_월별` `_집계_개인월별` `_감사로그` `_작업큐` `_계정` `_환율` `_청구` |
+| 사람이 관리 — **코드가 헤더를 안 만든다** | `_조직_본부매핑` (본부 사전. 구조 검증만 한다)                              |
+| 수기·수집 대상                            | 명부 2개 · 구독별 사용량 탭 · `API연동` · `요약` · `시트_내보내기`          |
+
+**코드는 탭을 새로 만들지 않는다.** 없으면 `missing`으로 돌려주고 사람이 만든다. 탭을
+자동 생성하면 오타 난 탭 이름이 조용히 새 탭으로 생겨 원본이 비어 보이기 때문이다.
+
+**실제 열 구조의 유일한 기준은 `docs/04-sheet-spec.md`다.** 코드에서 열 위치를 추측하지 않는다.
