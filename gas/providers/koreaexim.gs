@@ -7,9 +7,13 @@
  * ("외부 API 구조를 추측해서 구현하지 않는다")에도 어긋난다.
  * 한국수출입은행은 정부 기관이 운영하는 공식 Open API이고 **매매기준율**을 제공한다.
  *
- * ⚠️ **응답 구조 미검증 (2026-12-02).** 아래는 공개 예제에서 확인한 형태다.
- *    키를 받은 뒤 `debug_verifyExchangeApi()`로 **실제 응답을 찍어 확인한 다음**
- *    이 주석을 지운다. `docs/02-data-model.md` V-9 참조.
+ * **응답 구조 확인 완료 (2026-12-02)** — `debug_verifyExchangeApi()`로 실제 응답을 찍어
+ * 아래 형태를 검증했다. USD 매매기준율 1,333.7 / 호스트 `oapi.koreaexim.go.kr`.
+ *
+ * ```json
+ * [{"result":1,"cur_unit":"AED","ttb":"359.48","tts":"366.75","deal_bas_r":"363.12",
+ *   "bkpr":"363","kftc_deal_bas_r":"363.12","cur_nm":"아랍에미리트 디르함"}, ...]
+ * ```
  *
  * 공식 명세에서 확인된 사항
  *   - 인증키 발급: https://www.koreaexim.go.kr/ir/HPHKIR020M01?apino=2&viewtype=C
@@ -18,12 +22,44 @@
  *     트리거 실패가 `_감사로그`에 남는 것이 유일한 단서다 (운영 런북 항목)
  *   - 고시는 **일 단위**라 실시간 시세와 다르다. 월 기준값으로는 그게 맞다
  *
- * 공개 예제에서 확인한 응답 형태 (미검증)
- *   - 응답은 통화별 객체의 **배열**이다
+ * 검증된 응답 형태
+ *   - 응답은 통화별 객체의 **배열**이다 (통화 수만큼 들어온다)
+ *   - `result`가 처리 결과 코드다. **1이 성공**
  *   - `cur_unit`이 통화 코드(`USD`), `deal_bas_r`이 매매기준율
- *   - 금액은 `"1,324.49"`처럼 **쉼표가 들어간 문자열**이다
- *   - **주말·공휴일에는 데이터가 없다** (빈 배열 또는 result 코드)
+ *   - 금액은 `"1,333.70"`처럼 **쉼표가 들어갈 수 있는 문자열**이다
+ *   - **주말·공휴일에는 데이터가 없다** (빈 배열)
  */
+
+/**
+ * 제공사 처리 결과 코드.
+ *
+ * `result`를 확인하는 이유: 인증 오류나 일일 한도 초과도 **같은 배열 형태**로 온다.
+ * 그걸 "USD 항목 없음"으로만 보면 날짜 문제로 오인해 **10일을 거슬러 올라가며
+ * 호출을 10번 낭비**한다. 코드를 보고 날짜 문제와 설정 문제를 가른다.
+ *
+ * 1만 실측으로 확인했고 나머지는 공개 자료 기준이라, 모르는 코드는 **설정 문제로
+ * 분류**해 사람이 보게 한다 — 조용히 재시도하는 것보다 낫다.
+ */
+var KOREAEXIM_RESULT = {
+  SUCCESS: 1,
+  BAD_DATA_CODE: 2,
+  BAD_AUTH_KEY: 3,
+  DAILY_LIMIT_EXCEEDED: 4,
+};
+
+/**
+ * 결과 코드를 사람이 읽을 사유로 바꾼다.
+ * @param {number} code `result` 값
+ * @returns {string} 사유 설명
+ */
+function provider_describeResultCode_(code) {
+  if (code === KOREAEXIM_RESULT.BAD_DATA_CODE) return 'DATA 코드 오류 (AP01 확인 필요)';
+  if (code === KOREAEXIM_RESULT.BAD_AUTH_KEY) {
+    return '인증키 오류 — 키가 틀렸거나 **2년 재동의가 만료**됐을 수 있습니다';
+  }
+  if (code === KOREAEXIM_RESULT.DAILY_LIMIT_EXCEEDED) return '일일 호출 한도(1,000회) 초과';
+  return '알 수 없는 결과 코드: ' + code;
+}
 
 /** 인증키를 담는 스크립트 속성 키. 시트 셀·코드에 두지 않는다 (CLAUDE.md 5절 1항). */
 var KOREAEXIM_KEY_PROPERTY = 'KOREAEXIM_API_KEY';
@@ -163,6 +199,18 @@ function provider_parseExchangeResponse_(text) {
       rateKrwPerUsd: null,
       reason: '해당 날짜에 고시 환율이 없음 (주말·공휴일)',
       isDateIssue: true,
+    };
+  }
+
+  // 오류 응답도 배열로 온다. 첫 항목의 `result`로 먼저 가른다.
+  var firstResult = parsed[0] && parsed[0].result;
+  if (typeof firstResult === 'number' && firstResult !== KOREAEXIM_RESULT.SUCCESS) {
+    return {
+      ok: false,
+      rateKrwPerUsd: null,
+      reason: provider_describeResultCode_(firstResult),
+      // 날짜를 바꿔도 같은 결과다. 거슬러 올라가지 않고 즉시 멈춘다.
+      isDateIssue: false,
     };
   }
 
