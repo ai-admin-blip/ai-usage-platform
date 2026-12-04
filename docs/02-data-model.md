@@ -238,6 +238,34 @@ export interface UsageProvider {
 | V-6 | **아티팩트 종류별** 지표 제공 여부                                  | 미제공 시 최소 단위는 `product`. 화면 문구도 그에 맞게 조정                   | ⬜   |
 | V-7 | ChatGPT 크레딧 → USD 환산 근거                                      | 기존 설정값(1100크레딧=$77)이 코드에서 미사용이었음. 실제 계약 기준 확인 필요 | ⬜   |
 
+### 2026-12-04 공식 문서 확인 결과
+
+| #    | 확인 사항                             | 결과                                                                                                   | 상태 |
+| ---- | ------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---- |
+| V-10 | Claude 멤버 조회 (이메일 ↔ `user_id`) | ✅ `GET /v1/organizations/users` — `id`·`email` 모두 반환. `limit` 최대 1,000, `after_id` 페이지네이션 | 🟡   |
+| V-11 | Claude 1인 한도 **조회**              | ✅ `GET /v1/organizations/spend_limits/effective` — 적용 한도 + 기간 내 사용액. **Enterprise 전용**    | 🟡   |
+| V-12 | Claude 1인 한도 **쓰기**              | ⚠️ `POST /v1/organizations/spend_limits` 존재하나 **Admin 키로 막힐 수 있음** (아래)                   | 🔴   |
+| V-13 | Claude 라이선스 해제                  | ✅ `DELETE /v1/organizations/users/{user_id}` — 조직에서 제거                                          | 🟡   |
+| V-14 | **ChatGPT 좌석 관리 API**             | ❌ **문서에 없다.** OpenAI Admin API는 _API Platform_ 조직용이고 ChatGPT 워크스페이스 좌석과 별개      | ✅   |
+
+- 🟡 = 문서로 확인, **실호출 미검증** (`debug_verifyAdminApi()`로 확인한다)
+- 금액 단위는 **최소 단위 문자열**이다 — _"non-negative integer decimal string in the minor
+  unit (cents for USD)"_. `"50000"`이 **$500.00**이다. 숫자로 바로 쓰면 100배 틀린다.
+  `amount`가 `null`이면 **무제한**이고 0이 아니다.
+- 사람은 **`user_id`로만** 가리킨다. 한도 API는 이메일을 받지 않으므로 멤버 목록으로
+  이메일↔ID 역색인을 먼저 만들어야 한다.
+- 호출 한도: 멤버 API 100회/분, 한도 API **60회/분**(8개 엔드포인트 공유).
+
+> **V-12 — 쓰기가 막혀 있을 수 있다.** 문서에 `spend_limits_admin_api_writes_not_enabled`
+> (403) 오류가 있고 설명이 *"cannot retrieve, set or delete spend limits with an Admin API
+> credential"*이다. 그래서 **쓰기 경로를 미리 구현하지 않았다.** `debug_verifyAdminApi()`가
+> 읽기만 시도해 상태 코드를 찍고, 403이면 콘솔에서 허용을 받아야 한다.
+
+> **V-14 — ChatGPT는 키 문제가 아니다.** OpenAI 문서: _"API Platform organization Admin keys
+> are separate from ChatGPT workspace Admin keys created in Admin Console."_ 좌석·멤버
+> 관리 API는 공개 문서에 없다. Compliance API·SCIM도 해당 문서들에 없다.
+> → **ChatGPT 2종(Enterprise·Business)은 수기 유지.** 추측 구현하지 않는다.
+
 > **원칙**: 검증되지 않은 엔드포인트는 구현하지 않는다. 확인 전까지 해당 구독은 `ingest_mode='csv'`로 둔다.
 >
 > 환율은 **방어적 파싱 + 진단 함수**로 먼저 구현했다. 실패해도

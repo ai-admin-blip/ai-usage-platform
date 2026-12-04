@@ -15,14 +15,14 @@ npm run dev            # 로컬 개발 서버
 npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙여넣을 한 덩어리)
 ```
 
-| 알아야 할 것       | 어디서 확인                                                                |
-| ------------------ | -------------------------------------------------------------------------- |
-| 배포된 웹          | https://ai-admin-blip.github.io/ai-usage-platform/                         |
-| 저장소             | `ai-admin-blip/ai-usage-platform` (public)                                 |
-| GAS 웹앱 URL       | GitHub 저장소 secret `VITE_GAS_URL` (로컬은 `.env.local`)                  |
-| 스프레드시트       | `AI_Management` — **ID는 저장소에 없다.** 시트 URL에서 확인 (§1 참고)      |
-| Apps Script 편집기 | 그 시트의 `확장 프로그램 → Apps Script`                                    |
-| 스크립트 속성      | `PASSWORD_PEPPER`, `KOREAEXIM_API_KEY` — **값은 어디에도 기록하지 않는다** |
+| 알아야 할 것       | 어디서 확인                                                                                                 |
+| ------------------ | ----------------------------------------------------------------------------------------------------------- |
+| 배포된 웹          | https://ai-admin-blip.github.io/ai-usage-platform/                                                          |
+| 저장소             | `ai-admin-blip/ai-usage-platform` (public)                                                                  |
+| GAS 웹앱 URL       | GitHub 저장소 secret `VITE_GAS_URL` (로컬은 `.env.local`)                                                   |
+| 스프레드시트       | `AI_Management` — **ID는 저장소에 없다.** 시트 URL에서 확인 (§1 참고)                                       |
+| Apps Script 편집기 | 그 시트의 `확장 프로그램 → Apps Script`                                                                     |
+| 스크립트 속성      | `PASSWORD_PEPPER`, `KOREAEXIM_API_KEY`, `CLAUDE_*_ADMIN_KEY` 3개 — **값은 어디에도 기록하지 않는다** (§9.3) |
 
 **작업 재개 순서**: 이 절 → §9(이어서 할 일) → §10(구현 지도) → `docs/03-roadmap.md`
 
@@ -395,6 +395,26 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
   개인 집계에 행을 만들면서(Q-21) **좌석 보유자 전원이 섞여 들어가고 있었다.**
   요청수 0인 행을 제외한다. 단 요청수를 제공하지 않는 구독(Q-25)은 **판정하지 않고 센다** —
   전부 0이라 제외하면 인원이 0명이 된다. "안 썼다"가 아니라 "알 수 없다"이다.
+- Q-32 **ChatGPT 좌석은 API로 관리할 수 없다** (2026-12-04 공식 문서 확인)
+  키 문제가 아니다. OpenAI Admin API는 **API Platform 조직**용이고 ChatGPT 워크스페이스
+  좌석과 별개다 — 문서 원문: _"API Platform organization Admin keys are separate from
+  ChatGPT workspace Admin keys created in Admin Console."_ 좌석·멤버 관리 API는 공개
+  문서에 없고 Compliance API·SCIM도 해당 문서에 없다. → **ChatGPT 2종은 수기 유지.**
+  §7대로 추측 구현하지 않는다 (기존 GAS가 추측 구현이라 동작하지 않았던 바로 그 자리다).
+- Q-33 **Claude 한도 쓰기는 "있다"가 아니라 "확인 중"이다** (2026-12-04)
+  `POST /v1/organizations/spend_limits`는 존재하지만, 문서에
+  `spend_limits_admin_api_writes_not_enabled`(403) 오류가 있고 설명이 *"cannot retrieve,
+  set or delete spend limits with an Admin API credential"*이다. **Admin 키로는 막혀 있을
+  수 있다.** 그래서 쓰기 경로를 미리 짜지 않고 `debug_verifyAdminApi()`로 **읽기만 시도해
+  상태 코드를 찍는다.** 403이면 콘솔에서 허용을 받아야 한다.
+  금액은 **최소 단위 문자열**이다 — `"50000"`이 $500.00. 숫자로 바로 쓰면 100배 틀린다.
+  사람은 **`user_id`로만** 가리키므로 멤버 목록으로 이메일↔ID 역색인을 먼저 만든다.
+- Q-34 **권한 해제 ≠ 퇴사. 명부 이동은 퇴사일이 있을 때만** (2026-12-04 확정)
+  Enterprise를 쓰다 Team으로 옮긴 사람이 실제로 있다 — **권한은 해제됐지만 재직 중**이다.
+  권한 해제만 발생하면 **재직자 명부에 남기고 그 구독의 한도·라이선스 칸만 비운다.**
+  퇴사자 명부로 옮기는 것은 퇴사일이 있을 때뿐이고, 그때 `라이센스상태`는
+  **`해지됨`**이다(Q-23 유지). TRUE로 통일하지 않는 이유: 파서가 TRUE를 "부여"로 읽어
+  **해지된 좌석에도 요금이 계상된다.**
 
 ## 9. 이어서 할 일 (2026-12-04 종료 시점)
 
@@ -426,7 +446,7 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
 
 > ⚠️ **GAS는 "붙여넣기 ≠ 배포"다.** 코드를 고칠 때마다 `APP_VERSION`을 올리고 `ping`의
 > version으로 배포본 세대를 확인한다. 이걸 빠뜨려 "비밀번호가 틀렸다"·"서버 응답이
-> 기대한 형태가 아닙니다"로 보이는 증상으로 두 번 돌았다. 현재 코드는 **0.13.0**.
+> 기대한 형태가 아닙니다"로 보이는 증상으로 두 번 돌았다. 현재 코드는 **0.14.0**.
 
 ### 9.3 🙋 다음 작업 — 사용자
 
@@ -467,7 +487,7 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
 
 #### (2) 번들 교체 + 재배포 후 편집기에서
 
-`dist/gas-bundle.gs` (**8,660줄 · `APP_VERSION 0.13.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
+`dist/gas-bundle.gs` (**9,131줄 · `APP_VERSION 0.14.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
 
 | 순서 | 함수                           | 목적                                                                     |
 | ---- | ------------------------------ | ------------------------------------------------------------------------ |
@@ -476,6 +496,10 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
 | 3    | `debug_rebuildAllRollups()`    | **다시 돌린다** — Q-24로 ChatGPT Ent 비용 출처가 바뀌어 전 달이 달라진다 |
 | 4    | `debug_inspectSummary()`       | 합계 확인 (환율 출처가 함께 찍힌다)                                      |
 | 5    | `debug_inspectExchangeRates()` | `_환율` 탭 커버리지 확인 (12월 수집 여부)                                |
+| 6    | **`debug_verifyAdminApi()`**   | 🔴 Admin API가 **실제로 무엇이 되는지** 확인 (아무것도 바꾸지 않는다)    |
+
+> **6번 전에 스크립트 속성을 먼저 넣어야 한다** — §9.3(3) 참고. 속성이 없으면
+> 그 구독을 건너뛰고 "속성이 없습니다"만 찍는다.
 
 > **2·3번을 다시 도는 이유**: ChatGPT Enterprise가 후결제 → 선결제로 바뀌었다(Q-24).
 > 사용량 탭의 크레딧 추정치가 비용에서 빠지고 좌석 요금이 그 자리에 들어가므로,
@@ -489,11 +513,29 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
 > `API연동`의 수기 셀만 읽었다. 그 셀이 비어 `(없음)`으로 찍혔을 뿐, 화면 환율은 멀쩡했을
 > 수 있다. 0.9.2에서 두 경로를 합쳤으므로 **재배포 후 로그가 출처까지 말해준다.**
 
-#### (3) ✅ 보안 — 해소됨 (2026-12-04)
+#### (3) 🔴 보안 — API 키가 다시 시트 셀에 들어왔다 (2026-12-04 2차)
 
-`API연동`의 `API키` 칸에 값이 들어 있던 것을 **비웠고 키 발급도 취소**했다.
-코드는 이 셀을 읽지 않으므로(키는 스크립트 속성에서만 읽는다) 기능 영향은 없다.
-스텝 5에서 키를 발급할 때는 **셀이 아니라 스크립트 속성에** 넣는다 (5절 1번).
+키를 재발급해 `API연동` 7행(B·D·F·H·J)에 넣었다. **§5.1 위반이다.** 같은 이유로
+12-04 오전에 비웠던 자리이고, 이번은 **Admin 키**라 더 위험하다 — 라이선스 부여·해제와
+한도 변경 권한을 가진다. 시트는 총무팀이 돌려 보고, 공유 설정이 한 번만
+"링크가 있는 모든 사용자"로 바뀌면 그 키로 전사 구독을 조작할 수 있다.
+
+**할 일**
+
+1. 아래 이름으로 **스크립트 속성**에 넣는다 (프로젝트 설정 → 스크립트 속성)
+
+   | 구독 그룹            | 속성 이름                          | `API연동` 셀 |
+   | -------------------- | ---------------------------------- | ------------ |
+   | Claude Enterprise    | `CLAUDE_ENT_ADMIN_KEY`             | B7           |
+   | Claude Team          | `CLAUDE_TEAM_ADMIN_KEY`            | D7           |
+   | Claude Team (팀민트) | `CLAUDE_TEAM_TEAMMINT_ADMIN_KEY`   | F7           |
+   | ChatGPT 2종          | — (Q-32: API로 할 수 있는 게 없다) | H7·J7        |
+
+2. **셀을 비운다.** 코드는 이 셀을 읽지 않으므로 기능 영향이 없다.
+3. **재발급을 권한다.** 셀을 지워도 **시트 버전 기록에 남는다.**
+
+> ChatGPT 키 2개는 둘 자리가 없다 — Q-32대로 좌석 관리 API가 없어 코드가 쓸 데가 없다.
+> 보관할 이유가 없으면 **폐기**하는 쪽이 노출면을 줄인다.
 
 #### (4) ⚠️ 계약 좌석수와 명부 좌석이 어긋난다 (2026-12-04 실측)
 
@@ -681,18 +723,19 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
 `unlockAccount` `provisionEmployeeAccounts` `listOrgMapping` `recentAudit` `myUsage`
 → **스텝 8·10은 백엔드가 이미 있고 화면만 없다.** 서버부터 쓰지 말고 라우트를 먼저 확인할 것.
 
-### 10.2 편집기에서 사람이 직접 부르는 진입점 (`debug_*` 26개)
+### 10.2 편집기에서 사람이 직접 부르는 진입점 (`debug_*` 27개)
 
 `npm run gas:bundle` 결과를 붙여넣고 **재배포한 뒤** 편집기 드롭다운에서 고른다.
 
-| 파일                    | 함수                                                                                                                                                                                           |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gas/debug.gs`          | `debug_connection` `debug_verifySheets` `debug_setupAutoSheets`                                                                                                                                |
-| `gas/debug-auth.gs`     | `debug_setupPepper` `debug_bootstrapAdmin` `debug_selfTestAuth` `debug_inspectAccounts` `debug_recentAudit` `debug_benchmarkPasswordHash`                                                      |
-| `gas/debug-rollup.gs`   | `debug_rebuildRollups(month)` `debug_rebuildAllRollups` **`debug_repairRollups`** `debug_installRollupTrigger` `debug_inspectSummary(month)` `debug_inspectUsageMonths` `debug_upgradeHeaders` |
-| `gas/debug-prepaid.gs`  | **`debug_inspectPrepaidSeats(month)`** — 좌석·금액·계약 대조·`부여월` 읽힌 건수                                                                                                                |
-| `gas/debug-exchange.gs` | `debug_verifyExchangeApi` `debug_backfillExchangeRates` `debug_installExchangeTrigger` `debug_inspectExchangeRates`                                                                            |
-| `gas/debug-inspect.gs`  | `debug_checkOrgMapping` `debug_inspectOrgMapping` `debug_inspectMembers` `debug_inspectUsage` `debug_inspectApiConfig`                                                                         |
+| 파일                     | 함수                                                                                                                                                                                           |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gas/debug.gs`           | `debug_connection` `debug_verifySheets` `debug_setupAutoSheets`                                                                                                                                |
+| `gas/debug-auth.gs`      | `debug_setupPepper` `debug_bootstrapAdmin` `debug_selfTestAuth` `debug_inspectAccounts` `debug_recentAudit` `debug_benchmarkPasswordHash`                                                      |
+| `gas/debug-rollup.gs`    | `debug_rebuildRollups(month)` `debug_rebuildAllRollups` **`debug_repairRollups`** `debug_installRollupTrigger` `debug_inspectSummary(month)` `debug_inspectUsageMonths` `debug_upgradeHeaders` |
+| `gas/debug-prepaid.gs`   | **`debug_inspectPrepaidSeats(month)`** — 좌석·금액·계약 대조·`부여월` 읽힌 건수                                                                                                                |
+| `gas/debug-admin-api.gs` | 🔴 **`debug_verifyAdminApi`** — 멤버·한도 조회가 실제로 되는지. **아무것도 바꾸지 않는다**                                                                                                     |
+| `gas/debug-exchange.gs`  | `debug_verifyExchangeApi` `debug_backfillExchangeRates` `debug_installExchangeTrigger` `debug_inspectExchangeRates`                                                                            |
+| `gas/debug-inspect.gs`   | `debug_checkOrgMapping` `debug_inspectOrgMapping` `debug_inspectMembers` `debug_inspectUsage` `debug_inspectApiConfig`                                                                         |
 
 > ⚠️ `debug_upgradeHeaders()`는 **헤더가 바뀐 탭의 본문을 비운다.** 그래야 중간에 열이
 > 끼어들었을 때 모든 행이 한 칸씩 밀리는 사고를 막는다. 비운 뒤에는 반드시
