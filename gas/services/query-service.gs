@@ -57,17 +57,27 @@ function svc_getUsageSummary(payload) {
 
   // 활성 사용자는 행마다 집계돼 있어 단순 합산하면 중복된다. 개인 집계 탭에서 센다.
   var people = repo_readPersonRollup(svc_withMonth_(filter, month));
-  var activeEmails = {};
-  for (var p = 0; p < people.length; p++) activeEmails[people[p].email] = true;
 
-  // 구독(=등급)별 활성 사용자. Claude Team·ChatGPT Business는 프리미엄·스탠다드를
-  // 나눠 봐야 하는데, 좌석수가 등급별로 따로 관리되므로 사용 인원도 같은 축으로 세야
-  // 도입률이 맞는다. 합쳐 세면 프리미엄 좌석을 스탠다드 사용자가 채운 것처럼 보인다.
+  /*
+    **좌석만 있고 안 쓴 사람은 활성 사용자가 아니다.** 카드가 "해당 월에 실제 사용 기록이
+    있는 인원"이라고 말하는데, 선결제 좌석 요금이 개인 집계에 행을 만들면서(Q-21) 좌석
+    보유자 전원이 섞여 들어가고 있었다.
+
+    요청수를 제공하지 않는 구독(Q-25)은 **판정하지 않고 센다.** 그쪽은 요청수가 늘 0이라
+    제외하면 전원이 빠져 인원이 0명이 된다 — "안 썼다"가 아니라 "알 수 없다"이다.
+  */
+  var activeEmails = {};
   var activeBySubscription = {};
-  for (var a = 0; a < people.length; a++) {
-    var subKey = people[a].subscriptionKey;
+  for (var p = 0; p < people.length; p++) {
+    if (svc_reportsRequests_(people[p].subscriptionKey) && people[p].requests === 0) continue;
+
+    activeEmails[people[p].email] = true;
+
+    // 구독(=등급)별로도 센다. 좌석수가 등급별로 따로 관리되므로 사용 인원도 같은 축이어야
+    // 도입률이 맞는다. 합쳐 세면 프리미엄 좌석을 스탠다드 사용자가 채운 것처럼 보인다.
+    var subKey = people[p].subscriptionKey;
     if (!activeBySubscription[subKey]) activeBySubscription[subKey] = {};
-    activeBySubscription[subKey][people[a].email] = true;
+    activeBySubscription[subKey][people[p].email] = true;
   }
 
   var seatTotal = 0;

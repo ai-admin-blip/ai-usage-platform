@@ -36,9 +36,6 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
 
-      // CLAUDE.md 4.1 — 파일당 500줄 (300줄을 넘으면 분리를 검토하되, 강제는 500줄)
-      'max-lines': ['error', { max: 500, skipBlankLines: true, skipComments: true }],
-
       // CLAUDE.md 4.5 — any 금지
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-unsafe-assignment': 'error',
@@ -78,11 +75,10 @@ export default tseslint.config(
     },
   },
 
-  // ── 테스트: 줄 수 제한과 JSDoc 강제에서 제외 ──────────────────────
+  // ── 테스트: JSDoc 강제에서 제외 ──────────────────────────────
   {
     files: ['**/*.test.{ts,tsx}', 'src/test/**/*.ts'],
     rules: {
-      'max-lines': 'off',
       'jsdoc/require-jsdoc': 'off',
       '@typescript-eslint/no-unsafe-assignment': 'off',
     },

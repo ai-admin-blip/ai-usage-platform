@@ -114,6 +114,9 @@ function svc_buildPrepaidSeats(month, context, summary) {
   var seats = [];
   var skipped = [];
   var notHeld = [];
+  // 공유 계정은 계정 단위로 접는다. 키는 `구독키 + 계정이메일`.
+  var sharedSeats = {};
+  var seatConflicts = [];
   var emails = Object.keys(context.employees);
 
   for (var e = 0; e < emails.length; e++) {
@@ -150,7 +153,7 @@ function svc_buildPrepaidSeats(month, context, summary) {
         continue;
       }
 
-      seats.push({
+      var personSeat = {
         subscriptionKey: seat.subscriptionKey,
         email: emails[e],
         name: employee.name,
@@ -159,9 +162,31 @@ function svc_buildPrepaidSeats(month, context, summary) {
         division: division,
         department: lib_cleanText(org.department, '미지정'),
         seatUsd: seatUsd,
-      });
+      };
+
+      /*
+        공유 계정 구독(Q-1)은 **좌석의 단위가 사람이 아니라 계정**이다.
+        ChatGPT Enterprise는 그룹계정 48개를 152명이 나눠 쓴다. 사람마다 한 좌석으로 세면
+        152석 × $33 = $5,016/월이 되는데 실제 청구는 48석 $1,584다 — **3배가 부풀었다.**
+        인원수도 같은 이유로 152명으로 나왔다.
+
+        그래서 계정 단위로 접고, 귀속 대상은 사용량과 **같은 규칙**으로 정한다
+        (`svc_resolveAccountOwner` — 혼자 쓰면 그 사람, 여럿이 쓰면 `공용:<계정>`).
+        금액과 사용량이 서로 다른 사람에게 붙으면 한 행이 두 행으로 갈라진다.
+      */
+      var sub = config_findSubscription(seat.subscriptionKey);
+      if (sub && sub.isSharedAccount) {
+        svc_collectSharedSeat_(sharedSeats, seatConflicts, personSeat, seat, context.accountIndex);
+        continue;
+      }
+
+      seats.push(personSeat);
     }
   }
+
+  // 계정 단위로 접힌 좌석을 합류시킨다.
+  var sharedKeys = Object.keys(sharedSeats);
+  for (var k = 0; k < sharedKeys.length; k++) seats.push(sharedSeats[sharedKeys[k]]);
 
   return {
     seats: seats,
@@ -169,6 +194,55 @@ function svc_buildPrepaidSeats(month, context, summary) {
     notStarted: notStarted,
     noContract: noContract,
     notHeld: notHeld,
+    seatConflicts: seatConflicts,
+  };
+}
+
+/**
+ * 공유 계정 좌석을 **계정 단위로** 모은다. 같은 계정이 두 번째로 오면 세지 않는다.
+ *
+ * 귀속 대상을 `svc_resolveAccountOwner`로 정하는 이유: 사용량도 같은 규칙으로 귀속된다.
+ * 좌석 요금만 다른 사람에게 붙이면 한 계정이 **두 행으로 갈라져** 인원수가 부풀고
+ * 금액과 요청수가 서로 다른 행에 들어간다.
+ *
+ * 같은 계정에 서로 다른 금액이 적혀 있으면 **먼저 본 값을 쓰고 충돌을 남긴다.** 합치면
+ * 청구에 없는 금액이 되고, 조용히 덮으면 어느 칸이 틀렸는지 사람이 알 수 없다.
+ * @param {Object} sharedSeats 계정별 좌석 누적 맵 (수정된다)
+ * @param {Object[]} conflicts 금액 충돌 기록 (수정된다)
+ * @param {Object} personSeat 사람 기준으로 만든 좌석
+ * @param {Object} seat 명부 좌석 (계정이메일을 담고 있다)
+ * @param {Object} accountIndex `svc_buildAccountIndex()` 결과
+ * @returns {void}
+ */
+function svc_collectSharedSeat_(sharedSeats, conflicts, personSeat, seat, accountIndex) {
+  var accountEmail = lib_normalizeEmail(seat.accountEmail);
+  var key = personSeat.subscriptionKey + ROLLUP_KEY_SEPARATOR + accountEmail;
+
+  var existing = sharedSeats[key];
+  if (existing) {
+    if (existing.seatUsd !== personSeat.seatUsd) {
+      conflicts.push({
+        subscriptionKey: personSeat.subscriptionKey,
+        accountEmail: accountEmail,
+        kept: existing.seatUsd,
+        found: personSeat.seatUsd,
+      });
+    }
+    return;
+  }
+
+  var owner = svc_resolveAccountOwner(accountEmail, accountIndex);
+  sharedSeats[key] = {
+    subscriptionKey: personSeat.subscriptionKey,
+    email: owner.email,
+    // 공유 계정이면 사람 이름 대신 계정을 쓴다 — 누구 것인지 데이터에 없다.
+    name: owner.isShared ? accountEmail : personSeat.name,
+    position: owner.isShared ? '-' : personSeat.position,
+    // 색인에 없는 계정은 조직을 모르므로 그 사람의 조직을 그대로 쓴다.
+    company: owner.company === undefined ? personSeat.company : owner.company,
+    division: owner.division === undefined ? personSeat.division : owner.division,
+    department: owner.department === undefined ? personSeat.department : owner.department,
+    seatUsd: personSeat.seatUsd,
   };
 }
 

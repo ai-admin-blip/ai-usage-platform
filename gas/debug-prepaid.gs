@@ -130,6 +130,20 @@ function debug_inspectPrepaidSeats(month) {
       );
     }
   }
+  if (result.seatConflicts.length > 0) {
+    // 한 그룹계정에 서로 다른 금액이 적힌 경우. 합치면 청구에 없는 금액이 된다.
+    Logger.log('⚠️ 같은 공유 계정에 금액이 다르게 적힘: ' + result.seatConflicts.length + '건');
+    for (var c = 0; c < Math.min(10, result.seatConflicts.length); c++) {
+      Logger.log(
+        '   · ' +
+          result.seatConflicts[c].accountEmail +
+          ' — 쓴 값 $' +
+          result.seatConflicts[c].kept +
+          ' / 다른 칸 $' +
+          result.seatConflicts[c].found,
+      );
+    }
+  }
   if (result.skipped.length > 0) {
     // 명부 `한도`가 비면 이제 `API연동` 기본 단가로 폴백하므로, 여기 남는 것은
     // `무제한`처럼 금액으로 읽을 수 없는 값이거나 기본 단가조차 없는 구독이다.

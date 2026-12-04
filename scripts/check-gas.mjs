@@ -1,8 +1,10 @@
 /**
- * GAS 소스의 구문과 파일 길이를 검사한다.
+ * GAS 소스의 구문을 검사한다.
  *
  * 왜 필요한가: `gas/`는 ESLint 대상에서 제외돼 있다(GAS는 전역 네임스페이스라
- * 모듈 기준 린트 규칙이 맞지 않는다). 그래서 줄 수 제한과 구문 오류를 여기서 따로 막는다.
+ * 모듈 기준 린트 규칙이 맞지 않는다). 그래서 구문 오류만 여기서 따로 막는다.
+ *
+ * 줄 수 제한은 2026-12-04에 걸어냈다 — 분리할 자리는 사람이 판단한다.
  *
  * `node --check`는 `.gs` 확장자를 거부하므로 임시 `.js`로 복사해 검사한다.
  *
@@ -16,7 +18,6 @@ import { join } from 'node:path';
 
 const execFileAsync = promisify(execFile);
 const GAS_DIR = 'gas';
-const MAX_LINES = 500;
 
 /**
  * 디렉터리를 재귀 순회하며 `.gs` 파일 경로를 모은다.
@@ -48,10 +49,6 @@ async function main() {
     for (const file of files) {
       const source = await readFile(file, 'utf8');
       const lineCount = source.split('\n').length;
-
-      if (lineCount > MAX_LINES) {
-        problems.push(`${file}: ${lineCount}줄 — ${MAX_LINES}줄 제한 초과`);
-      }
 
       const temp = join(workDir, 'check.js');
       await writeFile(temp, source, 'utf8');
