@@ -71,6 +71,7 @@ function svc_getUsageSummary(payload) {
   }
 
   var seatTotal = 0;
+  var seatAssignedTotal = 0;
   var subscriptions = [];
   for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
     // 탭이 선택돼 있으면 그 그룹의 구독만 좌석·한도에 반영한다.
@@ -80,6 +81,12 @@ function svc_getUsageSummary(payload) {
     var described = repo_describeSubscriptionSeatTotal(SUBSCRIPTIONS[i].key, apiConfig);
     var seats = described.seatTotal;
     if (seats !== null) seatTotal += seats;
+
+    // 도입률의 분모는 **배정된 좌석**이다. 할당 항목이 없는 구독(등급별)은 계약 좌석으로
+    // 되돌아간다 — 그 경우 둘이 같은 값이라 분모가 바뀌지 않는다.
+    var assigned = repo_getSubscriptionSeatAssigned(SUBSCRIPTIONS[i].key, apiConfig);
+    seatAssignedTotal += assigned === null ? seats || 0 : assigned;
+
     subscriptions.push({
       key: SUBSCRIPTIONS[i].key,
       groupKey: SUBSCRIPTIONS[i].groupKey,
@@ -89,6 +96,8 @@ function svc_getUsageSummary(payload) {
       tier: SUBSCRIPTIONS[i].tier,
       billingMode: SUBSCRIPTIONS[i].billingMode,
       seatTotal: seats,
+      // 할당 좌석수. 항목이 없는 구독은 null이고, 화면은 계약 좌석을 분모로 쓴다.
+      seatAssigned: assigned,
       // 좌석수를 못 찾은 이유. 화면이 `0석`과 `설정 없음`을 구분해 보여준다.
       seatReason: described.reason,
       activeUserCount: svc_countKeys_(activeBySubscription[SUBSCRIPTIONS[i].key] || {}),
@@ -110,6 +119,9 @@ function svc_getUsageSummary(payload) {
     requests: totals.requests,
     activeUserCount: svc_countKeys_(activeEmails),
     seatTotal: seatTotal,
+    // KPI 도입률의 분모. 계약 좌석이 아니라 **배정된 좌석**이다 — 아직 아무에게도 주지
+    // 않은 여유분을 분모에 넣으면 "배정받고 안 쓰는 사람"과 섞여 어느 쪽인지 알 수 없다.
+    seatAssignedTotal: seatAssignedTotal,
     overLimitCount: svc_countOverLimit_(people),
     exchangeRateKrwPerUsd: exchangeRate.rateKrwPerUsd,
     // 어느 달 환율인지 함께 준다. 편집기 진단 로그가 `(없음)`의 **이유**를 말할 수 있어야
@@ -119,6 +131,20 @@ function svc_getUsageSummary(payload) {
     // Q-9: 실청구는 표시 전용이며 위 계산 어디에도 쓰이지 않는다.
     billing: repo_summarizeBilling(month),
   };
+}
+
+/**
+ * 그 구독이 요청수를 제공하는지.
+ *
+ * 등급을 가리지 못한 행은 **그룹 키**로 들어오므로 구독 키로 먼저 찾고, 없으면 그룹으로
+ * 본다 (`config_groupDetailAxes`가 그룹 안의 구독을 OR로 합친다).
+ * @param {string} subscriptionKey 구독 키 또는 그룹 키
+ * @returns {boolean} 요청수를 제공하면 true
+ */
+function svc_reportsRequests_(subscriptionKey) {
+  var sub = config_findSubscription(subscriptionKey);
+  if (sub) return sub.detailAxes.requests;
+  return config_groupDetailAxes(subscriptionKey).requests;
 }
 
 /**
@@ -324,6 +350,16 @@ function svc_getDrilldown(payload) {
   for (var p = 0; p < people.length; p++) {
     var personKey = people[p].subscriptionKey + ROLLUP_KEY_SEPARATOR + people[p].email;
     people[p].previousSpendUsd = previousSpend[personKey] || 0;
+    /*
+      "좌석은 있는데 그 달에 안 썼다"를 **서버가 판정한다.** 선결제 구독은 좌석 요금이
+      금액으로 들어가므로 요청수가 0인 행이 정상적으로 생긴다 (Q-21).
+
+      요청수를 제공하지 않는 구독(ChatGPT Enterprise, Q-25)은 **판정하지 않는다.**
+      그쪽은 요청수가 늘 0이라 `requests === 0`만 보면 전원이 미사용으로 찍힌다.
+      이 판단에 레지스트리가 필요해 프론트가 아니라 여기서 정한다.
+    */
+    people[p].isUnused =
+      svc_reportsRequests_(people[p].subscriptionKey) && people[p].requests === 0;
   }
 
   return {

@@ -60,6 +60,8 @@ const SUMMARY: UsageSummary = {
   requests: 179441,
   activeUserCount: 333,
   seatTotal: 564,
+  // 배정 좌석 합계 — claude-ent가 420→407이라 13석 적다.
+  seatAssignedTotal: 551,
   overLimitCount: 115,
   exchangeRateKrwPerUsd: 1324.49,
   subscriptions: [
@@ -72,6 +74,8 @@ const SUMMARY: UsageSummary = {
       tier: 'none',
       billingMode: 'postpaid',
       seatTotal: 420,
+      // 계약 420석 중 실제 배정은 407석. 도입률의 분모는 이쪽이다.
+      seatAssigned: 407,
       seatReason: '',
       activeUserCount: 333,
       limitUsd: 50,
@@ -85,6 +89,8 @@ const SUMMARY: UsageSummary = {
       tier: 'premium',
       billingMode: 'prepaid',
       seatTotal: 25,
+      // 등급별 구독은 `API연동`에 할당 항목이 없어 계약 좌석으로 되돌아간다.
+      seatAssigned: null,
       seatReason: '',
       activeUserCount: 20,
       limitUsd: 125,
@@ -99,6 +105,7 @@ const SUMMARY: UsageSummary = {
       tier: 'standard',
       billingMode: 'prepaid',
       seatTotal: null,
+      seatAssigned: null,
       seatReason: '그룹 없음: `Claude Team Premium`',
       activeUserCount: 1,
       limitUsd: null,
@@ -152,7 +159,8 @@ describe('DashboardPage', () => {
       renderWithProviders(<DashboardPage />);
 
       expect(await screen.findByText('$18,298')).toBeInTheDocument();
-      expect(screen.getByText('333 / 564')).toBeInTheDocument();
+      // 분모는 **배정** 좌석(551)이다. 계약 564석으로 나누면 미배정 13석이 분모에 섮인다.
+      expect(screen.getByText('333 / 551')).toBeInTheDocument();
       // `333명`은 좌석 현황 표에도 나오므로 KPI 카드 안으로 좁혀 본다.
       const activeCard = screen.getByText('활성 사용자').closest('div');
       expect(activeCard).not.toBeNull();
@@ -162,15 +170,15 @@ describe('DashboardPage', () => {
     it('도입률을 계산해 보여준다', async () => {
       renderWithProviders(<DashboardPage />);
 
-      // 333/564 = 59.0%
-      expect(await screen.findByText('도입률 59.0%')).toBeInTheDocument();
+      // 333/551 = 60.4% — 분모가 계약(564)이 아니라 배정 좌석이다.
+      expect(await screen.findByText('도입률 60.4%')).toBeInTheDocument();
     });
 
     it('한도 초과자 카드를 띄우지 않는다', async () => {
       // 선결제 구독에는 한도가 없어 전 구독 합산 초과자는 뜻이 없다.
       renderWithProviders(<DashboardPage />);
 
-      await screen.findByText('도입률 59.0%');
+      await screen.findByText('도입률 60.4%');
       expect(screen.queryByText('한도 초과자')).not.toBeInTheDocument();
     });
 
@@ -258,10 +266,24 @@ describe('DashboardPage', () => {
 
       const row = screen.getByRole('row', { name: /Claude Team Premium/ });
       expect(within(row).getByText('프리미엄')).toBeInTheDocument();
-      expect(within(row).getByText('25석')).toBeInTheDocument();
       expect(within(row).getByText('20명')).toBeInTheDocument();
+      // 등급별 구독은 할당 항목이 없어 배정·계약이 둘 다 25석으로 같다.
+      expect(within(row).getAllByText('25석')).toHaveLength(2);
       // 20/25 = 80.0%
       expect(within(row).getByText('80.0%')).toBeInTheDocument();
+    });
+
+    it('계약 좌석과 배정 좌석을 나란히 보여준다', async () => {
+      // 둘의 차이(미배정 좌석)도 돈이 나가는 자리다. 한 칸만 보이면 도입률이 낮을 때
+      // 안 쓰는 사람 탓인지 안 나눠준 좌석 탓인지 가려진다.
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      const row = screen.getByRole('row', { name: /Claude Enterprise/ });
+      expect(within(row).getByText('407석')).toBeInTheDocument();
+      expect(within(row).getByText('420석')).toBeInTheDocument();
+      // 333/407 = 81.8% — 분모가 계약(420)이 아니라 배정 좌석이다.
+      expect(within(row).getByText('81.8%')).toBeInTheDocument();
     });
 
     it('좌석수를 못 찾으면 0석이 아니라 설정 없음으로 알린다', async () => {
@@ -270,7 +292,8 @@ describe('DashboardPage', () => {
       await screen.findByText('$18,298');
 
       const row = screen.getByRole('row', { name: /Claude Team Standard/ });
-      expect(within(row).getByText('설정 없음')).toBeInTheDocument();
+      // 배정·계약 두 칸 모두 설정 없음이다 (할당 항목이 없어 계약으로 되돌아가는데 그것도 없다).
+      expect(within(row).getAllByText('설정 없음')).toHaveLength(2);
       expect(within(row).queryByText('0석')).not.toBeInTheDocument();
       expect(screen.getByRole('note')).toHaveTextContent('API연동');
     });
@@ -454,15 +477,40 @@ describe('DashboardPage', () => {
       });
     });
 
-    it('미래 달은 선택지에 없다', async () => {
+    it('당월보다 미래 달은 선택지에 없다', async () => {
       renderWithProviders(<DashboardPage />);
       await screen.findByText('$18,298');
 
       const values = screen.getAllByRole('option').map((option) => option.getAttribute('value'));
-      const newest = values[0] ?? '';
-      // 선택지는 내림차순이며 첫 항목이 현재 선택된 달(기본값 = 전월)이다.
-      expect(newest.length).toBe(7);
-      expect(values.every((value) => (value ?? '') <= newest)).toBe(true);
+      const now = new Date();
+      const currentMonth = `${String(now.getFullYear())}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+      expect(values.every((value) => (value ?? '') <= currentMonth)).toBe(true);
+    });
+
+    it('당월도 고를 수 있다', async () => {
+      // 선택지의 최신 월까지 전월로 끊으면 **이번 달 집계를 아예 볼 수 없다.**
+      // 트리거가 당월을 매일 다시 집계하므로 데이터는 있다.
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      const now = new Date();
+      const currentMonth = `${String(now.getFullYear())}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const values = screen.getAllByRole('option').map((option) => option.getAttribute('value'));
+
+      expect(values).toContain(currentMonth);
+    });
+
+    it('기본 선택은 전월이다', async () => {
+      // 당월 1~2일에는 데이터가 거의 없어 빈 대시보드가 첫인상이 된다.
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      const now = new Date();
+      const previous = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const previousMonthValue = `${String(previous.getFullYear())}-${String(previous.getMonth() + 1).padStart(2, '0')}`;
+
+      expect(screen.getByLabelText<HTMLSelectElement>('조회 월').value).toBe(previousMonthValue);
     });
   });
 });

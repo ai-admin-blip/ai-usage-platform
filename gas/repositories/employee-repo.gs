@@ -17,6 +17,7 @@ var MEMBER_ORG_HEADERS = {
   POSITION: '직책',
   EMAIL: '사내이메일',
   EMPLOYMENT_TYPE: '고용형태',
+  JOINED_AT: '입사일',
 };
 
 /** 명부 1행의 그룹 헤더 이름 (탭마다 다르다). */
@@ -92,6 +93,15 @@ function repo_buildMemberRecord_(row, grouped, baseGroup, isActive) {
       department: lib_cleanText(io_cell(row, base[MEMBER_ORG_HEADERS.DEPARTMENT]), ''),
     },
     employmentType: lib_cleanText(io_cell(row, hr[MEMBER_ORG_HEADERS.EMPLOYMENT_TYPE]), '-'),
+    /*
+      입사월 (`YYYY-MM`). 없으면 null = "모름"이다.
+
+      왜 필요한가: 명부는 **지금 이 순간의 스냅샷**이라, 그대로 월별 좌석을 계상하면
+      10월 입사자도 7월 좌석 요금에 잡힌다. 입사월 이후인 달만 세야 과거 달 금액이 맞는다.
+      모를 때 좌석을 빼지 않는 이유: 빈 칸 하나가 **돈을 조용히 지운다.** 돈은 실제로
+      나갔을 가능성이 높으므로 남기고, 사람이 명부를 채우는 쪽이 맞다.
+    */
+    joinedMonth: lib_normalizeMonth(io_cell(row, hr[MEMBER_ORG_HEADERS.JOINED_AT])),
     isActive: isActive,
     seats: repo_buildSeats_(row, grouped, email),
   };

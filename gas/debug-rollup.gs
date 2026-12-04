@@ -470,6 +470,10 @@ function debug_inspectPrepaidSeats(month) {
   if (result.notStarted.length > 0) {
     Logger.log('· 아직 계약 전이라 제외: ' + result.notStarted.join(' / '));
   }
+  if (result.notJoined.length > 0) {
+    // 입사 전인 달에 좌석을 계상하면 과거 달 금액이 부풀어 오른다.
+    Logger.log('· 이 달에는 아직 입사 전이라 제외: ' + result.notJoined.length + '명');
+  }
   if (result.skipped.length > 0) {
     // 명부 `한도`가 비면 이제 `API연동` 기본 단가로 폴백하므로, 여기 남는 것은
     // `무제한`처럼 금액으로 읽을 수 없는 값이거나 기본 단가조차 없는 구독이다.

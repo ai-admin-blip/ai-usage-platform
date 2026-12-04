@@ -68,11 +68,38 @@ describe('filterPeople', () => {
 
   it('본부와 부서를 함께 적용한다', () => {
     const result = filterPeople(PEOPLE, {
+      ...EMPTY_PERSON_FILTER,
       division: '미래전략본부',
       department: '미래전략 2팀',
-      query: '',
     });
     expect(result.map((p) => p.name)).toEqual(['김웅지']);
+  });
+
+  describe('미사용 좌석 숨기기', () => {
+    const SEATS: PersonUsage[] = [
+      person({ email: 'used@thesmc.co.kr', name: '쓴사람', requests: 120 }),
+      person({ email: 'idle@thesmc.co.kr', name: '안쓴사람', requests: 0, isUnused: true }),
+      // 요청수를 제공하지 않는 구독은 서버가 판정하지 않아 `isUnused`가 없다 (Q-25).
+      person({ email: 'gpt@thesmc.co.kr', name: '판정불가', requests: 0 }),
+    ];
+
+    it('기본값은 전부 보여준다', () => {
+      // 선결제는 안 써도 좌석 요금이 나간다. 기본으로 숨기면 표 합계가 총액과 어긋난다.
+      const result = filterPeople(SEATS, EMPTY_PERSON_FILTER);
+      expect(result).toHaveLength(3);
+    });
+
+    it('켜면 서버가 미사용으로 판정한 행만 숨긴다', () => {
+      const result = filterPeople(SEATS, { ...EMPTY_PERSON_FILTER, hideUnused: true });
+      expect(result.map((p) => p.name)).toEqual(['쓴사람', '판정불가']);
+    });
+
+    it('판정하지 못한 행은 숨기지 않는다', () => {
+      // 요청수가 0이어도 `isUnused`가 없으면 "안 썼다"가 아니라 "알 수 없다"이다.
+      // 숨기면 합계가 조용히 줄어든다.
+      const result = filterPeople(SEATS, { ...EMPTY_PERSON_FILTER, hideUnused: true });
+      expect(result.map((p) => p.email)).toContain('gpt@thesmc.co.kr');
+    });
   });
 
   describe('검색', () => {

@@ -172,7 +172,18 @@ export function UsageTable({
                   <span className="usage-table__email">{person.email}</span>
                 </td>
                 <td>{person.position}</td>
-                <td>{subscriptionLabels.get(person.subscriptionKey) ?? person.subscriptionKey}</td>
+                <td>
+                  {subscriptionLabels.get(person.subscriptionKey) ?? person.subscriptionKey}
+                  {/*
+                    좌석은 있는데 그 달에 안 쓴 행. 선결제는 안 써도 요금이 나가므로
+                    행을 지우지 않고 표시만 한다 — 지우면 합계가 총액과 어긋난다.
+                  */}
+                  {person.isUnused === true && (
+                    <span className="usage-table__unused" title="좌석은 있으나 사용 기록이 없음">
+                      미사용
+                    </span>
+                  )}
+                </td>
                 {hasCustomLimit && (
                   <td className="usage-table__num">
                     {usage.state === 'unassigned' ? '미상' : formatMoney(usage.limitUsd)}

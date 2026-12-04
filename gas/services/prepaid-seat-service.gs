@@ -82,10 +82,12 @@ function svc_findContractStartMonth(sub, summary) {
  * 적게 잡힌다.** 개인 한도가 이미 "명부 → `API연동` 기본값" 순서로 풀리고 있어
  * (`svc_resolvePersonLimitUsd_`) 좌석 요금만 다른 규칙을 쓸 이유가 없다.
  * 기본 단가마저 없으면 그때는 `skipped`에 담아 **조용히 빠지지 않게** 한다.
+ * **입사 전인 달은 계상하지 않는다.** 명부가 현재 시점의 스냅샷이라 이 검사를 빼면
+ * 10월 입사자가 7월 좌석 요금에 잡힌다. 입사월을 모르면 빼지 않는다 (`joinedMonth` 주석).
  * @param {string} month `YYYY-MM`
  * @param {Object} context `svc_buildRollupContext_()` 결과
  * @param {Object} summary `repo_readSummary()` 결과
- * @returns {{seats: Object[], skipped: Object[], notStarted: string[], noContract: string[]}} 좌석과 제외 사유
+ * @returns {{seats: Object[], skipped: Object[], notStarted: string[], noContract: string[], notJoined: string[]}} 좌석과 제외 사유
  */
 function svc_buildPrepaidSeats(month, context, summary) {
   var prepaid = config_listPrepaidSubscriptions();
@@ -110,12 +112,20 @@ function svc_buildPrepaidSeats(month, context, summary) {
 
   var seats = [];
   var skipped = [];
+  var notJoined = [];
   var emails = Object.keys(context.employees);
 
   for (var e = 0; e < emails.length; e++) {
     var employee = context.employees[emails[e]];
     var org = employee.org;
     var division = repo_resolveDivision(org, context.dictionary).division;
+
+    // 입사 전인 달에는 좌석이 없다. 명부가 현재 스냅샷이라 이 검사를 빼면 10월 입사자가
+    // 7월 좌석 요금에 잡힌다. 입사월을 **모르면 빼지 않는다** — 빈 칸이 돈을 지우면 안 된다.
+    if (employee.joinedMonth && month < employee.joinedMonth) {
+      if (employee.seats.length > 0) notJoined.push(emails[e]);
+      continue;
+    }
 
     for (var s = 0; s < employee.seats.length; s++) {
       var seat = employee.seats[s];
@@ -144,7 +154,13 @@ function svc_buildPrepaidSeats(month, context, summary) {
     }
   }
 
-  return { seats: seats, skipped: skipped, notStarted: notStarted, noContract: noContract };
+  return {
+    seats: seats,
+    skipped: skipped,
+    notStarted: notStarted,
+    noContract: noContract,
+    notJoined: notJoined,
+  };
 }
 
 /**

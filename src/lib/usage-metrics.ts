@@ -346,3 +346,21 @@ export function resolveLatestMonth(now: Date = new Date()): string {
   const year = monthNumber === 0 ? now.getFullYear() - 1 : now.getFullYear();
   return `${String(year)}-${String(monthNumber === 0 ? 12 : monthNumber).padStart(2, '0')}`;
 }
+
+/**
+ * **당월**을 돌려준다. 조회 선택지의 가장 최근 월이다.
+ *
+ * `resolveLatestMonth()`(전월)와 나누는 이유: 전월은 **기본 선택값**으로 적절하지만
+ * (당월 1~2일에는 데이터가 거의 없어 빈 대시보드가 첫인상이 된다), 선택지에서까지
+ * 당월을 빼면 **이번 달 집계를 아예 볼 수 없다.** 트리거가 당월을 매일 다시 집계하므로
+ * 데이터는 있다. 그래서 기본값은 전월로 두고 목록에는 당월까지 넣는다.
+ *
+ * `now`를 인자로 받는 이유: 월·연 경계 동작을 테스트로 고정하기 위함이다.
+ * @param now 기준 시각 (기본: 현재)
+ * @returns `YYYY-MM`
+ * @example
+ * resolveCurrentMonth(new Date(2026, 11, 4)); // '2026-12'
+ */
+export function resolveCurrentMonth(now: Date = new Date()): string {
+  return `${String(now.getFullYear())}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}

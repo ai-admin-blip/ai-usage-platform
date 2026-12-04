@@ -24,7 +24,7 @@ import {
 } from '../../lib/person-sort';
 import { refreshMonth } from '../../api/usage';
 import { MonthPicker } from '../dashboard/MonthPicker';
-import { resolveLatestMonth } from '../../lib/usage-metrics';
+import { resolveCurrentMonth, resolveLatestMonth } from '../../lib/usage-metrics';
 import { UsageFilters } from './UsageFilters';
 import { UsageTable } from './UsageTable';
 import './usage-analysis.css';
@@ -41,8 +41,11 @@ import './usage-analysis.css';
  */
 export function UsageAnalysisPage() {
   const { formatMoney, setRateMonth } = useCurrency();
-  const [latestMonth] = useState(resolveLatestMonth);
-  const [month, setMonth] = useState(latestMonth);
+  // 목록의 최신 월은 **당월**, 기본 선택값은 **전월**이다.
+  // 둘을 같은 값으로 두면 이번 달 집계를 아예 고를 수 없고, 둘 다 당월로 두면
+  // 달 초에 빈 대시보드가 첫인상이 된다.
+  const [latestMonth] = useState(resolveCurrentMonth);
+  const [month, setMonth] = useState(resolveLatestMonth);
   const [groupKey, setGroupKey] = useState('');
   const [filter, setFilter] = useState<PersonFilter>(EMPTY_PERSON_FILTER);
   const [sort, setSort] = useState<SortState>(DEFAULT_SORT);

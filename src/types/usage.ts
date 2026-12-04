@@ -25,6 +25,14 @@ export const subscriptionInfoSchema = z.object({
   /** 계약 좌석수. `API연동` 탭에서 못 찾으면 null */
   seatTotal: z.number().nullable(),
   /**
+   * **배정된** 좌석수. 도입률의 분모는 이쪽이다.
+   *
+   * 계약 420석 중 407석만 사람에게 줬다면 나머지 13석은 여유분이다. 계약 좌석으로 나누면
+   * "배정받고도 안 쓰는 사람"과 "아직 배정 안 한 좌석"이 한 숫자에 섞인다.
+   * 등급별 구독은 `API연동`에 할당 항목이 없어 `null`이고, 그때는 계약 좌석을 쓴다.
+   */
+  seatAssigned: z.number().nullable(),
+  /**
    * 좌석수를 못 찾은 이유. 찾았으면 빈 문자열.
    *
    * `0석`과 `설정을 못 찾음`은 전혀 다른 상황이라 화면에서 구분해 보여줘야 한다.
@@ -103,7 +111,10 @@ export const usageSummarySchema = z.object({
   previousSpendUsd: z.number(),
   requests: z.number(),
   activeUserCount: z.number(),
+  /** 계약 좌석 합계 (우리가 돈을 내는 좌석) */
   seatTotal: z.number(),
+  /** 배정된 좌석 합계. **도입률의 분모**는 이쪽이다 */
+  seatAssignedTotal: z.number(),
   overLimitCount: z.number(),
   /** 적용 환율 (원/달러). 타당한 값이 없으면 null */
   exchangeRateKrwPerUsd: z.number().nullable(),
@@ -184,6 +195,14 @@ export const personUsageSchema = z.object({
   limitUsd: z.number().nullable(),
   requests: z.number(),
   products: productSpendSchema,
+  /**
+   * 그 달에 **좌석은 있었으나 사용 기록이 없는** 행인지. 드릴다운 조회에만 담긴다.
+   *
+   * 선결제 구독은 좌석 요금이 금액으로 들어가 요청수 0인 행이 정상적으로 생긴다(Q-21).
+   * 서버가 판정하는 이유: 요청수를 제공하지 않는 구독(Q-25)은 늘 0이라 `requests === 0`만
+   * 보면 전원이 미사용으로 찍힌다. 그 구분에 레지스트리가 필요하다.
+   */
+  isUnused: z.boolean().optional(),
   /**
    * 전월 같은 구독의 사용액. 드릴다운 조회에만 담긴다.
    *

@@ -16,10 +16,22 @@ export type PersonFilter = {
   readonly department: string;
   /** 이름 또는 이메일 검색어 */
   readonly query: string;
+  /**
+   * 그 달에 사용 기록이 없는 좌석 보유자를 숨길지.
+   *
+   * 기본은 **보여주기**다. 선결제 구독은 안 써도 좌석 요금이 나가므로 그 행을 빼면
+   * 표 합계가 대시보드 총액과 어긋난다. 숨기기는 "돈 내고 안 쓰는 좌석"을 솎아낼 때만 쓴다.
+   */
+  readonly hideUnused: boolean;
 };
 
 /** 비어 있는 필터. */
-export const EMPTY_PERSON_FILTER: PersonFilter = { division: '', department: '', query: '' };
+export const EMPTY_PERSON_FILTER: PersonFilter = {
+  division: '',
+  department: '',
+  query: '',
+  hideUnused: false,
+};
 
 /**
  * 검색어를 비교 가능한 형태로 맞춘다.
@@ -50,6 +62,9 @@ export function filterPeople(people: readonly PersonUsage[], filter: PersonFilte
   return people.filter((person) => {
     if (filter.division !== '' && person.division !== filter.division) return false;
     if (filter.department !== '' && person.department !== filter.department) return false;
+    // `isUnused`는 서버가 판정한다. 없으면(옛 응답·요청수 미제공 구독) 숨기지 않는다 —
+    // 판정하지 못한 행을 숨기면 합계가 조용히 줄어든다.
+    if (filter.hideUnused && person.isUnused === true) return false;
     if (query === '') return true;
 
     return toSearchKey(person.name).includes(query) || toSearchKey(person.email).includes(query);

@@ -27,7 +27,14 @@ type KpiRowProps = {
 export function KpiRow({ summary }: KpiRowProps) {
   const { formatMoney } = useCurrency();
   const change = comparePeriods(summary.spendUsd, summary.previousSpendUsd);
-  const adoptionRate = calculateAdoptionRate(summary.activeUserCount, summary.seatTotal);
+  /*
+    도입률의 분모는 **배정된 좌석**이다 (계약 좌석이 아니다).
+    Claude Enterprise는 420석을 계약했지만 실제 배정은 407석이다. 계약 좌석으로 나누면
+    "배정받고도 안 쓰는 사람"과 "아직 아무에게도 안 준 좌석"이 한 숫자에 섞여,
+    도입률이 낮을 때 어느 쪽을 손봐야 하는지 알 수 없다.
+  */
+  const adoptionRate = calculateAdoptionRate(summary.activeUserCount, summary.seatAssignedTotal);
+  const hasSpareSeats = summary.seatTotal > summary.seatAssignedTotal;
 
   return (
     <div className="kpi-row">
@@ -51,9 +58,13 @@ export function KpiRow({ summary }: KpiRowProps) {
 
       <StatTile
         label="좌석 현황"
-        value={`${formatCount(summary.activeUserCount)} / ${formatCount(summary.seatTotal)}`}
+        value={`${formatCount(summary.activeUserCount)} / ${formatCount(summary.seatAssignedTotal)}`}
         secondary={`도입률 ${formatPercent(adoptionRate)}`}
-        hint="계약 좌석 대비 실제 사용 인원"
+        hint={
+          hasSpareSeats
+            ? `배정 좌석 대비 사용 인원 · 계약 ${formatCount(summary.seatTotal, '석')} 중 ${formatCount(summary.seatTotal - summary.seatAssignedTotal, '석')} 미배정`
+            : '배정 좌석 대비 실제 사용 인원'
+        }
       />
     </div>
   );

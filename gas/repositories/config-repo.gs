@@ -248,6 +248,28 @@ function repo_describeSubscriptionSeatTotal(subscriptionKey, apiConfig) {
 }
 
 /**
+ * 구독의 **할당 좌석수**를 돌려준다 (실제로 사람에게 배정된 시트 수).
+ *
+ * 계약 좌석수와 나누는 이유: 도입률의 분모는 **배정된 좌석**이어야 한다.
+ * Claude Enterprise는 420석을 계약했지만 실제 배정은 407석이고, 나머지 13석은
+ * 아직 아무에게도 주지 않은 여유분이다. 계약 좌석으로 나누면 "배정받고도 안 쓰는
+ * 사람"과 "아직 배정하지 않은 좌석"이 한 숫자에 섞여 어느 쪽 문제인지 알 수 없다.
+ *
+ * 등급별 구독(Claude Team 등)은 `API연동`에 할당 항목이 따로 없어 `null`이 된다.
+ * 그 경우 호출부가 계약 좌석수로 되돌아간다.
+ * @param {string} subscriptionKey 구독 레지스트리 키
+ * @param {Object} [apiConfig] 이미 읽어둔 설정
+ * @returns {number|null} 할당 좌석수. 항목이 없거나 못 찾으면 null
+ */
+function repo_getSubscriptionSeatAssigned(subscriptionKey, apiConfig) {
+  var sub = config_findSubscription(subscriptionKey);
+  if (!sub || !sub.seatAssignedItem) return null;
+
+  var found = repo_findConfigValue(sub.configGroup, sub.seatAssignedItem, apiConfig);
+  return found.found ? lib_parseNumber(found.value) : null;
+}
+
+/**
  * `시트_내보내기` 탭에서 공식 본부 목록과 대상 시트 URL을 읽는다.
  *
  * 이 목록이 **본부 자동 매칭의 정답지**다 (`docs/05-org-mapping.md`).

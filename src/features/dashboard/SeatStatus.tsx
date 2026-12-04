@@ -26,6 +26,10 @@ const TIER_LABEL: Record<SubscriptionInfo['tier'], string> = {
  * 좌석수가 `null`일 때 `0석`으로 찍지 않는 이유: `API연동`의 그룹 헤더가 한 글자만 달라져도
  * 조용히 못 찾는다. "좌석이 없다"와 "설정을 못 찾았다"가 화면에서 같아 보이면
  * 시트가 어긋난 줄 모른 채 0석을 사실로 믿게 된다.
+ *
+ * **배정 좌석과 계약 좌석을 나란히** 두는 이유: 도입률의 분모는 배정 좌석이지만, 둘의
+ * 차이(미배정 좌석)도 돈이 나가는 자리다. 한 칸만 보여주면 "도입률이 낮다"가 안 쓰는
+ * 사람 탓인지 안 나눠준 좌석 탓인지 가려지지 않는다.
  * @param props 컴포넌트 입력
  * @param props.subscriptions 구독 레지스트리 정보
  * @returns 좌석 현황 표
@@ -47,6 +51,9 @@ export function SeatStatus({ subscriptions }: SeatStatusProps) {
               사용 인원
             </th>
             <th scope="col" className="seat-status__num">
+              배정 좌석
+            </th>
+            <th scope="col" className="seat-status__num">
               계약 좌석
             </th>
             <th scope="col" className="seat-status__num">
@@ -56,13 +63,22 @@ export function SeatStatus({ subscriptions }: SeatStatusProps) {
         </thead>
         <tbody>
           {subscriptions.map((item) => {
-            const adoption = calculateAdoptionRate(item.activeUserCount, item.seatTotal ?? 0);
+            // 할당 항목이 없는 구독(등급별)은 계약 좌석으로 되돌아간다.
+            const assigned = item.seatAssigned ?? item.seatTotal;
+            const adoption = calculateAdoptionRate(item.activeUserCount, assigned ?? 0);
 
             return (
               <tr key={item.key}>
                 <th scope="row">{item.label}</th>
                 <td>{TIER_LABEL[item.tier]}</td>
                 <td className="seat-status__num">{formatCount(item.activeUserCount, '명')}</td>
+                <td className="seat-status__num">
+                  {assigned === null ? (
+                    <span className="seat-status__unknown">설정 없음</span>
+                  ) : (
+                    formatCount(assigned, '석')
+                  )}
+                </td>
                 <td className="seat-status__num">
                   {item.seatTotal === null ? (
                     <span className="seat-status__unknown">설정 없음</span>

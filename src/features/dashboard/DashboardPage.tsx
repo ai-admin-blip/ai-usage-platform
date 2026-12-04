@@ -5,7 +5,7 @@ import { TabBar, type TabItem } from '../../components/TabBar';
 import { fetchSpendBySubscription } from '../../api/usage';
 import { useAsyncData } from '../../hooks/use-async-data';
 import { formatMonthLabel } from '../../lib/format';
-import { resolveLatestMonth } from '../../lib/usage-metrics';
+import { resolveCurrentMonth, resolveLatestMonth } from '../../lib/usage-metrics';
 import { useCurrency } from '../currency/use-currency';
 import { KpiRow } from './KpiRow';
 import { MonthPicker } from './MonthPicker';
@@ -38,8 +38,11 @@ export function DashboardPage() {
   // 선택지의 기준점은 **마운트 시점에 한 번만** 정한다. 선택값에서 다시 계산하면
   // 월을 고를 때마다 목록이 밀려 더 최근 달이 사라진다.
   const { setRateMonth } = useCurrency();
-  const [latestMonth] = useState(resolveLatestMonth);
-  const [month, setMonth] = useState(latestMonth);
+  // 목록의 최신 월은 **당월**, 기본 선택값은 **전월**이다.
+  // 둘을 같은 값으로 두면 이번 달 집계를 아예 고를 수 없고, 둘 다 당월로 두면
+  // 달 초에 빈 대시보드가 첫인상이 된다.
+  const [latestMonth] = useState(resolveCurrentMonth);
+  const [month, setMonth] = useState(resolveLatestMonth);
   const [groupKey, setGroupKey] = useState('');
   const data = useDashboardData(month, groupKey);
 

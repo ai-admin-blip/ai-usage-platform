@@ -1,4 +1,4 @@
-import type { PersonFilter } from '../../lib/person-filter';
+import { EMPTY_PERSON_FILTER, type PersonFilter } from '../../lib/person-filter';
 import './usage-analysis.css';
 
 /** `UsageFilters`의 입력. */
@@ -76,11 +76,31 @@ export function UsageFilters({ filter, divisions, departments, onChange }: Usage
         />
       </label>
 
-      {(filter.division !== '' || filter.department !== '' || filter.query !== '') && (
+      {/*
+        기본은 **보여주기**다. 선결제 구독은 안 써도 좌석 요금이 나가므로 그 행을 빼면
+        표 합계가 대시보드 총액과 어긋난다. 숨기기는 "돈 내고 안 쓰는 좌석"을 솎아낼 때 쓴다.
+      */}
+      <label className="usage-filters__field usage-filters__field--toggle" htmlFor="usage-unused">
+        <span className="usage-filters__label">미사용 좌석</span>
+        <span className="usage-filters__checkbox">
+          <input
+            id="usage-unused"
+            type="checkbox"
+            checked={filter.hideUnused}
+            onChange={(event) => onChange({ ...filter, hideUnused: event.target.checked })}
+          />
+          <span>숨기기</span>
+        </span>
+      </label>
+
+      {(filter.division !== '' ||
+        filter.department !== '' ||
+        filter.query !== '' ||
+        filter.hideUnused) && (
         <button
           className="usage-filters__reset"
           type="button"
-          onClick={() => onChange({ division: '', department: '', query: '' })}
+          onClick={() => onChange(EMPTY_PERSON_FILTER)}
         >
           필터 초기화
         </button>
