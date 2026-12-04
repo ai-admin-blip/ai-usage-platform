@@ -11,6 +11,7 @@ import { KpiRow } from './KpiRow';
 import { MonthPicker } from './MonthPicker';
 import { SeatStatus } from './SeatStatus';
 import { SpendBreakdown } from './SpendBreakdown';
+import { BillingBreakdown } from './BillingBreakdown';
 import { SubscriptionMeters } from './SubscriptionMeters';
 import { useDashboardData } from './use-dashboard-data';
 import './dashboard.css';
@@ -156,6 +157,25 @@ export function DashboardPage() {
             <SubscriptionMeters
               subscriptions={data.summary.data?.subscriptions ?? []}
               rows={bySubscription.data ?? []}
+            />
+          </DataState>
+        </Panel>
+
+        {/*
+          실청구는 **집계와 나란히 두지 않는다** (Q-9·Q-44). 같은 막대에 섞으면 둘 중
+          어느 쪽이 계산에 쓰이는지 구분되지 않는다. 실청구는 표시 전용이다.
+        */}
+        <Panel title="실청구 (수기 입력)" description="`_청구` 탭 · 어떤 계산에도 쓰지 않는다">
+          <DataState
+            isLoading={data.summary.isLoading}
+            error={data.summary.error}
+            isEmpty={!(data.summary.data?.billing.hasData ?? false)}
+            emptyMessage="이 달 실청구가 아직 입력되지 않았습니다."
+            onRetry={data.summary.reload}
+          >
+            <BillingBreakdown
+              rows={data.summary.data?.billing.rows ?? []}
+              totalUsd={data.summary.data?.billing.totalUsd ?? null}
             />
           </DataState>
         </Panel>

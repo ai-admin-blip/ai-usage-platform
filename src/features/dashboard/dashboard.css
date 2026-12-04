@@ -165,3 +165,53 @@
 .seat-status__unknown {
   color: var(--viz-warning);
 }
+
+/*
+  실청구 표 (Q-44). 좌석 현황 표와 같은 뼈대를 쓰되, 금액 비교가 목적이라
+  숫자 열을 오른쪽 정렬하고 표 숫자를 쓴다.
+*/
+.billing-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.billing-table th,
+.billing-table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.billing-table thead th {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+
+.billing-table__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.billing-table tfoot th,
+.billing-table tfoot td {
+  font-weight: 700;
+  border-bottom: none;
+}
+
+/* 환산값 표시. 청구서 금액이 아니라는 것을 **글자로** 알린다 (색만으로는 전달되지 않는다). */
+.billing-table__derived {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.billing-table__note {
+  color: var(--color-text-muted);
+  word-break: keep-all;
+}

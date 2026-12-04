@@ -43,6 +43,12 @@ export function KpiRow({ summary }: KpiRowProps) {
         value={formatMoney(summary.spendUsd, { compact: true })}
         change={formatChange(change.changeRatio)}
         hint={
+          /*
+            실청구는 **선택된 탭의 것**이다 (Q-44). 전에는 탭과 무관하게 그 달 전체를
+            보여줘, Claude Enterprise 탭에서도 ChatGPT 청구액이 섞였다.
+            `totalUsd`가 `null`일 수 있다 — 시트에 원화만 적혀 있고 그 달 환율도 없으면
+            환산할 수 없다. `formatMoney`가 `—`로 바꾼다.
+          */
           summary.billing.hasData
             ? `실청구 ${formatMoney(summary.billing.totalUsd, { compact: true })}`
             : '실청구 미입력'

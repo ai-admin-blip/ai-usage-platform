@@ -447,3 +447,22 @@ function config_resolveSubscription(sheetName, seats) {
   // 가릴 수 없음 — 그룹 단위로만 기록한다.
   return { key: groupKey, groupKey: groupKey, resolved: false };
 }
+
+/**
+ * 구독 키 → 사람이 읽을 이름. 그룹 키도 받는다.
+ *
+ * 실청구(`_청구`)의 `구독키`는 **사람이 손으로 적는다.** 레지스트리 키일 수도, 그룹 키일
+ * 수도, 오타일 수도 있다. 못 찾으면 **원문을 그대로 돌려준다** — 화면에서 사라지면
+ * 그 금액이 어디로 갔는지 알 수 없고, 합계만 안 맞는 것으로 보인다.
+ * @param {string} key 구독 키 또는 그룹 키
+ * @returns {string} 표시 이름. 못 찾으면 원문
+ */
+function config_subscriptionLabel(key) {
+  var sub = config_findSubscription(key);
+  if (sub) return sub.label;
+
+  for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
+    if (SUBSCRIPTIONS[i].groupKey === key) return config_groupLabel(key);
+  }
+  return key;
+}

@@ -138,8 +138,18 @@ function svc_getUsageSummary(payload) {
     // 한다 — 수집이 빈 것과 탭을 보지도 않은 것은 사람이 할 조치가 다르다.
     exchangeRateSource: exchangeRate.source,
     subscriptions: subscriptions,
-    // Q-9: 실청구는 표시 전용이며 위 계산 어디에도 쓰이지 않는다.
-    billing: repo_summarizeBilling(month),
+    /*
+      Q-9: 실청구는 표시 전용이며 위 계산 어디에도 쓰이지 않는다.
+      Q-44: **탭으로 걸러서** 준다. 전에는 탭과 무관하게 그 달 전체를 돌려줘, Claude
+      Enterprise 탭에서도 ChatGPT 청구액까지 더해진 숫자가 나왔다.
+      환율을 넘기는 이유: 시트에 원화만 적혀 있고 USD 칸은 비어 있다. 0으로 두면
+      4천만 원이 청구된 달에 `$0`으로 찍힌다.
+    */
+    billing: repo_summarizeBillingFor(
+      month,
+      groupKey === '' ? null : config_keysForGroup(groupKey),
+      exchangeRate.rateKrwPerUsd,
+    ),
   };
 }
 

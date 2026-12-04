@@ -111,7 +111,7 @@ const SUMMARY: UsageSummary = {
       limitUsd: null,
     },
   ],
-  billing: { totalUsd: 0, totalKrw: 0, hasData: false },
+  billing: { rows: [], totalUsd: null, totalKrw: null, hasData: false },
 };
 
 /**
@@ -256,6 +256,64 @@ describe('DashboardPage', () => {
       expect(
         await screen.findByText(/집계된 달이 1개뿐이라 추세를 읽을 수 없습니다/),
       ).toBeInTheDocument();
+    });
+  });
+
+  describe('실청구 (Q-44)', () => {
+    /** 시트에는 원화만 적혀 있고 USD 칸은 비어 있다 — 서버가 환산해 채운다. */
+    const WITH_BILLING: UsageSummary = {
+      ...SUMMARY,
+      billing: {
+        rows: [
+          {
+            subscriptionKey: 'claude-ent',
+            label: 'Claude Enterprise',
+            billedUsd: 25547.41,
+            billedKrw: 39557216,
+            isUsdDerived: true,
+            isKrwDerived: false,
+            note: '할인적용',
+          },
+        ],
+        totalUsd: 25547.41,
+        totalKrw: 39557216,
+        hasData: true,
+      },
+    };
+
+    it('입력이 없으면 무엇을 해야 하는지 알린다', async () => {
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      expect(screen.getByText(/실청구가 아직 입력되지 않았습니다/)).toBeInTheDocument();
+    });
+
+    it('구독별로 보여준다', async () => {
+      vi.mocked(fetchUsageSummary).mockResolvedValue(WITH_BILLING);
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      const row = await screen.findByRole('row', { name: /Claude Enterprise.*할인적용/ });
+      expect(within(row).getByText(/25,547/)).toBeInTheDocument();
+    });
+
+    it('환산한 값은 `환산`이라고 밝힌다', async () => {
+      // 청구서 금액처럼 보여주면, 환율이 바뎀 뒤 같은 달을 다시 열 때 숫자가 달라져
+      // "청구액이 바뀐" 것으로 읽힌다.
+      vi.mocked(fetchUsageSummary).mockResolvedValue(WITH_BILLING);
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      expect(await screen.findByText('환산')).toBeInTheDocument();
+    });
+
+    it('실청구는 사용액 막대에 섮지 않는다', async () => {
+      // Q-9: 표시 전용이다. 같은 막대에 섮으면 어느 쪽이 계산에 쓰이는지 모른다.
+      vi.mocked(fetchUsageSummary).mockResolvedValue(WITH_BILLING);
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      expect(screen.getByText(/어떤 계산에도 쓰지 않는다/)).toBeInTheDocument();
     });
   });
 

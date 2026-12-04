@@ -67,35 +67,104 @@ function repo_readBilling(month) {
 }
 
 /**
- * 실청구 내역을 구독키별 합계로 모은다.
+ * 실청구를 **구독 그룹으로 걸러** 집계하고, 비어 있는 통화를 환율로 채운다.
  *
- * 같은 구독·같은 달이 여러 행으로 나뉠 수 있어(추가 청구·조정) 합산한다.
+ * 왜 그룹 필터가 필요한가 (Q-44): 전에는 탭과 무관하게 그 달 **전체** 실청구를 돌려줬다.
+ * Claude Enterprise 탭을 봐도 ChatGPT 청구액까지 더해진 숫자가 나와, 탭마다 분모가
+ * 달라지는 다른 지표들과 앞뒤가 맞지 않았다.
+ *
+ * 왜 통화를 채워야 하는가: 실제 청구서가 **원화로 온다.** 시트에 `청구금액_KRW`만 적혀
+ * 있고 USD 칸은 비어 있는데, 그걸 0으로 읽으면 화면에 `$0`으로 찍힌다 — 4천만 원이
+ * 청구된 달에 "청구 없음"으로 보인다.
+ *
+ * 비어 있는 쪽은 그 달 환율로 **환산해서 채우되, 환산했다는 사실을 표시한다.**
+ * 환율을 모르면 `null`로 둔다 (Q-18 — 모르는 달의 원화를 숫자로 찍지 않는다).
  * @param {string} month `YYYY-MM`
- * @returns {{bySubscription: Object, totalUsd: number, totalKrw: number, hasData: boolean}} 집계 결과
+ * @param {string[]|null} subscriptionKeys 걸러낼 구독 키. null이면 전체
+ * @param {number|null} rateKrwPerUsd 그 달 환율. 없으면 null
+ * @returns {Object} 구독별·합계 실청구
  */
-function repo_summarizeBilling(month) {
+function repo_summarizeBillingFor(month, subscriptionKeys, rateKrwPerUsd) {
+  var allowed = null;
+  if (subscriptionKeys) {
+    allowed = {};
+    for (var k = 0; k < subscriptionKeys.length; k++) allowed[subscriptionKeys[k]] = true;
+  }
+
   var entries = repo_readBilling(month);
-  var bySubscription = {};
-  var totalUsd = 0;
-  var totalKrw = 0;
+  var byKey = {};
+  var matched = 0;
 
   for (var i = 0; i < entries.length; i++) {
     var entry = entries[i];
-    if (!bySubscription[entry.subscriptionKey]) {
-      bySubscription[entry.subscriptionKey] = { billedUsd: 0, billedKrw: 0, notes: [] };
-    }
-    bySubscription[entry.subscriptionKey].billedUsd += entry.billedUsd;
-    bySubscription[entry.subscriptionKey].billedKrw += entry.billedKrw;
-    if (entry.note !== '') bySubscription[entry.subscriptionKey].notes.push(entry.note);
+    if (allowed && !allowed[entry.subscriptionKey]) continue;
+    matched++;
 
-    totalUsd += entry.billedUsd;
-    totalKrw += entry.billedKrw;
+    if (!byKey[entry.subscriptionKey]) {
+      byKey[entry.subscriptionKey] = { enteredUsd: 0, enteredKrw: 0, notes: [] };
+    }
+    byKey[entry.subscriptionKey].enteredUsd += entry.billedUsd;
+    byKey[entry.subscriptionKey].enteredKrw += entry.billedKrw;
+    if (entry.note !== '') byKey[entry.subscriptionKey].notes.push(entry.note);
+  }
+
+  var rows = [];
+  var totalUsd = null;
+  var totalKrw = null;
+  var keys = Object.keys(byKey);
+
+  for (var r = 0; r < keys.length; r++) {
+    var row = repo_fillBillingCurrency_(keys[r], byKey[keys[r]], rateKrwPerUsd);
+    rows.push(row);
+
+    // 합계는 **한 칸이라도 모르면 모른다.** 아는 것만 더하면 "일부만 더한 합계"가
+    // 전체처럼 보인다.
+    if (row.billedUsd !== null) totalUsd = (totalUsd || 0) + row.billedUsd;
+    if (row.billedKrw !== null) totalKrw = (totalKrw || 0) + row.billedKrw;
   }
 
   return {
-    bySubscription: bySubscription,
+    rows: rows,
     totalUsd: totalUsd,
     totalKrw: totalKrw,
-    hasData: entries.length > 0,
+    hasData: matched > 0,
+  };
+}
+
+/**
+ * 한 구독의 실청구에서 **비어 있는 통화를 환율로 채운다.**
+ * @param {string} subscriptionKey 구독 키
+ * @param {{enteredUsd: number, enteredKrw: number, notes: string[]}} entered 입력된 금액
+ * @param {number|null} rateKrwPerUsd 그 달 환율
+ * @returns {Object} 채워진 실청구 한 줄
+ */
+function repo_fillBillingCurrency_(subscriptionKey, entered, rateKrwPerUsd) {
+  var hasUsd = entered.enteredUsd > 0;
+  var hasKrw = entered.enteredKrw > 0;
+  var canConvert = rateKrwPerUsd !== null && rateKrwPerUsd > 0;
+
+  var billedUsd = hasUsd ? entered.enteredUsd : null;
+  var billedKrw = hasKrw ? entered.enteredKrw : null;
+  var isUsdDerived = false;
+  var isKrwDerived = false;
+
+  if (!hasUsd && hasKrw && canConvert) {
+    billedUsd = entered.enteredKrw / rateKrwPerUsd;
+    isUsdDerived = true;
+  }
+  if (!hasKrw && hasUsd && canConvert) {
+    billedKrw = entered.enteredUsd * rateKrwPerUsd;
+    isKrwDerived = true;
+  }
+
+  return {
+    subscriptionKey: subscriptionKey,
+    label: config_subscriptionLabel(subscriptionKey),
+    billedUsd: billedUsd,
+    billedKrw: billedKrw,
+    // 환산한 값인지. 화면이 "환산"임을 밝혀야 청구서 금액과 혼동하지 않는다.
+    isUsdDerived: isUsdDerived,
+    isKrwDerived: isKrwDerived,
+    note: entered.notes.join(' / '),
   };
 }

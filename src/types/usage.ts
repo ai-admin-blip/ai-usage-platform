@@ -90,10 +90,35 @@ export const subscriptionGroupSchema = z.object({
 /** 구독 그룹. */
 export type SubscriptionGroup = z.infer<typeof subscriptionGroupSchema>;
 
+/** 구독 하나의 실청구 (Q-44). */
+export const billingRowSchema = z.object({
+  subscriptionKey: z.string(),
+  /** 사람이 읽을 이름. 레지스트리에 없는 키는 원문이 그대로 온다 */
+  label: z.string(),
+  /**
+   * 청구 금액.
+   *
+   * `null`은 0이 아니라 **모름**이다. 시트에 한쪽 통화만 적혀 있고 그 달 환율도 없으면
+   * 환산할 수 없다 (Q-18 — 모르는 달의 원화를 숫자로 찍지 않는다).
+   */
+  billedUsd: z.number().nullable(),
+  billedKrw: z.number().nullable(),
+  /** 입력값이 아니라 **환산한 값**인지. 청구서 금액과 혼동하지 않게 화면이 밝힌다 */
+  isUsdDerived: z.boolean(),
+  isKrwDerived: z.boolean(),
+  note: z.string(),
+});
+
+/** 구독별 실청구 한 줄. */
+export type BillingRow = z.infer<typeof billingRowSchema>;
+
 /** 실청구 요약 (Q-9: 표시 전용, 계산에 쓰지 않는다). */
 export const billingSummarySchema = z.object({
-  totalUsd: z.number(),
-  totalKrw: z.number(),
+  /** 구독별 내역. 선택된 탭으로 걸러진 것이다 (Q-44) */
+  rows: z.array(billingRowSchema),
+  /** 합계. **한 줄이라도 모르면 null**이다 — 아는 것만 더하면 전체처럼 보인다 */
+  totalUsd: z.number().nullable(),
+  totalKrw: z.number().nullable(),
   /** 수기 입력이 있는지. false면 화면에 "미입력"으로 표시한다 */
   hasData: z.boolean(),
 });
