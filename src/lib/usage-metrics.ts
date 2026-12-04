@@ -26,9 +26,21 @@ export const LIMIT_USAGE_STATES = [
   'zeroLimit',
   /** 한도 안에서 사용 중 */
   'within',
+  /** 한도의 80% 이상을 썼다 — **검토 필요** (Q-43) */
+  'review',
   /** 한도 초과 (한도 0인데 사용액이 있는 경우 포함) */
   'over',
 ] as const;
+
+/**
+ * **검토 필요** 기준선. 한도의 80%를 넘으면 이 달 안에 초과할 가능성이 높다.
+ *
+ * 초과(100%)만 보지 않는 이유: 초과한 뒤에는 이미 늦다. 한도를 올릴지 사용을 줄일지
+ * 정하려면 **월중에** 알아야 한다. 80%는 월말까지 남은 기간이 짧을수록 더 뾰족해진다.
+ *
+ * 숫자를 여기 한 번만 두는 이유: 화면·집계·문구가 각자 쓰면 한 곳만 고쳐 어긋난다.
+ */
+export const LIMIT_REVIEW_THRESHOLD = 0.8;
 
 /** 한도 대비 사용 상태 유니온. */
 export type LimitUsageState = (typeof LIMIT_USAGE_STATES)[number];
@@ -100,7 +112,9 @@ export function calculateLimitUsage(spendUsd: number, limit: SpendLimit): LimitU
     limitUsd,
     ratio,
     remainingUsd: limitUsd - spend,
-    state: ratio > 1 ? 'over' : 'within',
+    // 초과 → 검토 필요 → 정상 순으로 가른다. `review`는 아직 초과가 아니라는 점이
+    // 중요해서 `over`와 색·기호를 다르게 쓴다.
+    state: ratio > 1 ? 'over' : ratio >= LIMIT_REVIEW_THRESHOLD ? 'review' : 'within',
   };
 }
 

@@ -42,7 +42,30 @@ describe('calculateLimitUsage', () => {
     const result = calculateLimitUsage(50, amount(50));
     expect(result.ratio).toBe(1);
     expect(result.remainingUsd).toBe(0);
-    expect(result.state).toBe('within');
+    // 100%는 **아직 초과가 아니다.** 다만 80%를 넘었으므로 검토 대상이다 (Q-43).
+    expect(result.state).toBe('review');
+  });
+
+  describe('검토 필요 기준선 80% (Q-43)', () => {
+    it('정확히 80%면 검토 필요다 (경계값)', () => {
+      // 이상(>=)으로 두는 이유: 기준선 위에 정확히 걸친 사람을 놓치면 기준선의 뜻이 없다.
+      expect(calculateLimitUsage(40, amount(50)).state).toBe('review');
+    });
+
+    it('80% 바로 아래는 정상이다', () => {
+      expect(calculateLimitUsage(39.99, amount(50)).state).toBe('within');
+    });
+
+    it('초과는 검토 필요가 아니라 초과로 남는다', () => {
+      // 둘을 섞으면 "이미 넘은 사람"과 "아직 안 넘은 사람"을 골라낼 수 없다.
+      expect(calculateLimitUsage(50.01, amount(50)).state).toBe('over');
+    });
+
+    it('무제한·미배정은 검토 대상이 아니다', () => {
+      // 한도를 0으로 접어 비율을 만들면 무제한인 사람이 전부 초과로 보인다.
+      expect(calculateLimitUsage(9999, { kind: 'unlimited' }).state).toBe('unlimited');
+      expect(calculateLimitUsage(9999, { kind: 'unassigned' }).state).toBe('unassigned');
+    });
   });
 
   it('한도를 넘으면 초과로 보고 잔여가 음수가 된다', () => {

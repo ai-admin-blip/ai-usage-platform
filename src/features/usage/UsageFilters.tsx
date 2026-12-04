@@ -5,6 +5,8 @@ import './usage-analysis.css';
 type UsageFiltersProps = {
   /** 현재 필터 */
   readonly filter: PersonFilter;
+  /** 맞춤한도를 쓰는 탭인지. 아니면 검토 필요 필터를 숨긴다 */
+  readonly hasCustomLimit: boolean;
   /** 선택 가능한 본부 */
   readonly divisions: readonly string[];
   /** 선택 가능한 부서 (선택된 본부 기준) */
@@ -25,10 +27,17 @@ type UsageFiltersProps = {
  * @param props.filter 현재 필터
  * @param props.divisions 선택 가능한 본부
  * @param props.departments 선택 가능한 부서
+ * @param props.hasCustomLimit 맞춤한도를 쓰는 탭인지
  * @param props.onChange 필터 변경 콜백
  * @returns 필터 줄 엘리먼트
  */
-export function UsageFilters({ filter, divisions, departments, onChange }: UsageFiltersProps) {
+export function UsageFilters({
+  filter,
+  divisions,
+  departments,
+  hasCustomLimit,
+  onChange,
+}: UsageFiltersProps) {
   return (
     <div className="usage-filters no-print">
       <label className="usage-filters__field" htmlFor="usage-division">
@@ -77,6 +86,25 @@ export function UsageFilters({ filter, divisions, departments, onChange }: Usage
       </label>
 
       {/*
+        검토 필요(80% 이상) 필터. 맞춤한도를 쓰는 탭에서만 보인다 — 선결제 구독은 한도가
+        없어 전원이 걸러져 **빈 표**가 되고, 사용자는 필터가 고장난 줄 안다 (Q-43).
+      */}
+      {hasCustomLimit && (
+        <label className="usage-filters__field usage-filters__field--toggle" htmlFor="usage-review">
+          <span className="usage-filters__label">검토 필요</span>
+          <span className="usage-filters__checkbox">
+            <input
+              id="usage-review"
+              type="checkbox"
+              checked={filter.onlyReview}
+              onChange={(event) => onChange({ ...filter, onlyReview: event.target.checked })}
+            />
+            <span>80% 이상만</span>
+          </span>
+        </label>
+      )}
+
+      {/*
         기본은 **보여주기**다. 선결제 구독은 안 써도 좌석 요금이 나가므로 그 행을 빼면
         표 합계가 대시보드 총액과 어긋난다. 숨기기는 "돈 내고 안 쓰는 좌석"을 솎아낼 때 쓴다.
       */}
@@ -96,7 +124,8 @@ export function UsageFilters({ filter, divisions, departments, onChange }: Usage
       {(filter.division !== '' ||
         filter.department !== '' ||
         filter.query !== '' ||
-        filter.hideUnused) && (
+        filter.hideUnused ||
+        filter.onlyReview) && (
         <button
           className="usage-filters__reset"
           type="button"

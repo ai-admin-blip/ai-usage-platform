@@ -193,15 +193,14 @@ export function UsageTable({
                   {formatMoney(person.spendUsd)}
                 </td>
                 {hasCustomLimit && (
-                  <td
-                    className={
-                      usage.state === 'over'
-                        ? 'usage-table__num usage-table__over'
-                        : 'usage-table__num'
-                    }
-                  >
-                    {/* 초과는 색만으로 알리지 않는다. 기호를 함께 둔다. */}
+                  <td className={`usage-table__num usage-table__limit--${usage.state}`}>
+                    {/*
+                      색만으로 알리지 않는다. 기호를 함께 둔다 (색각 이상·흑백 인쇄).
+                      초과(▲)와 검토 필요(△)를 **다른 기호**로 둔 이유: 둘은 해야 할 일이
+                      다르다. 초과는 이미 넘은 것이고, 검토 필요는 아직 안 넘었다 (Q-43).
+                    */}
                     {usage.state === 'over' && <span aria-hidden="true">▲ </span>}
+                    {usage.state === 'review' && <span aria-hidden="true">△ </span>}
                     {usage.ratio === null ? NOT_AVAILABLE : formatPercent(usage.ratio, 0)}
                   </td>
                 )}

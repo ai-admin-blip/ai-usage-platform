@@ -1,3 +1,4 @@
+import { LIMIT_REVIEW_THRESHOLD } from './usage-metrics';
 import type { PersonUsage, ProductSpend } from '../types/usage';
 
 /**
@@ -23,6 +24,13 @@ export type PersonFilter = {
    * 표 합계가 대시보드 총액과 어긋난다. 숨기기는 "돈 내고 안 쓰는 좌석"을 솎아낼 때만 쓴다.
    */
   readonly hideUnused: boolean;
+  /**
+   * **검토 필요 이상**(한도의 80% 이상)만 남길지 (Q-43).
+   *
+   * 맞춤한도를 쓰는 구독에서만 뜻이 있다. 선결제 구독은 한도가 없어 전원이 걸러진다 —
+   * 그래서 화면이 맞춤한도 탭에서만 이 필터를 보여준다.
+   */
+  readonly onlyReview: boolean;
 };
 
 /** 비어 있는 필터. */
@@ -31,6 +39,7 @@ export const EMPTY_PERSON_FILTER: PersonFilter = {
   department: '',
   query: '',
   hideUnused: false,
+  onlyReview: false,
 };
 
 /**
@@ -65,6 +74,9 @@ export function filterPeople(people: readonly PersonUsage[], filter: PersonFilte
     // `isUnused`는 서버가 판정한다. 없으면(옛 응답·요청수 미제공 구독) 숨기지 않는다 —
     // 판정하지 못한 행을 숨기면 합계가 조용히 줄어든다.
     if (filter.hideUnused && person.isUnused === true) return false;
+    // 한도를 알 수 없는 행(무제한·미배정)은 **검토 대상이 아니다.** 0으로 접어
+    // 비율을 만들면 무제한인 사람이 초과로 보인다 (CLAUDE.md §9.8).
+    if (filter.onlyReview && !isReviewTarget(person)) return false;
     if (query === '') return true;
 
     return toSearchKey(person.name).includes(query) || toSearchKey(person.email).includes(query);
@@ -171,4 +183,19 @@ export function calculateProductShares(products: ProductSpend): ProductShare[] {
     label: column.label,
     share: total > 0 ? products[column.key] / total : null,
   }));
+}
+
+/**
+ * **검토 필요 이상**인 행인지. 한도의 80% 이상을 쓴 사람이다 (Q-43).
+ *
+ * `limitUsd`가 `null`이면 false인 이유: 그건 "한도 0"이 아니라 **무제한·미배정**이다.
+ * 0으로 접어 비율을 만들면 무제한인 사람이 전부 초과로 보인다.
+ * @param person 개인 집계 행
+ * @returns 검토 필요 이상이면 true
+ * @example
+ * isReviewTarget({ spendUsd: 45, limitUsd: 50, ... }); // true (90%)
+ */
+export function isReviewTarget(person: PersonUsage): boolean {
+  if (person.limitUsd === null || !(person.limitUsd > 0)) return false;
+  return person.spendUsd / person.limitUsd >= LIMIT_REVIEW_THRESHOLD;
 }

@@ -214,9 +214,18 @@
 }
 
 /* 초과는 기호(▲)를 함께 쓰므로 색은 보조다. */
-.usage-table__over {
+.usage-table__limit--over {
   font-weight: 700;
   color: var(--viz-critical);
+}
+
+/*
+  검토 필요(80% 이상). 초과보다 **한 단계 약하게** 둔다 — 같은 색이면 "이미 넘은 사람"과
+  "아직 안 넘은 사람"이 구분되지 않아, 급한 쪽을 골라낼 수 없다 (Q-43).
+*/
+.usage-table__limit--review {
+  font-weight: 600;
+  color: var(--viz-warning);
 }
 
 /* 사용량 증가는 좋은 일이 아니라 비용 증가다. 상승에 초록을 쓰지 않는다. */

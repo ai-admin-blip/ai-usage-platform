@@ -102,6 +102,30 @@ describe('filterPeople', () => {
     });
   });
 
+  describe('검토 필요 80% 이상만 (Q-43)', () => {
+    const LIMITS: PersonUsage[] = [
+      person({ email: 'low@x.kr', name: '여유', spendUsd: 20, limitUsd: 50 }),
+      person({ email: 'edge@x.kr', name: '정확히80', spendUsd: 40, limitUsd: 50 }),
+      person({ email: 'over@x.kr', name: '초과', spendUsd: 75, limitUsd: 50 }),
+      person({ email: 'unlimited@x.kr', name: '무제한', spendUsd: 9999, limitUsd: null }),
+    ];
+
+    it('기본값은 전부 보여준다', () => {
+      expect(filterPeople(LIMITS, EMPTY_PERSON_FILTER)).toHaveLength(4);
+    });
+
+    it('켜면 80% 이상과 초과만 남는다', () => {
+      const result = filterPeople(LIMITS, { ...EMPTY_PERSON_FILTER, onlyReview: true });
+      expect(result.map((p) => p.name)).toEqual(['정확히80', '초과']);
+    });
+
+    it('무제한은 걸러진다', () => {
+      // 한도를 0으로 접어 비율을 만들면 무제한인 사람이 전부 초과로 보인다.
+      const result = filterPeople(LIMITS, { ...EMPTY_PERSON_FILTER, onlyReview: true });
+      expect(result.map((p) => p.email)).not.toContain('unlimited@x.kr');
+    });
+  });
+
   describe('검색', () => {
     it('이름 일부로 찾는다', () => {
       expect(filterPeople(PEOPLE, { ...EMPTY_PERSON_FILTER, query: '김' })).toHaveLength(1);

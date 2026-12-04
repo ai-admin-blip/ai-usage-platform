@@ -9,6 +9,7 @@ import { useCurrency } from '../currency/use-currency';
 import {
   EMPTY_PERSON_FILTER,
   filterPeople,
+  isReviewTarget,
   listDepartments,
   listDivisions,
   summarizePeople,
@@ -84,12 +85,34 @@ export function UsageAnalysisPage() {
     [hasCustomLimit, sort],
   );
 
+  /*
+    맞춤한도를 안 쓰는 탭에서는 `검토 필요` 필터를 **꺼진 것으로 본다** (Q-43).
+    선결제 구독은 한도가 없어 전원이 걸러져 빈 표가 되는데, 사용자는 필터가 고장난 줄 안다.
+    정렬과 같은 이유로 상태를 고치지 않고 **파생값**으로 둔다 — 탭을 되돌리면 그대로 살아난다.
+  */
+  const effectiveFilter = useMemo(
+    () => (hasCustomLimit ? filter : { ...filter, onlyReview: false }),
+    [hasCustomLimit, filter],
+  );
+
   // 필터 → 정렬 순서로 거치는 이유: 정렬을 먼저 하면 걸러낼 행까지 비교하게 된다.
   const visible = useMemo(
-    () => sortPeople(filterPeople(people, filter), effectiveSort),
-    [people, filter, effectiveSort],
+    () => sortPeople(filterPeople(people, effectiveFilter), effectiveSort),
+    [people, effectiveFilter, effectiveSort],
   );
   const totals = useMemo(() => summarizePeople(visible), [visible]);
+
+  /*
+    검토 필요 인원 (Q-43). **필터를 켜지 않아도** 몇 명인지 보여준다 — 숫자를 보려면
+    필터를 켜야 한다면, 켜 본 사람만 알게 된다.
+    `onlyReview`를 뺀 필터로 세는 이유: 필터를 켜면 분모가 그 자신이 되어 항상
+    "N명 중 N명"이 된다.
+  */
+  const reviewCount = useMemo(() => {
+    if (!hasCustomLimit) return 0;
+    const base = filterPeople(people, { ...effectiveFilter, onlyReview: false });
+    return base.filter((candidate) => isReviewTarget(candidate)).length;
+  }, [hasCustomLimit, people, effectiveFilter]);
 
   // 탭은 서버 레지스트리로 그린다. 조회가 실패해도 직전 목록이 남아 탭이 사라지지 않는다.
   const tabs: TabItem[] = [
@@ -151,12 +174,13 @@ export function UsageAnalysisPage() {
         title={`${formatMonthLabel(month)} 사용 내역`}
         description={`필터 결과 ${formatCount(totals.headcount, '명')} · 합계 ${formatMoney(
           totals.totalSpendUsd,
-        )}`}
+        )}${reviewCount > 0 ? ` · 검토 필요 ${formatCount(reviewCount, '명')}` : ''}`}
       >
         <UsageFilters
           filter={filter}
           divisions={divisions}
           departments={departments}
+          hasCustomLimit={hasCustomLimit}
           onChange={setFilter}
         />
 
