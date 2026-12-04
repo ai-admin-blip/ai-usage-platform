@@ -21,7 +21,7 @@
  * 편집기로 만든 계정이 웹앱에서는 "비밀번호 불일치"로 거부되는 일이 있었다.
  * `ping`의 version을 보고 배포본 세대를 확인할 수 있어야 한다.
  */
-var APP_VERSION = '0.17.0';
+var APP_VERSION = '0.18.0';
 
 /**
  * 인증이 필요 없는 action.
@@ -463,6 +463,23 @@ var ROUTES = {
   resignedWithLicense: {
     handler: function () {
       return svc_findResignedWithLicense();
+    },
+  },
+
+  /** 부여·해지 대상을 **한 스냅샷에서** 갈라 돌려준다. (라이선스 화면용) */
+  licenseCandidates: {
+    handler: function () {
+      return svc_listLicenseCandidates();
+    },
+  },
+
+  /**
+   * 화면에서 체크한 사람들의 라이선스를 한 번에 처리한다.
+   * `payload.confirm`이 true가 아니면 아무것도 하지 않는다 (§5.4).
+   */
+  applyLicenseChanges: {
+    handler: function (payload, context) {
+      return svc_applyLicenseChanges(payload, context.session, context.requestId);
     },
   },
 

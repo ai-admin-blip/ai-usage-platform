@@ -72,7 +72,6 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         label: '라이선스',
         description: '좌석 부여·해지',
         requiredRole: 'ADMIN',
-        isComingSoon: true,
       },
       {
         id: 'org-mapping',

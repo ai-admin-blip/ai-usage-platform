@@ -18,6 +18,7 @@ var MEMBER_ORG_HEADERS = {
   EMAIL: '사내이메일',
   EMPLOYMENT_TYPE: '고용형태',
   JOINED_AT: '입사일',
+  LEFT_AT: '퇴사일',
 };
 
 /**
@@ -110,6 +111,14 @@ function repo_buildMemberRecord_(row, grouped, baseGroup, isActive) {
       나갔을 가능성이 높으므로 남기고, 사람이 명부를 채우는 쪽이 맞다.
     */
     joinedMonth: lib_normalizeMonth(io_cell(row, hr[MEMBER_ORG_HEADERS.JOINED_AT])),
+    /*
+      퇴사일 (표시용 문자열). 퇴사자 명부에만 있고 재직자 명부에는 열이 없어 빈 문자열이 된다.
+
+      월(`YYYY-MM`)이 아니라 **원문 그대로** 두는 이유: 화면에 "언제 퇴사했는지"를 날짜까지
+      보여줘야 관리자가 해지해도 되는 사람인지 판단한다. 월로 접으면 그달 말 퇴사자와
+      그달 초 퇴사자가 같아 보인다.
+    */
+    leftDate: lib_cleanText(io_cell(row, hr[MEMBER_ORG_HEADERS.LEFT_AT]), ''),
     isActive: isActive,
     seats: repo_buildSeats_(row, grouped, email),
   };
