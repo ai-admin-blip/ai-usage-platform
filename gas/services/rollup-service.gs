@@ -262,6 +262,16 @@ function svc_replaceMonthRows_(sheetName, month, rows) {
   }
 
   sheet.getRange(2, 1, combined.length, width).setValues(combined);
+
+  /*
+    숫자 열의 서식을 매번 고정한다 (2026-12-04 사고).
+    `요청수` 열에 날짜 서식이 걸려 있어 1781이 `1904. 11. 14`로 저장됐고, 읽을 때 0이 되어
+    **활성 사용자가 0명**으로 찍혔다. 한 번 고치고 마는 게 아니라 쓸 때마다 거는 이유:
+    사람이 시트에서 열 서식을 다시 바꿀 수 있고, 그러면 같은 사고가 조용히 돌아온다.
+  */
+  var numeric =
+    sheetName === SHEET_NAMES.ROLLUP_PERSON ? ROLLUP_PERSON_NUMERIC : ROLLUP_MONTHLY_NUMERIC;
+  repo_forceNumericFormat(sheetName, numeric);
 }
 
 /**

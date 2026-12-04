@@ -185,3 +185,60 @@ function repo_listRollupMonths(sheetName) {
   }
   return Object.keys(seen).sort();
 }
+
+/**
+ * 집계 탭의 **숫자 열 서식을 숫자로 고정**한다.
+ *
+ * 왜 필요한가 (2026-12-04 사고): `_집계_개인월별`의 `요청수` 열에 날짜 서식이 걸려 있어
+ * 요청수 1781이 `1904. 11. 14`로 저장됐다. `getValues()`가 `Date`를 돌려주고 숫자 파싱이
+ * 0이 되면서, "요청수 0이면 비활성"(Q-31) 판정에 걸려 **활성 사용자가 0명**으로 찍혔다.
+ *
+ * 읽는 쪽도 `lib_parseNumber`가 `Date`를 되돌리지만, 그건 **이미 망가진 데이터의 구제**다.
+ * 쓸 때 서식을 고정해 애초에 생기지 않게 한다.
+ *
+ * 열 이름으로 찾는 이유: 위치를 박아두면 열이 하나 끼어드는 순간 엉뚱한 열에 서식이 간다.
+ * @param {string} sheetName 집계 탭 이름
+ * @param {string[]} numericHeaders 숫자로 고정할 열 이름
+ * @returns {number} 서식을 고친 열 수
+ */
+function repo_forceNumericFormat(sheetName, numericHeaders) {
+  var sheet = ss_getSheet(sheetName);
+  var lastRow = sheet.getLastRow();
+  var lastCol = Math.max(sheet.getLastColumn(), 1);
+  if (lastRow < 1) return 0;
+
+  var index = io_buildHeaderIndex(sheet.getRange(1, 1, 1, lastCol).getValues()[0]);
+  var fixed = 0;
+
+  for (var i = 0; i < numericHeaders.length; i++) {
+    var col = index[numericHeaders[i]];
+    if (col === undefined) continue;
+    // 헤더를 뺀 본문 전체. 행이 없어도 서식은 걸어 둬야 다음에 쓸 때 날짜로 안 바뀐다.
+    var rows = Math.max(lastRow - 1, 1);
+    sheet.getRange(2, col + 1, rows, 1).setNumberFormat('0.######');
+    fixed++;
+  }
+
+  return fixed;
+}
+
+/** `_집계_월별`에서 숫자여야 하는 열. */
+var ROLLUP_MONTHLY_NUMERIC = [
+  ROLLUP_MONTHLY_HEADERS.REQUESTS,
+  ROLLUP_MONTHLY_HEADERS.PROMPT_TOKENS,
+  ROLLUP_MONTHLY_HEADERS.COMPLETION_TOKENS,
+  ROLLUP_MONTHLY_HEADERS.SPEND_USD,
+  ROLLUP_MONTHLY_HEADERS.ACTIVE_USERS,
+];
+
+/** `_집계_개인월별`에서 숫자여야 하는 열. */
+var ROLLUP_PERSON_NUMERIC = [
+  ROLLUP_PERSON_HEADERS.SPEND_USD,
+  ROLLUP_PERSON_HEADERS.LIMIT_USD,
+  ROLLUP_PERSON_HEADERS.REQUESTS,
+  ROLLUP_PERSON_HEADERS.PRODUCT_CHAT,
+  ROLLUP_PERSON_HEADERS.PRODUCT_CODE,
+  ROLLUP_PERSON_HEADERS.PRODUCT_DESIGN,
+  ROLLUP_PERSON_HEADERS.PRODUCT_COWORK,
+  ROLLUP_PERSON_HEADERS.PRODUCT_OTHER,
+];

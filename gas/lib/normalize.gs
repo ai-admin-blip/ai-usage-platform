@@ -131,12 +131,37 @@ function lib_pad2(value) {
 }
 
 /**
+ * 구글 시트 일련번호의 기준일(1899-12-30) UTC 밀리초.
+ *
+ * 숫자 칸에 날짜 서식이 걸렸을 때 원래 숫자로 되돌리는 데 쓴다 (`lib_parseNumber`).
+ */
+var SHEET_SERIAL_EPOCH_MS = Date.UTC(1899, 11, 30);
+
+/**
  * 셀 값을 숫자로 읽는다. 비어 있거나 숫자가 아니면 0으로 처리한다.
  * @param {*} raw 시트에서 읽은 원본 값
  * @returns {number} 해석된 숫자
  */
 function lib_parseNumber(raw) {
   if (raw === '' || raw === null || raw === undefined || raw === '-') return 0;
+
+  /*
+    **날짜 서식이 걸린 숫자 칸을 되살린다** (2026-12-04 사고).
+
+    `_집계_개인월별`의 `요청수` 열에 날짜 서식이 걸려 있어 `getValues()`가 `Date`를
+    돌려줬다. 요청수 1781이 `1904. 11. 14`로 보이던 것이 그것이다. 그대로 두면
+    `Number("Sat Nov 14 1904 …")`가 NaN이 되어 **전원이 0**이 되고, "요청수 0이면
+    비활성"(Q-31) 판정에 걸려 **활성 사용자가 0명**으로 찍혔다.
+
+    숫자 칸에 들어온 `Date`는 언제나 서식 사고다 — 시트 일련번호(기준일 1899-12-30)로
+    되돌린다. 0으로 접으면 틀린 값이 조용히 지나가지만, 되돌리면 원래 숫자가 나온다.
+    날짜를 담을 칸은 `lib_normalizeMonth`·`repo_parseTimestamp_`가 따로 다룬다.
+  */
+  if (raw instanceof Date) {
+    if (isNaN(raw.getTime())) return 0;
+    return Math.round((raw.getTime() - SHEET_SERIAL_EPOCH_MS) / 86400000);
+  }
+
   var parsed = Number(String(raw).replace(/,/g, '').trim());
   return isNaN(parsed) ? 0 : parsed;
 }
