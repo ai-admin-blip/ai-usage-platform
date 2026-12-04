@@ -96,6 +96,9 @@ function svc_getUsageSummary(payload) {
     });
   }
 
+  // 통화 토글과 **같은 경로**로 환율을 받는다. 요약이 따로 읽으면 두 숫자가 어긋난다.
+  var exchangeRate = svc_resolveExchangeRate_(month, apiConfig);
+
   return {
     month: month,
     previousMonth: previous,
@@ -108,7 +111,10 @@ function svc_getUsageSummary(payload) {
     activeUserCount: svc_countKeys_(activeEmails),
     seatTotal: seatTotal,
     overLimitCount: svc_countOverLimit_(people),
-    exchangeRateKrwPerUsd: repo_getExchangeRate(apiConfig),
+    exchangeRateKrwPerUsd: exchangeRate.rateKrwPerUsd,
+    // 어느 달 환율인지 함께 준다. 편집기 진단 로그가 `(없음)`의 **이유**를 말할 수 있어야
+    // 한다 — 수집이 빈 것과 탭을 보지도 않은 것은 사람이 할 조치가 다르다.
+    exchangeRateSource: exchangeRate.source,
     subscriptions: subscriptions,
     // Q-9: 실청구는 표시 전용이며 위 계산 어디에도 쓰이지 않는다.
     billing: repo_summarizeBilling(month),
@@ -354,20 +360,20 @@ function svc_getMyUsage(payload, session) {
 }
 
 /**
- * 원화 환산에 쓸 환율을 돌려준다.
+ * 원화 환산에 쓸 환율을 **한 군데서** 결정한다.
  *
- * 별도 action으로 둔 이유: 통화 토글이 **화면 전체 상단**에 있어 어느 페이지보다 먼저
- * 떠야 한다. KPI 조회(`usageSummary`)에 묻어 가면 대시보드를 열기 전에는 토글이
- * 동작하지 않고, 사용량 분석에서는 아예 환율을 받지 못한다.
+ * 호출자가 둘(통화 토글 action · KPI 요약)인데 각자 환율을 읽고 있던 것을 합쳤다.
+ * 전에는 요약이 `API연동` 탭의 수기 셀만 봐서, `_환율` 탭에 그 달 환율이 있어도
+ * 진단 로그에는 `(없음)`으로 찍혔다 — **화면은 멀쩡한데 로그만 실패로 보이는**
+ * 거짓 신호였다. 침묵하는 실패만큼이나 거짓 실패도 사람을 헛돌게 한다.
  *
- * ⚠️ 지금은 `API연동` 탭의 `실시간환율` 하나를 쓴다. 이 값은 **수기 입력**이고 시점이
- * 불분명해서, 11월 사용액을 오늘 환율로 바꾸는 셈이 된다. 월별 환율 수집(`_환율` 탭)이
- * 들어오면 `month`를 받아 **그 달의 환율**로 바꾼다.
- * @returns {{rateKrwPerUsd: (number|null), source: string, isMonthly: boolean}} 환율 정보
+ * 1순위가 `_환율` 탭인 이유 (Q-18): 달마다 한 값을 고정해야 같은 달 합계가 조회 시점마다
+ * 달라지지 않는다. 수기 `실시간환율`은 시점이 불분명해 과거 달을 오늘 환율로 환산하게 된다.
+ * @param {string} month `YYYY-MM`. 빈 문자열이면 월별 조회를 건너뛴다
+ * @param {Object} [apiConfig] 이미 읽어둔 `API연동` 설정. 폴백에서만 쓰므로 생략 가능
+ * @returns {{rateKrwPerUsd: (number|null), source: string, appliedMonth: string, isMonthly: boolean}} 환율 정보
  */
-function svc_getExchangeRate(payload) {
-  var month = lib_normalizeMonth(payload && payload.month) || '';
-
+function svc_resolveExchangeRate_(month, apiConfig) {
   // 1순위: `_환율` 탭의 그 달 환율. 없으면 직전 달로 거슬러 올라간다.
   if (month !== '') {
     var found = repo_findExchangeRateForMonth(month);
@@ -384,9 +390,9 @@ function svc_getExchangeRate(payload) {
     }
   }
 
-  // 2순위: `API연동` 탭의 수기 실시간환율. 월별 수집 전까지의 폴백이다.
-  var apiConfig = repo_readApiConfig();
-  var fallback = repo_getExchangeRate(apiConfig);
+  // 2순위: `API연동` 탭의 수기 실시간환율. 그 달 수집이 비었을 때의 폴백이다.
+  var config = apiConfig || repo_readApiConfig();
+  var fallback = repo_getExchangeRate(config);
 
   return {
     rateKrwPerUsd: fallback,
@@ -395,4 +401,17 @@ function svc_getExchangeRate(payload) {
     // false면 "모든 달을 같은 환율로 환산 중"이라는 뜻이다. 프론트가 그 사실을 알린다.
     isMonthly: false,
   };
+}
+
+/**
+ * 원화 환산에 쓸 환율을 돌려준다.
+ *
+ * 별도 action으로 둔 이유: 통화 토글이 **화면 전체 상단**에 있어 어느 페이지보다 먼저
+ * 떠야 한다. KPI 조회(`usageSummary`)에 묻어 가면 대시보드를 열기 전에는 토글이
+ * 동작하지 않고, 사용량 분석에서는 아예 환율을 받지 못한다.
+ * @param {{month: string}} payload 조회 조건
+ * @returns {{rateKrwPerUsd: (number|null), source: string, appliedMonth: string, isMonthly: boolean}} 환율 정보
+ */
+function svc_getExchangeRate(payload) {
+  return svc_resolveExchangeRate_(lib_normalizeMonth(payload && payload.month) || '');
 }

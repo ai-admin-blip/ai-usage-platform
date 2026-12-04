@@ -301,7 +301,16 @@ function debug_inspectSummary(month) {
     Logger.log('  활성 사용자   : ' + summary.activeUserCount + '명');
     Logger.log('  계약 좌석수   : ' + summary.seatTotal + '석');
     Logger.log('  한도 초과자   : ' + summary.overLimitCount + '명');
-    Logger.log('  적용 환율     : ' + (summary.exchangeRateKrwPerUsd || '(없음)'));
+    // 환율은 값과 **출처**를 함께 찍는다. 숫자만 보면 그 달 수집분인지 직전 달에서
+    // 거슬러 온 값인지 알 수 없고, 없을 때도 사람이 뭘 고쳐야 할지 알 수 없다.
+    Logger.log(
+      '  적용 환율     : ' +
+        (summary.exchangeRateKrwPerUsd === null
+          ? '(없음)'
+          : summary.exchangeRateKrwPerUsd + ' 원/$') +
+        ' · ' +
+        summary.exchangeRateSource,
+    );
     Logger.log(
       '  실청구(수기)  : ' +
         (summary.billing.hasData ? '$' + summary.billing.totalUsd.toFixed(2) : '미입력'),
