@@ -3,6 +3,7 @@ import { DashboardPage } from '../dashboard/DashboardPage';
 import { UsageAnalysisPage } from '../usage/UsageAnalysisPage';
 import { LicensesPage } from '../licenses/LicensesPage';
 import { AccountsPage } from '../accounts/AccountsPage';
+import { AuditPage } from '../audit/AuditPage';
 import { RequireAuth } from '../auth/RequireAuth';
 import { useAuth } from '../auth/use-auth';
 import { formatRole } from '../../lib/roles';
@@ -104,6 +105,8 @@ function renderScreen(activeId: string, currentEmail: string) {
       return <LicensesPage />;
     case 'accounts':
       return <AccountsPage currentEmail={currentEmail} />;
+    case 'audit':
+      return <AuditPage />;
     default:
       return <DashboardPage />;
   }

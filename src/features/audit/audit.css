@@ -1,0 +1,129 @@
+/*
+  감사 로그 화면.
+
+  **실패가 가장 먼저 보여야** 한다. 트리거는 아무도 보고 있지 않아 실패가 여기에만 남는다
+  (CLAUDE.md §9.7). 목록 안에 섞여 있으면 훑어야 알고, 훑어야 알면 아무도 안 본다.
+*/
+
+.audit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.audit__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.audit__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+}
+
+.audit__subtitle {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.audit__limit,
+.audit__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.audit__limit select,
+.audit__field select,
+.audit__field input,
+.audit__filters button {
+  min-height: var(--touch-target-min);
+  padding: 0 var(--space-2);
+}
+
+/* 실패 알림은 **누를 수 있는** 요소다. 보고 끝나면 다음 행동이 없다. */
+.audit__alert {
+  padding: var(--space-3);
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  text-align: left;
+  color: var(--viz-critical);
+  cursor: pointer;
+  background: transparent;
+  border: 2px solid var(--viz-critical);
+  border-radius: var(--radius-sm);
+}
+
+.audit__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-end;
+  margin-bottom: var(--space-3);
+}
+
+.audit__field {
+  flex: 1 1 9rem;
+}
+
+.audit__field--search {
+  flex: 2 1 14rem;
+}
+
+.audit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.audit-table th,
+.audit-table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.audit-table thead th {
+  color: var(--color-text-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.audit-table__at {
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+
+.audit-table__email,
+.audit-table__change {
+  word-break: break-all;
+}
+
+/* 실패는 색만으로 알리지 않는다 — 결과 칸의 `실패` 글자가 본체다. */
+.audit-table__failure {
+  font-weight: 700;
+  color: var(--viz-critical);
+}
+
+/* 실패 사유는 접지 않는다. 펼쳐야 보이면 아무도 안 펼친다. */
+.audit-table__reason {
+  display: block;
+  margin-top: 0.125rem;
+  font-size: 0.6875rem;
+  color: var(--color-text-muted);
+  word-break: break-all;
+}
+
+@media (min-width: 768px) {
+  .audit__header {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+}

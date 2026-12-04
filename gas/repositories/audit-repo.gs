@@ -157,7 +157,7 @@ function repo_tryAppendAudit(entry, requestId) {
 /**
  * 최근 감사 로그를 새것부터 돌려준다. (진단·감사 화면용)
  * @param {number} limit 가져올 최대 건수
- * @returns {Object[]} `{at, requestId, actor, action, targetEmail, before, after, result, errorMessage}` 배열
+ * @returns {Object[]} `{at, requestId, actor, action, subscriptionKey, targetEmail, before, after, result, errorMessage}` 배열
  * @throws {Error} 탭이 없는 경우
  */
 function repo_readRecentAudit(limit) {
@@ -177,6 +177,9 @@ function repo_readRecentAudit(limit) {
       requestId: lib_cleanText(io_cell(current, index[AUDIT_HEADERS.REQUEST_ID])),
       actor: lib_cleanText(io_cell(current, index[AUDIT_HEADERS.ACTOR])),
       action: lib_cleanText(io_cell(current, index[AUDIT_HEADERS.ACTION])),
+      // 쓰기는 하면서 읽지 않고 있었다. 라이선스·한도 작업이 구독별로 쌓이므로
+      // 화면이 구독으로 걸러 보려면 필요하다.
+      subscriptionKey: lib_cleanText(io_cell(current, index[AUDIT_HEADERS.SUBSCRIPTION_KEY])),
       targetEmail: lib_cleanText(io_cell(current, index[AUDIT_HEADERS.TARGET_EMAIL])),
       before: lib_cleanText(io_cell(current, index[AUDIT_HEADERS.BEFORE])),
       after: lib_cleanText(io_cell(current, index[AUDIT_HEADERS.AFTER])),

@@ -53,7 +53,6 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         label: '감사 로그',
         description: '누가 언제 무엇을 바꿨는지',
         requiredRole: 'ADMIN',
-        isComingSoon: true,
       },
     ],
   },
