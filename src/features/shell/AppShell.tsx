@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { DashboardPage } from '../dashboard/DashboardPage';
 import { UsageAnalysisPage } from '../usage/UsageAnalysisPage';
 import { LicensesPage } from '../licenses/LicensesPage';
+import { AccountsPage } from '../accounts/AccountsPage';
 import { RequireAuth } from '../auth/RequireAuth';
 import { useAuth } from '../auth/use-auth';
 import { formatRole } from '../../lib/roles';
@@ -79,7 +80,7 @@ export function AppShell() {
             관리자 전용 화면은 여기서도 한 번 더 감싼다. 서버가 action마다 막고 있지만,
             임직원이 들어왔을 때 **빈 화면 대신 사유**를 보여주기 위함이다.
           */}
-          <RequireAuth requiredRole="ADMIN">{renderScreen(activeId)}</RequireAuth>
+          <RequireAuth requiredRole="ADMIN">{renderScreen(activeId, user.email)}</RequireAuth>
         </main>
       </div>
     </div>
@@ -92,14 +93,17 @@ export function AppShell() {
  * `switch`로 둔 이유: 삼항을 겹치면 화면이 늘 때마다 읽기 어려워진다. 라우터를 넣으면
  * 이 함수가 그대로 경로 테이블이 된다.
  * @param activeId 선택된 화면 식별자
+ * @param currentEmail 로그인한 사람의 이메일 (계정 관리 화면이 쓴다)
  * @returns 그릴 화면
  */
-function renderScreen(activeId: string) {
+function renderScreen(activeId: string, currentEmail: string) {
   switch (activeId) {
     case 'usage':
       return <UsageAnalysisPage />;
     case 'licenses':
       return <LicensesPage />;
+    case 'accounts':
+      return <AccountsPage currentEmail={currentEmail} />;
     default:
       return <DashboardPage />;
   }

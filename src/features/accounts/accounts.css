@@ -1,0 +1,272 @@
+/*
+  계정 관리 화면.
+
+  임시 비밀번호 안내가 **가장 눈에 띄어야** 한다. 한 번만 보이는 값이고, 놓치면 초기화를
+  다시 해야 하며 그 사이 당사자는 로그인하지 못한다.
+*/
+
+.accounts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.accounts__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.accounts__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+}
+
+.accounts__subtitle,
+.accounts__hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.accounts__hint {
+  margin-top: var(--space-2);
+}
+
+.accounts__message {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+}
+
+.accounts__form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-end;
+}
+
+.accounts__field {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.accounts__form input,
+.accounts__form select,
+.accounts__form button,
+.accounts__header button {
+  min-height: var(--touch-target-min);
+  padding: 0 var(--space-3);
+}
+
+.accounts__header button {
+  align-self: flex-start;
+}
+
+/* ── 임시 비밀번호 안내 ───────────────────────────────── */
+
+.temp-password {
+  padding: var(--space-4);
+  border: 2px solid var(--viz-warning);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.temp-password__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-lg);
+}
+
+.temp-password__warning,
+.temp-password__note {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.temp-password__note {
+  color: var(--color-text-muted);
+}
+
+.temp-password__fields {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-3) 0;
+  font-size: var(--font-size-sm);
+}
+
+.temp-password__fields dt {
+  color: var(--color-text-muted);
+}
+
+.temp-password__fields dd {
+  margin: 0;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/*
+  비밀번호는 고정폭으로 보여준다. `l`/`1`, `O`/`0`을 눈으로 구분해야 하고,
+  손으로 옮겨 적다 틀리면 당사자가 3회 실패해 계정이 잠긴다.
+*/
+.temp-password__value {
+  padding: var(--space-1) var(--space-2);
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  font-size: var(--font-size-base);
+  letter-spacing: 0.08em;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  user-select: all;
+}
+
+.temp-password__copy,
+.temp-password__done {
+  min-height: var(--touch-target-min);
+  padding: 0 var(--space-3);
+  cursor: pointer;
+}
+
+/* ── 계정 표 ──────────────────────────────────────── */
+
+.account-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.account-table th,
+.account-table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.account-table thead th {
+  color: var(--color-text-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.account-table__email {
+  word-break: break-all;
+}
+
+.account-table__tag {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-1);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+/* 상태는 글자로 알린다. 색만으로는 전달되지 않는다 (색각 이상·흑백 인쇄). */
+.account-table__state,
+.account-table__state--locked {
+  display: inline-block;
+  margin-right: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.account-table__state--locked {
+  font-weight: 700;
+  color: var(--viz-critical);
+}
+
+.account-table__date {
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+
+.account-table__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.account-table__actions button {
+  min-height: var(--touch-target-min);
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.account-table__actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 경고색은 **권한을 내리는 버튼에만** 쓴다. 전부 빨가면 경고가 배경이 된다. */
+.account-table__danger,
+.accounts__danger {
+  border: 1px solid var(--viz-warning);
+  color: var(--viz-warning);
+  background: transparent;
+  font-weight: 600;
+}
+
+/* ── 확인 단계 ────────────────────────────────────── */
+
+.accounts__confirm {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: rgb(0 0 0 / 55%);
+  z-index: 100;
+}
+
+.accounts__confirm-box {
+  width: min(28rem, 100%);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.accounts__confirm-box h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-lg);
+}
+
+.accounts__confirm-box p {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.accounts__confirm-actions {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+.accounts__confirm-actions button {
+  min-height: var(--touch-target-min);
+  padding: 0 var(--space-4);
+}
+
+@media (min-width: 768px) {
+  .accounts__header {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+
+  .accounts__header button {
+    align-self: auto;
+  }
+}

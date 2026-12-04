@@ -85,7 +85,6 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         label: '계정 관리',
         description: '계정 발급·비밀번호 초기화',
         requiredRole: 'ADMIN',
-        isComingSoon: true,
       },
       {
         id: 'exports',
