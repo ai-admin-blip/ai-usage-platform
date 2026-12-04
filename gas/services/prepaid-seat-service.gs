@@ -75,8 +75,13 @@ function svc_findContractStartMonth(sub, summary) {
  * 그 달에 계상할 선결제 좌석 목록을 만든다.
  *
  * 좌석이 있다고 보는 기준은 명부의 `한도` 또는 `라이센스부여` 중 **하나라도 채워진 것**이다
- * (`repo_buildSeats_`와 같은 기준). 한도가 비어 있으면 금액을 알 수 없으므로 `skipped`에
- * 담아 **조용히 빠지지 않게** 한다 — 좌석은 있는데 요금을 모르면 사람이 명부를 채워야 한다.
+ * (`repo_buildSeats_`와 같은 기준).
+ *
+ * 명부 한도가 비어 있으면 `API연동`의 **구독 기본 단가**로 폴백한다. 좌석이 배정된 이상
+ * 돈은 나가고 있으므로, 명부 한 칸이 비었다고 그 좌석을 $0으로 두면 **실제 청구액보다
+ * 적게 잡힌다.** 개인 한도가 이미 "명부 → `API연동` 기본값" 순서로 풀리고 있어
+ * (`svc_resolvePersonLimitUsd_`) 좌석 요금만 다른 규칙을 쓸 이유가 없다.
+ * 기본 단가마저 없으면 그때는 `skipped`에 담아 **조용히 빠지지 않게** 한다.
  * @param {string} month `YYYY-MM`
  * @param {Object} context `svc_buildRollupContext_()` 결과
  * @param {Object} summary `repo_readSummary()` 결과
@@ -116,7 +121,8 @@ function svc_buildPrepaidSeats(month, context, summary) {
       var seat = employee.seats[s];
       if (startMonths[seat.subscriptionKey] === undefined) continue;
 
-      if (seat.limit.kind !== 'amount') {
+      var seatUsd = svc_resolveSeatUsd_(seat, context.apiConfig);
+      if (seatUsd === null) {
         skipped.push({
           email: emails[e],
           subscriptionKey: seat.subscriptionKey,
@@ -133,12 +139,31 @@ function svc_buildPrepaidSeats(month, context, summary) {
         company: org.company,
         division: division,
         department: lib_cleanText(org.department, '미지정'),
-        seatUsd: seat.limit.limitUsd,
+        seatUsd: seatUsd,
       });
     }
   }
 
   return { seats: seats, skipped: skipped, notStarted: notStarted, noContract: noContract };
+}
+
+/**
+ * 좌석 하나에 계상할 금액을 정한다. **명부 → `API연동` 기본 단가** 순서다.
+ *
+ * `unlimited`(무제한)를 폴백으로 넘기지 않는 이유: 선결제 좌석에 "무제한"이라고 적혀
+ * 있으면 요금을 적은 게 아니라 **한도 개념을 적은 것**이다. 그걸 기본 단가로 바꾸면
+ * 사람이 쓴 값을 코드가 멋대로 다른 뜻으로 읽게 된다 — `skipped`로 드러내는 편이 낫다.
+ * @param {Object} seat `repo_buildSeats_()`가 만든 좌석
+ * @param {Object} apiConfig `repo_readApiConfig()` 결과
+ * @returns {number|null} 계상할 USD 금액. 알 수 없으면 null
+ */
+function svc_resolveSeatUsd_(seat, apiConfig) {
+  if (seat.limit.kind === 'amount') return seat.limit.limitUsd;
+  if (seat.limit.kind === 'zero') return 0;
+  if (seat.limit.kind !== 'unassigned') return null;
+
+  // 한도 칸이 비어 있고 라이선스만 있는 좌석. 돈은 나가고 있으므로 기본 단가로 센다.
+  return repo_getSubscriptionLimitUsd(seat.subscriptionKey, apiConfig);
 }
 
 /**

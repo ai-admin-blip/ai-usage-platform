@@ -60,11 +60,21 @@ export function DashboardPage() {
     좌석 요금은 모델별로 쪼개지지 않아 금액 축으로 그리면 전 항목이 $0이 된다.
     본부별은 금액을 유지한다 — 좌석 요금은 사람에게, 따라서 본부에 귀속된다.
   */
-  const isPrepaid =
-    (data.summary.data?.groups ?? []).find((group) => group.groupKey === groupKey)?.billingMode ===
-    'prepaid';
+  const activeGroup = (data.summary.data?.groups ?? []).find(
+    (group) => group.groupKey === groupKey,
+  );
+  const isPrepaid = activeGroup?.billingMode === 'prepaid';
   const detailMetric = isPrepaid ? 'requests' : 'spend';
   const detailUnit = isPrepaid ? '요청수' : '사용액';
+
+  /*
+    제공사가 주지 않는 축은 패널을 **숨긴다** (Q-25). 빈 차트를 그리면 "데이터가 없다"와
+    "값이 0이다"가 화면에서 같아 보인다.
+    기본값을 전부 true로 두는 이유: 조회 전·전체 탭에서는 그리는 쪽이 맞다. false로 두면
+    로딩 중에 패널이 사라졌다 나타나며 깜빡인다.
+  */
+  const detailAxes = activeGroup?.detailAxes ?? { product: true, model: true, requests: true };
+  const hasNoDetail = !detailAxes.model && !detailAxes.product;
 
   // 탭은 서버 레지스트리로 그린다. 조회가 실패해도 직전 목록이 남아 탭이 사라지지 않는다.
   const tabs: TabItem[] = [
@@ -160,27 +170,40 @@ export function DashboardPage() {
           </DataState>
         </Panel>
 
-        <Panel title={`모델별 ${detailUnit}`} description="상위 5개 · 나머지는 기타">
-          <DataState
-            isLoading={data.byModel.isLoading}
-            error={data.byModel.error}
-            isEmpty={(data.byModel.data ?? []).length === 0}
-            onRetry={data.byModel.reload}
-          >
-            <SpendBreakdown rows={data.byModel.data ?? []} maxSlices={6} metric={detailMetric} />
-          </DataState>
-        </Panel>
+        {detailAxes.model && (
+          <Panel title={`모델별 ${detailUnit}`} description="상위 5개 · 나머지는 기타">
+            <DataState
+              isLoading={data.byModel.isLoading}
+              error={data.byModel.error}
+              isEmpty={(data.byModel.data ?? []).length === 0}
+              onRetry={data.byModel.reload}
+            >
+              <SpendBreakdown rows={data.byModel.data ?? []} maxSlices={6} metric={detailMetric} />
+            </DataState>
+          </Panel>
+        )}
 
-        <Panel title={`제품별 ${detailUnit}`} description="Chat · Claude Code · Cowork 등">
-          <DataState
-            isLoading={data.byProduct.isLoading}
-            error={data.byProduct.error}
-            isEmpty={(data.byProduct.data ?? []).length === 0}
-            onRetry={data.byProduct.reload}
-          >
-            <SpendBreakdown rows={data.byProduct.data ?? []} metric={detailMetric} />
-          </DataState>
-        </Panel>
+        {detailAxes.product && (
+          <Panel title={`제품별 ${detailUnit}`} description="Chat · Claude Code · Cowork 등">
+            <DataState
+              isLoading={data.byProduct.isLoading}
+              error={data.byProduct.error}
+              isEmpty={(data.byProduct.data ?? []).length === 0}
+              onRetry={data.byProduct.reload}
+            >
+              <SpendBreakdown rows={data.byProduct.data ?? []} metric={detailMetric} />
+            </DataState>
+          </Panel>
+        )}
+
+        {hasNoDetail && (
+          <Panel title="상세 분해 없음" description="제공사가 주는 데이터의 한계">
+            <p className="dashboard__note" role="note">
+              이 구독은 제공사가 <strong>계정별 금액만</strong> 제공해 모델·제품·요청수로 나눌 수
+              없습니다. 금액은 {isPrepaid ? '좌석 요금' : '사용량 탭'} 기준으로 집계됩니다.
+            </p>
+          </Panel>
+        )}
       </div>
     </div>
   );

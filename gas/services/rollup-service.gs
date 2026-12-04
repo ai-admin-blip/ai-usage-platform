@@ -118,6 +118,9 @@ function svc_buildRollupContext_() {
     dictionary: dictionary,
     // ChatGPT 그룹계정(Q-1) 역색인. 판정 규칙은 `shared-account-service.gs`에 있다.
     accountIndex: svc_buildAccountIndex(employees, dictionary),
+    // 선결제 좌석 요금의 기본 단가와 개인 한도 폴백이 둘 다 이걸 쓴다.
+    // 컨텍스트에 담아 한 번만 읽는다 — 호출부마다 읽으면 같은 탭을 서너 번 읽게 된다.
+    apiConfig: repo_readApiConfig(),
   };
 }
 

@@ -37,6 +37,25 @@ var PLAN_TIER = { NONE: 'none', PREMIUM: 'premium', STANDARD: 'standard' };
 var BILLING_MODE = { POSTPAID: 'postpaid', PREPAID: 'prepaid' };
 
 /**
+ * 제공사가 사용량을 **어느 축까지 주는지** (2026-12-04 확정, Q-25).
+ *
+ * Anthropic은 제품·모델·요청수를 전부 주지만, OpenAI의 ChatGPT Enterprise 내보내기는
+ * **계정별 금액 한 칸**뿐이다. 없는 축을 `기타`·`미상`으로 채우면 두 가지가 망가진다:
+ *  1) 전체 탭에서 ChatGPT 금액이 Claude의 **진짜 `기타` 제품과 한 막대로 합쳐진다.**
+ *     그 막대의 숫자는 어느 쪽도 아닌 값이 된다.
+ *  2) 모델 차트가 `미상` 한 줄이 되어, 데이터가 없는 것인지 모델이 하나인 것인지
+ *     구분되지 않는다.
+ *
+ * 그래서 **없다고 선언하고 화면에서 그 패널을 숨긴다.** 빈 차트를 그리지 않는다.
+ */
+var DETAIL_AXES = {
+  /** 제품·모델·요청수를 모두 제공 (Anthropic) */
+  FULL: { product: true, model: true, requests: true },
+  /** 금액만 제공 — 제품·모델·요청수 없음 (OpenAI ChatGPT Enterprise) */
+  SPEND_ONLY: { product: false, model: false, requests: false },
+};
+
+/**
  * 구독 레지스트리.
  *
  * - `memberGroup`: 명부 1행의 병합 그룹 헤더 문자열 (열 위치 대신 이름으로 찾는다)
@@ -51,6 +70,7 @@ var BILLING_MODE = { POSTPAID: 'postpaid', PREPAID: 'prepaid' };
  * - `billingMode`: 결제 방식. 비용을 사용량에서 읽을지 좌석 요금에서 읽을지를 가른다
  * - `hasCustomLimit`: 사람마다 다른 **맞춤한도**가 있는지.
  *   Claude Enterprise만 `true`다 — 나머지는 좌석 요금이 곧 금액이라 "한도 대비"가 성립하지 않는다
+ * - `detailAxes`: 제공사가 주는 상세 축 (`DETAIL_AXES`). 없는 축은 화면에서 패널을 숨긴다
  */
 var SUBSCRIPTIONS = [
   {
@@ -70,6 +90,7 @@ var SUBSCRIPTIONS = [
     isSharedAccount: false,
     billingMode: BILLING_MODE.POSTPAID,
     hasCustomLimit: true,
+    detailAxes: DETAIL_AXES.FULL,
   },
   {
     key: 'claude-team-premium',
@@ -88,6 +109,7 @@ var SUBSCRIPTIONS = [
     isSharedAccount: false,
     billingMode: BILLING_MODE.PREPAID,
     hasCustomLimit: false,
+    detailAxes: DETAIL_AXES.FULL,
   },
   {
     key: 'claude-team-standard',
@@ -106,6 +128,7 @@ var SUBSCRIPTIONS = [
     isSharedAccount: false,
     billingMode: BILLING_MODE.PREPAID,
     hasCustomLimit: false,
+    detailAxes: DETAIL_AXES.FULL,
   },
   {
     key: 'claude-team-premium-teammint',
@@ -124,6 +147,7 @@ var SUBSCRIPTIONS = [
     isSharedAccount: false,
     billingMode: BILLING_MODE.PREPAID,
     hasCustomLimit: false,
+    detailAxes: DETAIL_AXES.FULL,
   },
   {
     key: 'claude-team-standard-teammint',
@@ -142,6 +166,7 @@ var SUBSCRIPTIONS = [
     isSharedAccount: false,
     billingMode: BILLING_MODE.PREPAID,
     hasCustomLimit: false,
+    detailAxes: DETAIL_AXES.FULL,
   },
   {
     key: 'chatgpt-ent',
@@ -158,8 +183,12 @@ var SUBSCRIPTIONS = [
     seatAssignedItem: '엔터프라이즈_시트수',
     hasAccountEmailColumn: true,
     isSharedAccount: true, // 그룹계정 이메일 — 여러 명이 공유 (Q-1)
-    billingMode: BILLING_MODE.POSTPAID,
+    // Q-24: 사용량 탭의 금액은 **크레딧 소진 추정치**이지 청구액이 아니다.
+    // 실제로는 시트당 $33을 내므로 비용은 좌석 요금에서 나온다.
+    billingMode: BILLING_MODE.PREPAID,
     hasCustomLimit: false,
+    // OpenAI 내보내기가 계정별 금액만 준다 (Q-25). 2026-12-04 실측으로 확인.
+    detailAxes: DETAIL_AXES.SPEND_ONLY,
   },
   {
     key: 'chatgpt-biz-premium',
@@ -178,6 +207,7 @@ var SUBSCRIPTIONS = [
     isSharedAccount: true,
     billingMode: BILLING_MODE.PREPAID,
     hasCustomLimit: false,
+    detailAxes: DETAIL_AXES.FULL,
   },
   {
     key: 'chatgpt-biz-standard',
@@ -196,6 +226,7 @@ var SUBSCRIPTIONS = [
     isSharedAccount: true,
     billingMode: BILLING_MODE.PREPAID,
     hasCustomLimit: false,
+    detailAxes: DETAIL_AXES.FULL,
   },
 ];
 
@@ -301,6 +332,9 @@ function config_listGroups() {
       // 프론트에 구독 5개를 박아두면 구독이 늘 때 갈린다 (CLAUDE.md §9.8).
       billingMode: SUBSCRIPTIONS[i].billingMode,
       hasCustomLimit: config_groupHasCustomLimit(key),
+      // 없는 축은 화면이 패널을 통째로 숨긴다. 빈 차트를 그리면 "데이터가 없다"와
+      // "0이다"가 같아 보인다 (Q-25).
+      detailAxes: config_groupDetailAxes(key),
     });
   }
   return groups;
@@ -338,6 +372,31 @@ function config_groupHasCustomLimit(groupKey) {
     if (SUBSCRIPTIONS[i].groupKey === groupKey && SUBSCRIPTIONS[i].hasCustomLimit) return true;
   }
   return false;
+}
+
+/**
+ * 그룹이 제공하는 상세 축을 합친다.
+ *
+ * **OR로 합치는 이유**: 한 그룹 안에 축이 다른 구독이 섞일 수 있다. 하나라도 그 축을 주면
+ * 패널에 그릴 내용이 있으므로 그린다. AND로 묶으면 축을 주는 구독의 데이터까지 숨겨진다.
+ *
+ * `groupKey`가 빈 문자열(전체 탭)이면 모든 구독을 합친다 — Claude가 전부 주므로
+ * 전체 탭에서는 패널이 그대로 보인다.
+ * @param {string} groupKey 그룹 키. 빈 문자열이면 전체
+ * @returns {{product: boolean, model: boolean, requests: boolean}} 축별 제공 여부
+ */
+function config_groupDetailAxes(groupKey) {
+  var merged = { product: false, model: false, requests: false };
+
+  for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
+    if (groupKey !== '' && SUBSCRIPTIONS[i].groupKey !== groupKey) continue;
+    var axes = SUBSCRIPTIONS[i].detailAxes;
+    if (axes.product) merged.product = true;
+    if (axes.model) merged.model = true;
+    if (axes.requests) merged.requests = true;
+  }
+
+  return merged;
 }
 
 /**

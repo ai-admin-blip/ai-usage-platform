@@ -41,6 +41,25 @@ export const subscriptionInfoSchema = z.object({
 export type SubscriptionInfo = z.infer<typeof subscriptionInfoSchema>;
 
 /**
+ * 제공사가 주는 상세 축 (Q-25).
+ *
+ * OpenAI의 ChatGPT Enterprise 내보내기는 **계정별 금액 한 칸**만 준다. 없는 축을
+ * `기타`·`미상`으로 채워 차트를 그리면 "데이터가 없다"와 "값이 하나다"가 화면에서
+ * 같아 보이므로, 서버가 없다고 알려주고 화면은 그 패널을 **숨긴다**.
+ */
+export const detailAxesSchema = z.object({
+  /** 제품별(Chat·Claude Code…) 분해 가능 여부 */
+  product: z.boolean(),
+  /** 모델별 분해 가능 여부 */
+  model: z.boolean(),
+  /** 요청수 집계 가능 여부 */
+  requests: z.boolean(),
+});
+
+/** 상세 축 제공 여부. */
+export type DetailAxes = z.infer<typeof detailAxesSchema>;
+
+/**
  * 구독 그룹 — 화면의 탭 하나.
  *
  * 레지스트리는 등급까지 쪼개 8개지만, **좌석·시트 수가 따로 관리되는 단위는 5개 그룹**이다.
@@ -56,6 +75,8 @@ export const subscriptionGroupSchema = z.object({
   billingMode: z.enum(['postpaid', 'prepaid']),
   /** 사람마다 다른 맞춤한도를 쓰는 그룹인지 (Claude Enterprise만 true) */
   hasCustomLimit: z.boolean(),
+  /** 이 그룹에서 그릴 수 있는 상세 축. 없는 축은 패널을 숨긴다 */
+  detailAxes: detailAxesSchema,
 });
 
 /** 구독 그룹. */

@@ -25,6 +25,7 @@ const POSTPAID_GROUP = {
   company: 'hq',
   billingMode: 'postpaid',
   hasCustomLimit: true,
+  detailAxes: { product: true, model: true, requests: true },
 } as const;
 
 /** Claude Team — 선결제라 한도 개념이 없다. */
@@ -35,13 +36,25 @@ const PREPAID_GROUP = {
   company: 'hq',
   billingMode: 'prepaid',
   hasCustomLimit: false,
+  detailAxes: { product: true, model: true, requests: true },
+} as const;
+
+/** ChatGPT Enterprise — OpenAI 내보내기가 계정별 금액만 준다 (Q-25). */
+const SPEND_ONLY_GROUP = {
+  groupKey: 'chatgpt-ent',
+  label: 'ChatGPT Enterprise',
+  provider: 'openai',
+  company: 'hq',
+  billingMode: 'prepaid',
+  hasCustomLimit: false,
+  detailAxes: { product: false, model: false, requests: false },
 } as const;
 
 const SUMMARY: UsageSummary = {
   month: '2026-11',
   previousMonth: '2026-10',
   groupKey: '',
-  groups: [POSTPAID_GROUP, PREPAID_GROUP],
+  groups: [POSTPAID_GROUP, PREPAID_GROUP, SPEND_ONLY_GROUP],
   spendUsd: 18297.71,
   previousSpendUsd: 0,
   requests: 179441,
@@ -290,7 +303,7 @@ describe('DashboardPage', () => {
 
       const tabs = screen.getAllByRole('tab').map((tab) => tab.textContent);
       // 프론트에 5개를 박아두면 구독이 늘 때 갈리므로 서버 레지스트리로 그린다.
-      expect(tabs).toEqual(['전체', 'Claude Enterprise', 'Claude Team']);
+      expect(tabs).toEqual(['전체', 'Claude Enterprise', 'Claude Team', 'ChatGPT Enterprise']);
     });
 
     it('기본 선택은 전체다', async () => {
@@ -332,6 +345,58 @@ describe('DashboardPage', () => {
           'claude-ent',
         );
       });
+    });
+  });
+
+  describe('제공사가 주지 않는 축 (Q-25)', () => {
+    /**
+     * 빈 차트를 그리지 않는 이유: "데이터가 없다"와 "값이 0이다"가 화면에서 같아 보인다.
+     * ChatGPT Enterprise는 OpenAI가 계정별 금액 한 칸만 주므로 모델·제품으로 나눌 수 없다.
+     */
+    it('축이 없는 탭에서는 모델·제품 패널을 숨긴다', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      expect(screen.getByText(/모델별/)).toBeInTheDocument();
+
+      await user.click(screen.getByRole('tab', { name: 'ChatGPT Enterprise' }));
+
+      await waitFor(() => {
+        expect(screen.queryByText(/모델별/)).not.toBeInTheDocument();
+      });
+      expect(screen.queryByText(/제품별/)).not.toBeInTheDocument();
+    });
+
+    it('숨긴 이유를 화면에 적는다', async () => {
+      // 패널만 사라지면 사람은 집계가 깨진 줄 안다. 왜 없는지가 같이 있어야 한다.
+      const user = userEvent.setup();
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      await user.click(screen.getByRole('tab', { name: 'ChatGPT Enterprise' }));
+
+      // `role="note"`는 좌석 현황 경고에도 쓰여 둘이 잡힌다. 문구로 집은 뒤 문단까지 올라간다
+      // (`계정별 금액만`이 `<strong>`으로 감싸여 있어 그 요소만 잡히기 때문).
+      const emphasis = await screen.findByText(/계정별 금액만/);
+      const note = emphasis.closest('p');
+      expect(note).not.toBeNull();
+      expect(note).toHaveTextContent('좌석 요금');
+      expect(screen.getByText('상세 분해 없음')).toBeInTheDocument();
+    });
+
+    it('축이 있는 탭에서는 그대로 그린다', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      await user.click(screen.getByRole('tab', { name: 'Claude Team' }));
+
+      await waitFor(() => {
+        // 선결제라 요청수 축이지만 패널 자체는 남는다 (Q-22).
+        expect(screen.getByText('모델별 요청수')).toBeInTheDocument();
+      });
+      expect(screen.getByText('제품별 요청수')).toBeInTheDocument();
     });
   });
 

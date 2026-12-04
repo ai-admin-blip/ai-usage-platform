@@ -42,6 +42,7 @@ const POSTPAID_GROUP = {
   company: 'hq',
   billingMode: 'postpaid',
   hasCustomLimit: true,
+  detailAxes: { product: true, model: true, requests: true },
 } as const;
 
 /** Claude Team — 선결제라 한도 개념이 없다. */
@@ -52,6 +53,7 @@ const PREPAID_GROUP = {
   company: 'hq',
   billingMode: 'prepaid',
   hasCustomLimit: false,
+  detailAxes: { product: true, model: true, requests: true },
 } as const;
 
 const PEOPLE: PersonUsage[] = [
@@ -105,8 +107,11 @@ const RESULT: DrilldownResult = {
       label: 'ChatGPT Enterprise',
       provider: 'openai',
       company: 'hq',
-      billingMode: 'postpaid',
+      // Q-24: 사용량 탭 금액은 크레딧 추정치라 비용은 좌석 요금에서 온다.
+      billingMode: 'prepaid',
       hasCustomLimit: false,
+      // Q-25: OpenAI가 계정별 금액만 준다.
+      detailAxes: { product: false, model: false, requests: false },
     },
   ],
   people: PEOPLE,

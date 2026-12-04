@@ -438,10 +438,28 @@ function debug_inspectPrepaidSeats(month) {
   }
 
   Logger.log('■ 계상된 좌석: ' + result.seats.length + '석 / 합계 $' + totalUsd.toFixed(2));
+  Logger.log('  (명부 기준 — 괄호 안은 `API연동` 계약 좌석수와의 차이)');
+
+  // 계약과 대조해 찍는 이유: 선결제 집계는 **명부 기준**이라 명부가 비면 실제 청구액보다
+  // 적게 잡힌다. 사람이 두 숫자를 눈으로 맞출 수 있어야 어느 쪽이 틀렸는지 안다.
   var keys = Object.keys(byKey);
   for (var k = 0; k < keys.length; k++) {
+    var contracted = repo_getSubscriptionSeatTotal(keys[k], context.apiConfig);
+    var gap = '계약 설정 없음';
+    if (contracted !== null) {
+      var diff = byKey[keys[k]].count - contracted;
+      gap = '계약 ' + contracted + '석' + (diff === 0 ? ', 일치' : ', 차이 ' + diff);
+    }
     Logger.log(
-      '  - ' + keys[k] + ': ' + byKey[keys[k]].count + '석 $' + byKey[keys[k]].usd.toFixed(2),
+      '  - ' +
+        keys[k] +
+        ': ' +
+        byKey[keys[k]].count +
+        '석 $' +
+        byKey[keys[k]].usd.toFixed(2) +
+        ' (' +
+        gap +
+        ')',
     );
   }
 
@@ -453,9 +471,10 @@ function debug_inspectPrepaidSeats(month) {
     Logger.log('· 아직 계약 전이라 제외: ' + result.notStarted.join(' / '));
   }
   if (result.skipped.length > 0) {
-    Logger.log(
-      '⚠️ 좌석은 있으나 금액을 모름: ' + result.skipped.length + '건 (명부 `한도` 열이 비었음)',
-    );
+    // 명부 `한도`가 비면 이제 `API연동` 기본 단가로 폴백하므로, 여기 남는 것은
+    // `무제한`처럼 금액으로 읽을 수 없는 값이거나 기본 단가조차 없는 구독이다.
+    Logger.log('⚠️ 좌석은 있으나 금액을 모름: ' + result.skipped.length + '건');
+    Logger.log('   → 명부 한도가 `무제한`이거나 `API연동`에 기본 단가가 없는 경우입니다.');
     for (var x = 0; x < Math.min(10, result.skipped.length); x++) {
       Logger.log('   · ' + result.skipped[x].subscriptionKey + ' / ' + result.skipped[x].reason);
     }

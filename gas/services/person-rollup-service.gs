@@ -26,7 +26,8 @@ function svc_buildPersonRollup(month) {
   if (targetMonth === '') throw new Error('월은 YYYY-MM 형식이어야 합니다: ' + month);
 
   var context = svc_buildRollupContext_();
-  var apiConfig = repo_readApiConfig();
+  // 컨텍스트가 이미 읽어둔 것을 쓴다. 따로 읽으면 같은 탭을 두 번 읽는다.
+  var apiConfig = context.apiConfig;
   var people = {};
 
   var sheets = config_listUsageSheets();
