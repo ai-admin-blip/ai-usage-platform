@@ -20,6 +20,14 @@ var MEMBER_ORG_HEADERS = {
   JOINED_AT: '입사일',
 };
 
+/**
+ * 구독 그룹 안의 **좌석 부여월** 열 이름 (Q-29).
+ *
+ * 모든 그룹에 있지는 않다. 없으면 계약 시작월·입사월로 폴백하므로, 시트에서 필요한
+ * 그룹에만 열을 더하면 코드를 고치지 않아도 된다 (현재는 Claude Team·ChatGPT Business).
+ */
+var MEMBER_SEAT_GRANTED_HEADER = '부여월';
+
 /** 명부 1행의 그룹 헤더 이름 (탭마다 다르다). */
 var MEMBER_BASE_GROUPS = ['재직자명부', '퇴사자명부'];
 /** 입퇴사 정보 그룹 헤더 이름. */
@@ -149,6 +157,14 @@ function repo_buildSeats_(row, grouped, fallbackEmail) {
       accountEmail: accountEmail,
       limit: limit,
       licenseState: licenseState,
+      /*
+        좌석 부여월 (`YYYY-MM`). 열이 없거나 비면 null이다.
+
+        왜 구독 그룹마다 따로 읽는가: 한 사람이 구독을 **옮길** 수 있다. Claude Enterprise를
+        쓰다 12월에 Team으로 옮기면 Team 좌석은 12월부터인데, 명부는 지금 상태만 담고 있어
+        이 값이 없으면 계약 시작월(7월)부터 요금이 잡힌다.
+      */
+      grantedMonth: lib_normalizeMonth(io_cell(row, group[MEMBER_SEAT_GRANTED_HEADER])),
     });
   }
 

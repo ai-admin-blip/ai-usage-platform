@@ -369,6 +369,17 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
   보면 전원이 미사용으로 찍힌다. 그 구분에 레지스트리가 필요하다.
   ⬜ 퇴사자는 아직 반영하지 않았다: 재직자 명부만 읽어 **과거 달에도 빠져 있다.** 두 명부를
   날짜 창으로 합쳐야 하고 현재 퇴사자가 2명뿐이라 뒤로 미뤘다.
+- Q-29 **명부에 구독별 `부여월` 열을 둔다** (2026-12-04 확정)
+  **입사월만으로는 부족하다.** Claude Enterprise를 쓰다 12월에 Team으로 옮긴 사람이
+  생기자, 오래 전 입사자라 입사월 필터를 통과해 **7~11월 Team 좌석 요금($125×5)까지**
+  잡혔다. 명부는 지금 이 순간의 스냅샷이라 "언제 그 좌석을 받았는지"가 없었다.
+  좌석 시작월 = **계약월·입사월·부여월 중 가장 늦은 달** (`svc_seatStartMonth_`).
+  셋 다 "이 달 이전에는 좌석이 없었다"는 하한선이라 하나라도 어기면 없던 비용이 생긴다.
+  부여월에 계약 전 날짜가 오타로 들어가도 계약월이 막는다 — 사람이 적는 칸을 그대로 믿지 않는다.
+  **열이 없는 구독은 폴백한다.** 그래서 Claude Team·ChatGPT Business에만 먼저 넣고,
+  팀민트·ChatGPT Enterprise는 필요해지면 열만 더하면 된다(코드 변경 없음).
+  ⚠️ 열이 없을 때와 **헤더에 오타가 있을 때가 똑같이 폴백**하므로,
+  `debug_inspectPrepaidSeats()`가 **어느 구독에서 부여월을 실제로 읽었는지** 찍는다.
 
 ## 9. 이어서 할 일 (2026-12-04 종료 시점)
 
@@ -384,7 +395,7 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
 | 6 집계 엔진       | 🟢 코드 완료 (`요약` 탭 자동 기록 Q-3 미구현)                |
 | 7 대시보드·분석   | 🟢 대시보드 + 사용량 분석 완료 (조직 매핑 화면 미구현)       |
 
-- `npm run verify` 통과: lint · format · typecheck · **테스트 283건(14파일)** · GAS **34개 파일**
+- `npm run verify` 통과: lint · format · typecheck · **테스트 283건(14파일)** · GAS **35개 파일**
 - `src/lib` 커버리지 98% 선 (기준 80%)
 - 초기 번들 **gzip 약 91KB** (recharts는 대시보드 진입 시 지연 로딩)
 
@@ -400,7 +411,7 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
 
 > ⚠️ **GAS는 "붙여넣기 ≠ 배포"다.** 코드를 고칠 때마다 `APP_VERSION`을 올리고 `ping`의
 > version으로 배포본 세대를 확인한다. 이걸 빠뜨려 "비밀번호가 틀렸다"·"서버 응답이
-> 기대한 형태가 아닙니다"로 보이는 증상으로 두 번 돌았다. 현재 코드는 **0.11.0**.
+> 기대한 형태가 아닙니다"로 보이는 증상으로 두 번 돌았다. 현재 코드는 **0.12.0**.
 
 ### 9.3 🙋 다음 작업 — 사용자
 
@@ -412,16 +423,36 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
 | 2   | **`ChatGPT_비즈니스` 샘플 1행 삭제**             | 🔴 `Claude_엔터프라이즈` 2026-07 첫 행을 **값까지 복사**한 행이다. ChatGPT 탭에 `claude-opus-4-8`가 뜬다    |
 | 3   | `AI사용자_명부` L~AD **한도 채우기 마무리**      | 선결제 구독은 이 값이 **그대로 비용**이다                                                                   |
 | 4   | **`AI사용자_명부` ChatGPT Ent 블록(V~X) 채우기** | Q-24로 좌석 요금이 비용이 됐다. 비면 기본 단가 $33로 폴백하지만, **좌석 수 자체가 명부에서 나온다**         |
-| 5   | `라이센스부여` 열에 체크박스(TRUE/FALSE)         | Q-23                                                                                                        |
-| 6   | `요약` 탭 1행 표기 확인                          | 계약 시작월을 여기서 읽는다. 표기가 다르면 그 구독이 통째로 빠진다                                          |
+| 5   | ~~`라이센스부여` 체크박스~~                      | ✅ 2026-12-04 — **한도가 있는 칸 옆에만 `TRUE`**. 파서가 그대로 읽는다 (Q-23)                               |
+| 6   | **`부여월` 열 추가** (Q-29) — 아래 참고          | 🔴 없으면 플랜을 옮긴 사람이 **과거 달 좌석 요금까지** 잡힌다                                               |
+| 7   | `요약` 탭 1행 표기 확인                          | 계약 시작월을 여기서 읽는다. 표기가 다르면 그 구독이 통째로 빠진다                                          |
 
 > **3·4번이 왜 더 중요해졌나**: 선결제 좌석 요금은 명부에 **라이선스가 있는 사람 수**로
 > 센다. 한도가 비면 이제 `API연동` 기본 단가로 폴백하지만(그래서 $0은 안 된다), 명부에
 > 행이 없는 좌석은 아예 세지 못한다. 진단이 계약 좌석수와 대조해 차이를 찍어준다.
 
+##### 6번 — `부여월` 열을 어디에 넣나
+
+**`AI사용자_명부`의 구독 그룹 안에**, `한도`·`라이센스부여` 옆에 한 칸 더한다.
+1행 병합 그룹 헤더를 **새 칸까지 넓혀야** 한다 — 코드가 "그룹 안의 `부여월`"로 찾기 때문에
+병합 밖에 있으면 못 읽는다. 2행 헤더는 정확히 **`부여월`**.
+
+| 그룹 (1행)                                         | 넣을지                     |
+| -------------------------------------------------- | -------------------------- |
+| Claude Team Premium / Standard                     | ✅ 넣는다                  |
+| ChatGPT Business Premium / Standard                | ✅ 넣는다                  |
+| Claude Team …\_teammint (2개) · ChatGPT Enterprise | ⬜ 나중에 (열만 더하면 됨) |
+| Claude Enterprise                                  | — 후결제라 불필요          |
+
+값은 `2026-12` 또는 `2026.12`(날짜 셀도 된다). **빈 칸은 "모름"**이고, 계약월·입사월로
+폴백하므로 **플랜을 옮긴 사람만 적어도 된다.** 열 위치는 상관없다 — 코드가 이름으로 찾는다.
+
+> ⚠️ 열이 없을 때와 **헤더에 오타가 있을 때가 똑같이 폴백**한다. 넣은 뒤
+> `debug_inspectPrepaidSeats()`로 **어느 구독에서 몇 건을 읽었는지** 확인한다.
+
 #### (2) 번들 교체 + 재배포 후 편집기에서
 
-`dist/gas-bundle.gs` (**8,460줄 · `APP_VERSION 0.11.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
+`dist/gas-bundle.gs` (**8,562줄 · `APP_VERSION 0.12.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
 
 | 순서 | 함수                           | 목적                                                                     |
 | ---- | ------------------------------ | ------------------------------------------------------------------------ |
@@ -634,17 +665,18 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
 `unlockAccount` `provisionEmployeeAccounts` `listOrgMapping` `recentAudit` `myUsage`
 → **스텝 8·10은 백엔드가 이미 있고 화면만 없다.** 서버부터 쓰지 말고 라우트를 먼저 확인할 것.
 
-### 10.2 편집기에서 사람이 직접 부르는 진입점 (`debug_*` 25개)
+### 10.2 편집기에서 사람이 직접 부르는 진입점 (`debug_*` 26개)
 
 `npm run gas:bundle` 결과를 붙여넣고 **재배포한 뒤** 편집기 드롭다운에서 고른다.
 
-| 파일                    | 함수                                                                                                                                                                                                                                  |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gas/debug.gs`          | `debug_connection` `debug_verifySheets` `debug_setupAutoSheets`                                                                                                                                                                       |
-| `gas/debug-auth.gs`     | `debug_setupPepper` `debug_bootstrapAdmin` `debug_selfTestAuth` `debug_inspectAccounts` `debug_recentAudit` `debug_benchmarkPasswordHash`                                                                                             |
-| `gas/debug-rollup.gs`   | `debug_rebuildRollups(month)` `debug_rebuildAllRollups` **`debug_repairRollups`** `debug_installRollupTrigger` `debug_inspectSummary(month)` `debug_inspectUsageMonths` `debug_upgradeHeaders` **`debug_inspectPrepaidSeats(month)`** |
-| `gas/debug-exchange.gs` | `debug_verifyExchangeApi` `debug_backfillExchangeRates` `debug_installExchangeTrigger` `debug_inspectExchangeRates`                                                                                                                   |
-| `gas/debug-inspect.gs`  | `debug_checkOrgMapping` `debug_inspectOrgMapping` `debug_inspectMembers` `debug_inspectUsage` `debug_inspectApiConfig`                                                                                                                |
+| 파일                    | 함수                                                                                                                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gas/debug.gs`          | `debug_connection` `debug_verifySheets` `debug_setupAutoSheets`                                                                                                                                |
+| `gas/debug-auth.gs`     | `debug_setupPepper` `debug_bootstrapAdmin` `debug_selfTestAuth` `debug_inspectAccounts` `debug_recentAudit` `debug_benchmarkPasswordHash`                                                      |
+| `gas/debug-rollup.gs`   | `debug_rebuildRollups(month)` `debug_rebuildAllRollups` **`debug_repairRollups`** `debug_installRollupTrigger` `debug_inspectSummary(month)` `debug_inspectUsageMonths` `debug_upgradeHeaders` |
+| `gas/debug-prepaid.gs`  | **`debug_inspectPrepaidSeats(month)`** — 좌석·금액·계약 대조·`부여월` 읽힌 건수                                                                                                                |
+| `gas/debug-exchange.gs` | `debug_verifyExchangeApi` `debug_backfillExchangeRates` `debug_installExchangeTrigger` `debug_inspectExchangeRates`                                                                            |
+| `gas/debug-inspect.gs`  | `debug_checkOrgMapping` `debug_inspectOrgMapping` `debug_inspectMembers` `debug_inspectUsage` `debug_inspectApiConfig`                                                                         |
 
 > ⚠️ `debug_upgradeHeaders()`는 **헤더가 바뀐 탭의 본문을 비운다.** 그래야 중간에 열이
 > 끼어들었을 때 모든 행이 한 칸씩 밀리는 사고를 막는다. 비운 뒤에는 반드시

@@ -82,12 +82,13 @@ function svc_findContractStartMonth(sub, summary) {
  * 적게 잡힌다.** 개인 한도가 이미 "명부 → `API연동` 기본값" 순서로 풀리고 있어
  * (`svc_resolvePersonLimitUsd_`) 좌석 요금만 다른 규칙을 쓸 이유가 없다.
  * 기본 단가마저 없으면 그때는 `skipped`에 담아 **조용히 빠지지 않게** 한다.
- * **입사 전인 달은 계상하지 않는다.** 명부가 현재 시점의 스냅샷이라 이 검사를 빼면
- * 10월 입사자가 7월 좌석 요금에 잡힌다. 입사월을 모르면 빼지 않는다 (`joinedMonth` 주석).
+ * **좌석을 가지기 전인 달은 계상하지 않는다.** 시작월 판정은 `svc_seatStartMonth_()`에 있다
+ * (계약월·입사월·부여월 중 가장 늦은 달). 명부가 현재 시점의 스냅샷이라 이 검사를 빼면
+ * 10월 입사자나 12월에 플랜을 옮긴 사람이 **7월 좌석 요금까지** 잡힌다.
  * @param {string} month `YYYY-MM`
  * @param {Object} context `svc_buildRollupContext_()` 결과
  * @param {Object} summary `repo_readSummary()` 결과
- * @returns {{seats: Object[], skipped: Object[], notStarted: string[], noContract: string[], notJoined: string[]}} 좌석과 제외 사유
+ * @returns {{seats: Object[], skipped: Object[], notStarted: string[], noContract: string[], notHeld: Object[]}} 좌석과 제외 사유
  */
 function svc_buildPrepaidSeats(month, context, summary) {
   var prepaid = config_listPrepaidSubscriptions();
@@ -112,7 +113,7 @@ function svc_buildPrepaidSeats(month, context, summary) {
 
   var seats = [];
   var skipped = [];
-  var notJoined = [];
+  var notHeld = [];
   var emails = Object.keys(context.employees);
 
   for (var e = 0; e < emails.length; e++) {
@@ -120,16 +121,24 @@ function svc_buildPrepaidSeats(month, context, summary) {
     var org = employee.org;
     var division = repo_resolveDivision(org, context.dictionary).division;
 
-    // 입사 전인 달에는 좌석이 없다. 명부가 현재 스냅샷이라 이 검사를 빼면 10월 입사자가
-    // 7월 좌석 요금에 잡힌다. 입사월을 **모르면 빼지 않는다** — 빈 칸이 돈을 지우면 안 된다.
-    if (employee.joinedMonth && month < employee.joinedMonth) {
-      if (employee.seats.length > 0) notJoined.push(emails[e]);
-      continue;
-    }
-
     for (var s = 0; s < employee.seats.length; s++) {
       var seat = employee.seats[s];
       if (startMonths[seat.subscriptionKey] === undefined) continue;
+
+      // 그 사람이 **그 좌석을 언제부터 가졌는지**. 이 달이 그 전이면 계상하지 않는다.
+      var seatStart = svc_seatStartMonth_(
+        startMonths[seat.subscriptionKey],
+        employee.joinedMonth,
+        seat.grantedMonth,
+      );
+      if (month < seatStart) {
+        notHeld.push({
+          email: emails[e],
+          subscriptionKey: seat.subscriptionKey,
+          startMonth: seatStart,
+        });
+        continue;
+      }
 
       var seatUsd = svc_resolveSeatUsd_(seat, context.apiConfig);
       if (seatUsd === null) {
@@ -159,8 +168,35 @@ function svc_buildPrepaidSeats(month, context, summary) {
     skipped: skipped,
     notStarted: notStarted,
     noContract: noContract,
-    notJoined: notJoined,
+    notHeld: notHeld,
   };
+}
+
+/**
+ * 한 사람이 **그 좌석을 가지기 시작한 달**을 정한다. 셋 중 가장 늦은 달이다.
+ *
+ * 왜 세 값이 필요한가 (2026-12-04, Q-29):
+ * 명부는 **지금 이 순간의 스냅샷**이라 좌석을 언제 받았는지가 담겨 있지 않았다. 그래서
+ * Claude Enterprise를 쓰다 12월에 Team으로 옮긴 사람이 **7월 Team 좌석 요금까지** 잡혔다.
+ *  - `contractMonth`: 구독 자체가 없던 달에는 좌석도 없다 (`요약` 탭 계약기간)
+ *  - `joinedMonth`: 입사 전에는 좌석이 없다 (명부 `입사일`)
+ *  - `grantedMonth`: 사람이 적은 **부여월**. 가장 정확하지만 열이 없는 그룹도 있다
+ *
+ * **가장 늦은 달을 고르는 이유**: 셋 다 "이 달 이전에는 좌석이 없었다"는 하한선이다.
+ * 그중 하나라도 어기면 없던 비용이 생긴다. 부여월에 오타로 계약 전 날짜가 들어가도
+ * 계약월이 막아준다 — 사람이 적는 칸을 코드가 그대로 믿지 않는다.
+ * @param {string} contractMonth 구독 계약 시작월 `YYYY-MM`
+ * @param {string|null} joinedMonth 입사월. 모르면 null
+ * @param {string|null} grantedMonth 좌석 부여월. 열이 없거나 비면 null
+ * @returns {string} 좌석 시작월 `YYYY-MM`
+ * @example
+ * svc_seatStartMonth_('2026-07', '2021-03', '2026-12'); // '2026-12'
+ */
+function svc_seatStartMonth_(contractMonth, joinedMonth, grantedMonth) {
+  var start = contractMonth;
+  if (joinedMonth && joinedMonth > start) start = joinedMonth;
+  if (grantedMonth && grantedMonth > start) start = grantedMonth;
+  return start;
 }
 
 /**

@@ -1,0 +1,142 @@
+/**
+ * ===================================================================
+ * 선결제 좌석 진단 — 편집기에서 사람이 직접 부른다
+ * ===================================================================
+ *
+ * `debug-rollup.gs`에서 떼어낸 이유: 500줄 제한(CLAUDE.md §4.1)을 넘었고,
+ * 좌석 계상은 집계 실행과 축이 다르다. 집계는 "언제 돌릴까", 좌석은 "얼마가 왜 잡히나"다.
+ */
+
+/**
+ * 선결제 좌석 집계가 무엇을 잡았는지 보여준다. **편집기에서 직접 부른다.**
+ *
+ * 왜 필요한가: 계약 시작월을 `요약` 탭의 1행 표기로 찾는데, 그 표기가 레지스트리의
+ * `memberGroup`과 한 글자라도 다르면 **그 구독이 통째로 빠진다.** 빠져도 화면에는
+ * 그냥 "데이터 없음"으로 보여 시트가 어긋난 줄 모른다. 그래서 매칭 결과를 찍어 둔다.
+ * @param {string} [month] 조회할 월 `YYYY-MM`. 생략하면 집계된 최신 달
+ * @returns {void} 로그로만 출력한다
+ */
+function debug_inspectPrepaidSeats(month) {
+  var months = repo_listRollupMonths(SHEET_NAMES.ROLLUP_PERSON);
+  var targetMonth = lib_normalizeMonth(month) || (months.length ? months[months.length - 1] : '');
+  if (targetMonth === '') {
+    Logger.log('집계된 달이 없습니다. 월을 직접 넘겨주세요: debug_inspectPrepaidSeats("2026-11")');
+    return;
+  }
+
+  var summary = repo_readSummary();
+  Logger.log('■ `요약` 탭에서 읽은 열 이름: ' + Object.keys(summary).join(' / '));
+  Logger.log('■ 조회 월: ' + targetMonth);
+
+  var prepaid = config_listPrepaidSubscriptions();
+  for (var i = 0; i < prepaid.length; i++) {
+    var found = svc_findContractStartMonth(prepaid[i], summary);
+    Logger.log(
+      '  - ' +
+        prepaid[i].key +
+        ' | 명부그룹 `' +
+        prepaid[i].memberGroup +
+        '` → 요약열 `' +
+        (found.label || '(못 찾음)') +
+        '` | 계약 시작월 ' +
+        (found.month || '(못 읽음)'),
+    );
+  }
+
+  var context = svc_buildRollupContext_();
+
+  /*
+    `부여월` 열을 **어느 구독에서 실제로 읽었는지** 찍는다 (Q-29).
+    열이 없으면 계약월로 폴백하는데, 헤더에 오타가 있어도 똑같이 폴백한다.
+    그러면 열을 넣고도 반영이 안 된 채 조용히 넘어가므로 사람이 확인할 수 있어야 한다.
+  */
+  var grantedSeen = {};
+  var grantedEmails = Object.keys(context.employees);
+  for (var g = 0; g < grantedEmails.length; g++) {
+    var gSeats = context.employees[grantedEmails[g]].seats;
+    for (var gs = 0; gs < gSeats.length; gs++) {
+      if (!gSeats[gs].grantedMonth) continue;
+      grantedSeen[gSeats[gs].subscriptionKey] = (grantedSeen[gSeats[gs].subscriptionKey] || 0) + 1;
+    }
+  }
+  var grantedKeys = Object.keys(grantedSeen);
+  if (grantedKeys.length === 0) {
+    Logger.log('■ `부여월` 값을 읽은 좌석: 없음 (열이 없거나 헤더 이름이 다릅니다)');
+  } else {
+    Logger.log('■ `부여월` 값을 읽은 좌석:');
+    for (var gk = 0; gk < grantedKeys.length; gk++) {
+      Logger.log('  - ' + grantedKeys[gk] + ': ' + grantedSeen[grantedKeys[gk]] + '건');
+    }
+  }
+
+  var result = svc_buildPrepaidSeats(targetMonth, context, summary);
+
+  var byKey = {};
+  var totalUsd = 0;
+  for (var s = 0; s < result.seats.length; s++) {
+    var seat = result.seats[s];
+    if (!byKey[seat.subscriptionKey]) byKey[seat.subscriptionKey] = { count: 0, usd: 0 };
+    byKey[seat.subscriptionKey].count++;
+    byKey[seat.subscriptionKey].usd += seat.seatUsd;
+    totalUsd += seat.seatUsd;
+  }
+
+  Logger.log('■ 계상된 좌석: ' + result.seats.length + '석 / 합계 $' + totalUsd.toFixed(2));
+  Logger.log('  (명부 기준 — 괄호 안은 `API연동` 계약 좌석수와의 차이)');
+
+  // 계약과 대조해 찍는 이유: 선결제 집계는 **명부 기준**이라 명부가 비면 실제 청구액보다
+  // 적게 잡힌다. 사람이 두 숫자를 눈으로 맞출 수 있어야 어느 쪽이 틀렸는지 안다.
+  var keys = Object.keys(byKey);
+  for (var k = 0; k < keys.length; k++) {
+    var contracted = repo_getSubscriptionSeatTotal(keys[k], context.apiConfig);
+    var gap = '계약 설정 없음';
+    if (contracted !== null) {
+      var diff = byKey[keys[k]].count - contracted;
+      gap = '계약 ' + contracted + '석' + (diff === 0 ? ', 일치' : ', 차이 ' + diff);
+    }
+    Logger.log(
+      '  - ' +
+        keys[k] +
+        ': ' +
+        byKey[keys[k]].count +
+        '석 $' +
+        byKey[keys[k]].usd.toFixed(2) +
+        ' (' +
+        gap +
+        ')',
+    );
+  }
+
+  if (result.noContract.length > 0) {
+    Logger.log('⚠️ 계약 시작월을 못 찾아 제외: ' + result.noContract.join(' / '));
+    Logger.log('   → `요약` 탭 1행 표기와 레지스트리 `memberGroup`을 맞춰주세요.');
+  }
+  if (result.notStarted.length > 0) {
+    Logger.log('· 아직 계약 전이라 제외: ' + result.notStarted.join(' / '));
+  }
+  if (result.notHeld.length > 0) {
+    // 좌석을 가지기 전인 달에 계상하면 과거 달 금액이 부풀어 오른다 (Q-29).
+    Logger.log('· 이 달에는 아직 좌석이 없어 제외: ' + result.notHeld.length + '건');
+    Logger.log('   (계약월·입사월·부여월 중 가장 늦은 달 기준. 앞 10건만 표시)');
+    for (var h = 0; h < Math.min(10, result.notHeld.length); h++) {
+      Logger.log(
+        '   · ' +
+          result.notHeld[h].subscriptionKey +
+          ' / ' +
+          result.notHeld[h].email +
+          ' → ' +
+          result.notHeld[h].startMonth +
+          '부터',
+      );
+    }
+  }
+  if (result.skipped.length > 0) {
+    // 명부 `한도`가 비면 이제 `API연동` 기본 단가로 폴백하므로, 여기 남는 것은
+    // `무제한`처럼 금액으로 읽을 수 없는 값이거나 기본 단가조차 없는 구독이다.
+    Logger.log('⚠️ 좌석은 있으나 금액을 모름: ' + result.skipped.length + '건');
+    Logger.log('   → 명부 한도가 `무제한`이거나 `API연동`에 기본 단가가 없는 경우입니다.');
+    for (var x = 0; x < Math.min(10, result.skipped.length); x++) {
+      Logger.log('   · ' + result.skipped[x].subscriptionKey + ' / ' + result.skipped[x].reason);
+    }
+  }
+}
