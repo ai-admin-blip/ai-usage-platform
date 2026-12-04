@@ -201,3 +201,53 @@ function io_upgradeHeaders(sheetName, headers) {
 
   return { changed: true, clearedRows: clearedRows, before: before };
 }
+
+/**
+ * 지정한 행들을 **아래에서 위로** 지운다.
+ *
+ * 역순으로 지우는 이유: 위에서부터 지우면 지울 때마다 아래 행이 한 칸씩 올라와
+ * **다음 행 번호가 전부 어긋난다.** 10행을 지우면 11행이 10행이 되므로, 원래의 11행을
+ * 지우려다 12행을 지우게 된다. 역순이면 아직 안 지운 행의 번호가 바뀌지 않는다.
+ *
+ * `deleteRows`를 **연속 구간으로 묶어** 호출하는 이유: 한 행씩 지우면 호출 횟수가
+ * 행 수만큼 늘어 6분 제한에 가까워진다 (CLAUDE.md 2절 제약 6).
+ * @param {string} sheetName 탭 이름
+ * @param {number[]} rowNumbers 지울 행 번호 (1부터, 헤더 포함 기준). 순서·중복 무관
+ * @returns {{deleted: number, blocks: number}} 지운 행 수와 호출 횟수
+ * @throws {Error} 탭이 존재하지 않는 경우
+ */
+function io_deleteRows(sheetName, rowNumbers) {
+  var sheet = ss_getSheet(sheetName);
+
+  // 중복을 걷어내고 내림차순으로 정렬한다.
+  var seen = {};
+  var sorted = [];
+  for (var i = 0; i < rowNumbers.length; i++) {
+    var n = rowNumbers[i];
+    if (!(n > 1)) continue; // 1행은 헤더다. 지우면 탭 구조가 무너진다
+    if (seen[n]) continue;
+    seen[n] = true;
+    sorted.push(n);
+  }
+  sorted.sort(function (a, b) {
+    return b - a;
+  });
+
+  var deleted = 0;
+  var blocks = 0;
+  var index = 0;
+  while (index < sorted.length) {
+    // 연속한 행 번호를 한 덩어리로 모은다 (내림차순이므로 1씩 줄어드는 구간).
+    var end = sorted[index];
+    var length = 1;
+    while (index + length < sorted.length && sorted[index + length] === end - length) length++;
+
+    var start = end - length + 1;
+    sheet.deleteRows(start, length);
+    deleted += length;
+    blocks++;
+    index += length;
+  }
+
+  return { deleted: deleted, blocks: blocks };
+}

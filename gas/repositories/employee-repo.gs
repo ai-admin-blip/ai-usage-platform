@@ -230,3 +230,48 @@ function repo_findTierConflicts(employees) {
 
   return conflicts;
 }
+
+/**
+ * 명부 탭에서 **이메일 → 행 번호** 색인을 만든다.
+ *
+ * `repo_readMemberSheet`과 따로 두는 이유: 그쪽은 도메인 객체만 돌려주고 행 번호를 버린다.
+ * 행을 지우거나 고치려면 번호가 필요한데, 도메인 객체에 시트 좌표를 섞으면 서비스
+ * 레이어가 탭 구조를 알게 된다 (CLAUDE.md §3 배치 규칙).
+ *
+ * 한 이메일에 행이 여럿일 수 있어 **배열**로 담는다 — 중복 입력이 실제로 일어난다.
+ * @param {string} sheetName 명부 탭 이름
+ * @returns {Object<string, number[]>} 사내이메일 → 행 번호(1부터) 배열
+ */
+function repo_indexMemberRows(sheetName) {
+  var values = io_readAll(sheetName);
+  if (values.length < 3) return {};
+
+  var grouped = io_buildGroupedHeaderIndex(values[0], values[1]);
+  var baseGroup = repo_findBaseGroup_(grouped);
+  if (!baseGroup) {
+    throw new Error(sheetName + ': 명부 기본 그룹(재직자명부/퇴사자명부)을 찾을 수 없습니다.');
+  }
+  var emailCol = grouped[baseGroup][MEMBER_ORG_HEADERS.EMAIL];
+
+  var index = {};
+  for (var row = 2; row < values.length; row++) {
+    var email = lib_normalizeEmail(io_cell(values[row], emailCol));
+    if (email === '') continue;
+    if (!index[email]) index[email] = [];
+    // 시트 행 번호는 1부터이므로 배열 인덱스 + 1이다.
+    index[email].push(row + 1);
+  }
+  return index;
+}
+
+/**
+ * 재직자 명부에서 행들을 지운다. **되돌릴 수 없다.**
+ *
+ * 호출 전에 `svc_findResignedInActive()`로 무엇이 지워질지 확인하고, 감사 로그를 남긴다
+ * (CLAUDE.md §5.4 — 파괴적 액션은 확인 단계 + 감사 로그 없이 실행하지 않는다).
+ * @param {number[]} rowNumbers 지울 행 번호
+ * @returns {{deleted: number, blocks: number}} 지운 행 수
+ */
+function repo_deleteActiveMemberRows(rowNumbers) {
+  return io_deleteRows(SHEET_NAMES.ACTIVE_MEMBERS, rowNumbers);
+}

@@ -415,6 +415,25 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
   퇴사자 명부로 옮기는 것은 퇴사일이 있을 때뿐이고, 그때 `라이센스상태`는
   **`해지됨`**이다(Q-23 유지). TRUE로 통일하지 않는 이유: 파서가 TRUE를 "부여"로 읽어
   **해지된 좌석에도 요금이 계상된다.**
+- Q-35 **퇴사자 명부에 생기면 재직자 명부의 행을 지운다** (2026-12-04 확정)
+  집계는 **재직자 명부만** 읽으므로, 퇴사자의 행이 남아 있으면 좌석 요금이 계속 계상된다.
+  선결제는 좌석 요금이 곧 비용이라(Q-20) 퇴사자 한 명이 매달 $125씩 없는 비용으로 쌓인다.
+  **되돌릴 수 없는 작업**이라 §5.4대로 둘로 나눴다:
+  `debug_inspectRoster()`가 대상을 보여주고(읽기 전용), `debug_deleteResignedFromActiveRoster()`가
+  지운다. 지운 내역은 **지우기 전에** `_감사로그`에 남긴다 — 순서를 바꾸면 삭제에 성공하고
+  로그에 실패했을 때 무엇을 지웠는지 아무 데도 없다.
+  맞추는 키는 **사내이메일**이다. 성명은 동명이인이 있고(`김주연B`처럼 접미가 붙는다)
+  부서·직책은 바뀐다. 퇴사자 명부에 **없는** 사람은 건드리지 않는다 (Q-34 — 권한 해제 ≠ 퇴사).
+  ⚠️ 지운 뒤에는 **과거 달 금액이 달라진다.** 재집계가 따라붙는다.
+- Q-36 **ChatGPT 워크스페이스 Admin API는 있는 것으로 보인다 — Q-32 정정** (2026-12-04)
+  Q-32에서 "ChatGPT는 API로 할 수 있는 게 없다"고 적었는데 **너무 단정했다.** OpenAI
+  릴리스 노트에 *"workspace owners can update built-in roles and seats and remove workspace
+  memberships"*가 있고, Admin Console에서 만드는 **워크스페이스 범위 Admin 키**가
+  "supported ChatGPT and Codex administration APIs, including group management and the
+  Spend Controls API"에 쓰인다고 돼 있다. 로그용 **Compliance API**도 별도로 있다.
+  Q-32가 맞았던 부분은 **API Platform Admin API로는 안 된다**는 것뿐이다.
+  ⬜ 공식 엔드포인트 레퍼런스를 아직 못 찾았다 → `docs/02-data-model.md` V-15. **확인 전까지
+  구현하지 않는다**(§7). 키(`CHAT_ENT_ADMIN_KEY`)는 **폐기하지 말고 둔다.**
 
 ## 9. 이어서 할 일 (2026-12-04 종료 시점)
 
@@ -446,7 +465,7 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
 
 > ⚠️ **GAS는 "붙여넣기 ≠ 배포"다.** 코드를 고칠 때마다 `APP_VERSION`을 올리고 `ping`의
 > version으로 배포본 세대를 확인한다. 이걸 빠뜨려 "비밀번호가 틀렸다"·"서버 응답이
-> 기대한 형태가 아닙니다"로 보이는 증상으로 두 번 돌았다. 현재 코드는 **0.14.0**.
+> 기대한 형태가 아닙니다"로 보이는 증상으로 두 번 돌았다. 현재 코드는 **0.15.0**.
 
 ### 9.3 🙋 다음 작업 — 사용자
 
@@ -487,16 +506,18 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
 
 #### (2) 번들 교체 + 재배포 후 편집기에서
 
-`dist/gas-bundle.gs` (**9,131줄 · `APP_VERSION 0.14.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
+`dist/gas-bundle.gs` (**9,459줄 · `APP_VERSION 0.15.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
 
-| 순서 | 함수                           | 목적                                                                     |
-| ---- | ------------------------------ | ------------------------------------------------------------------------ |
-| 1    | `debug_inspectApiConfig()`     | ✅ 2026-12-04 — 좌석수·한도 8개 전부 매칭됨                              |
-| 2    | `debug_inspectPrepaidSeats()`  | **다시 돌린다** — ChatGPT Ent가 선결제로 들어왔다. 계약 대조가 추가됐다  |
-| 3    | `debug_rebuildAllRollups()`    | **다시 돌린다** — Q-24로 ChatGPT Ent 비용 출처가 바뀌어 전 달이 달라진다 |
-| 4    | `debug_inspectSummary()`       | 합계 확인 (환율 출처가 함께 찍힌다)                                      |
-| 5    | `debug_inspectExchangeRates()` | `_환율` 탭 커버리지 확인 (12월 수집 여부)                                |
-| 6    | **`debug_verifyAdminApi()`**   | 🔴 Admin API가 **실제로 무엇이 되는지** 확인 (아무것도 바꾸지 않는다)    |
+| 순서 | 함수                                     | 목적                                                                     |
+| ---- | ---------------------------------------- | ------------------------------------------------------------------------ |
+| 1    | `debug_inspectApiConfig()`               | ✅ 2026-12-04 — 좌석수·한도 8개 전부 매칭됨                              |
+| 2    | `debug_inspectPrepaidSeats()`            | **다시 돌린다** — ChatGPT Ent가 선결제로 들어왔다. 계약 대조가 추가됐다  |
+| 3    | `debug_rebuildAllRollups()`              | **다시 돌린다** — Q-24로 ChatGPT Ent 비용 출처가 바뀌어 전 달이 달라진다 |
+| 4    | `debug_inspectSummary()`                 | 합계 확인 (환율 출처가 함께 찍힌다)                                      |
+| 5    | `debug_inspectExchangeRates()`           | `_환율` 탭 커버리지 확인 (12월 수집 여부)                                |
+| 6    | **`debug_verifyAdminApi()`**             | 🔴 Admin API가 **실제로 무엇이 되는지** 확인 (아무것도 바꾸지 않는다)    |
+| 7    | **`debug_inspectRoster()`**              | 퇴사자가 재직자 명부에 남아 있는지 (읽기 전용)                           |
+| 8    | `debug_deleteResignedFromActiveRoster()` | 🔴 7번을 보고 나서. **되돌릴 수 없다** (Q-35)                            |
 
 > **6번 전에 스크립트 속성을 먼저 넣어야 한다** — §9.3(3) 참고. 속성이 없으면
 > 그 구독을 건너뛰고 "속성이 없습니다"만 찍는다.
@@ -705,25 +726,25 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
 
 ## 10. 구현 지도 (2026-12-04 현재 — **있는 것을 다시 만들지 않기 위한 절**)
 
-### 10.1 서버 액션 32개 (`gas/main.gs`의 `ROUTES`)
+### 10.1 서버 액션 34개 (`gas/main.gs`의 `ROUTES`)
 
 라우트에 `access`를 안 적으면 **기본이 관리자 전용**이다. 아래 구분이 그 결과다.
 
-| 범위                 | 액션                                                                                                            |
-| -------------------- | --------------------------------------------------------------------------------------------------------------- |
-| 공개                 | `ping` `login`                                                                                                  |
-| 로그인한 모든 사용자 | `logout` `me` `changePassword` `myUsage`                                                                        |
-| 관리자 — 점검·설정   | `verifySheets` `setupAutoSheets` `checkOrgMapping` `listOrgMapping` `recentAudit`                               |
-| 관리자 — 계정        | `listAccounts` `createAccount` `resetPassword` `setAccountRole` `unlockAccount` `provisionEmployeeAccounts`     |
-| 관리자 — 조회        | `usageSummary` `spendByDivision` `spendBySubscription` `spendByModel` `spendByProduct` `spendTrend` `drilldown` |
-| 관리자 — 집계        | `rebuildRollups` `refreshMonth` `repairRollups` `rollupGaps` `rebuildAllRollups`                                |
-| 관리자 — 환율        | `exchangeRate` `collectExchangeRate` `backfillExchangeRates`                                                    |
+| 범위                 | 액션                                                                                                                               |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 공개                 | `ping` `login`                                                                                                                     |
+| 로그인한 모든 사용자 | `logout` `me` `changePassword` `myUsage`                                                                                           |
+| 관리자 — 점검·설정   | `verifySheets` `setupAutoSheets` `checkOrgMapping` `listOrgMapping` `recentAudit` **`resignedInActive`** **`cleanupActiveRoster`** |
+| 관리자 — 계정        | `listAccounts` `createAccount` `resetPassword` `setAccountRole` `unlockAccount` `provisionEmployeeAccounts`                        |
+| 관리자 — 조회        | `usageSummary` `spendByDivision` `spendBySubscription` `spendByModel` `spendByProduct` `spendTrend` `drilldown`                    |
+| 관리자 — 집계        | `rebuildRollups` `refreshMonth` `repairRollups` `rollupGaps` `rebuildAllRollups`                                                   |
+| 관리자 — 환율        | `exchangeRate` `collectExchangeRate` `backfillExchangeRates`                                                                       |
 
 **화면이 아직 안 쓰는 액션**: `listAccounts` `createAccount` `resetPassword` `setAccountRole`
 `unlockAccount` `provisionEmployeeAccounts` `listOrgMapping` `recentAudit` `myUsage`
 → **스텝 8·10은 백엔드가 이미 있고 화면만 없다.** 서버부터 쓰지 말고 라우트를 먼저 확인할 것.
 
-### 10.2 편집기에서 사람이 직접 부르는 진입점 (`debug_*` 27개)
+### 10.2 편집기에서 사람이 직접 부르는 진입점 (`debug_*` 30개)
 
 `npm run gas:bundle` 결과를 붙여넣고 **재배포한 뒤** 편집기 드롭다운에서 고른다.
 
@@ -734,6 +755,7 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
 | `gas/debug-rollup.gs`    | `debug_rebuildRollups(month)` `debug_rebuildAllRollups` **`debug_repairRollups`** `debug_installRollupTrigger` `debug_inspectSummary(month)` `debug_inspectUsageMonths` `debug_upgradeHeaders` |
 | `gas/debug-prepaid.gs`   | **`debug_inspectPrepaidSeats(month)`** — 좌석·금액·계약 대조·`부여월` 읽힌 건수                                                                                                                |
 | `gas/debug-admin-api.gs` | 🔴 **`debug_verifyAdminApi`** — 멤버·한도 조회가 실제로 되는지. **아무것도 바꾸지 않는다**                                                                                                     |
+| `gas/debug-roster.gs`    | `debug_inspectRoster` (읽기 전용) · 🔴 **`debug_deleteResignedFromActiveRoster`** — 되돌릴 수 없다                                                                                             |
 | `gas/debug-exchange.gs`  | `debug_verifyExchangeApi` `debug_backfillExchangeRates` `debug_installExchangeTrigger` `debug_inspectExchangeRates`                                                                            |
 | `gas/debug-inspect.gs`   | `debug_checkOrgMapping` `debug_inspectOrgMapping` `debug_inspectMembers` `debug_inspectUsage` `debug_inspectApiConfig`                                                                         |
 

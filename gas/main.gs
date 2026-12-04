@@ -21,7 +21,7 @@
  * 편집기로 만든 계정이 웹앱에서는 "비밀번호 불일치"로 거부되는 일이 있었다.
  * `ping`의 version을 보고 배포본 세대를 확인할 수 있어야 한다.
  */
-var APP_VERSION = '0.14.0';
+var APP_VERSION = '0.15.0';
 
 /**
  * 인증이 필요 없는 action.
@@ -419,6 +419,25 @@ var ROUTES = {
   recentAudit: {
     handler: function (payload) {
       return { entries: repo_readRecentAudit(lib_parseNumber(payload && payload.limit) || 50) };
+    },
+  },
+
+  /** 퇴사자가 재직자 명부에 남아 있는지 점검한다. 읽기 전용이다. */
+  resignedInActive: {
+    handler: function () {
+      return svc_findResignedInActive();
+    },
+  },
+
+  /**
+   * 퇴사자의 행을 재직자 명부에서 지운다. **되돌릴 수 없다.**
+   *
+   * `payload.confirm`이 true가 아니면 **지우지 않고 대상만** 돌려준다 (§5.4 확인 단계).
+   * 화면은 그 목록을 보여주고 사용자가 동의한 뒤에 `confirm`을 실어 다시 호출한다.
+   */
+  cleanupActiveRoster: {
+    handler: function (payload, context) {
+      return svc_removeResignedFromActive(payload, context.session, context.requestId);
     },
   },
 };

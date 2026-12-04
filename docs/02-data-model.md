@@ -261,10 +261,17 @@ export interface UsageProvider {
 > credential"*이다. 그래서 **쓰기 경로를 미리 구현하지 않았다.** `debug_verifyAdminApi()`가
 > 읽기만 시도해 상태 코드를 찍고, 403이면 콘솔에서 허용을 받아야 한다.
 
-> **V-14 — ChatGPT는 키 문제가 아니다.** OpenAI 문서: _"API Platform organization Admin keys
-> are separate from ChatGPT workspace Admin keys created in Admin Console."_ 좌석·멤버
-> 관리 API는 공개 문서에 없다. Compliance API·SCIM도 해당 문서들에 없다.
-> → **ChatGPT 2종(Enterprise·Business)은 수기 유지.** 추측 구현하지 않는다.
+> **V-14 — _API Platform_ Admin API로는 안 된다.** OpenAI 문서: _"API Platform organization
+> Admin keys are separate from ChatGPT workspace Admin keys created in Admin Console."_
+> 그 문서들에는 ChatGPT 워크스페이스 좌석·멤버 API가 없다.
+>
+> **V-15 — 그러나 워크스페이스 쪽은 별도로 있는 것으로 보인다** (2026-12-04 정정).
+> OpenAI 릴리스 노트에 _"workspace owners can update built-in roles and seats and remove
+> workspace memberships"_가 있고, Admin Console의 **워크스페이스 범위 Admin 키**가
+> "supported ChatGPT and Codex administration APIs, including group management and the
+> Spend Controls API"에 쓰인다고 돼 있다. 로그용 **Compliance API**도 별도로 있다.
+> ⬜ **공식 엔드포인트 레퍼런스를 아직 못 찾았다.** 확인 전까지 구현하지 않는다.
+> → **ChatGPT 2종은 당분간 수기 유지.** 단 키는 폐기하지 않는다.
 
 > **원칙**: 검증되지 않은 엔드포인트는 구현하지 않는다. 확인 전까지 해당 구독은 `ingest_mode='csv'`로 둔다.
 >
