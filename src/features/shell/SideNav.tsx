@@ -11,6 +11,8 @@ type SideNavProps = {
   readonly activeId: string;
   /** 메뉴 선택 시 호출 */
   readonly onSelect: (id: string) => void;
+  /** 모바일에서 열려 있는지. 1024px 이상에서는 무시된다 */
+  readonly isOpen?: boolean;
 };
 
 /**
@@ -25,13 +27,22 @@ type SideNavProps = {
  * @param props.role 사용자 역할
  * @param props.activeId 현재 선택된 화면
  * @param props.onSelect 메뉴 선택 콜백
+ * @param props.isOpen 모바일에서 열려 있는지
  * @returns 네비게이션 엘리먼트
  */
-export function SideNav({ role, activeId, onSelect }: SideNavProps) {
+export function SideNav({ role, activeId, onSelect, isOpen = false }: SideNavProps) {
   const sections = filterNavSections(role, hasRole);
 
   return (
-    <nav className="side-nav no-print" aria-label="주 메뉴">
+    <nav
+      /*
+        모바일에서는 햄버거로 여닫는다. `hidden`이 아니라 클래스로 감추는 이유:
+        1024px 이상에서는 항상 보여야 하는데 `hidden` 속성은 미디어 쿼리로 못 되돌린다.
+      */
+      className={isOpen ? 'side-nav side-nav--open no-print' : 'side-nav no-print'}
+      aria-label="주 메뉴"
+      id="app-nav"
+    >
       {sections.map((section) => (
         <div className="side-nav__section" key={section.title}>
           <h2 className="side-nav__section-title">{section.title}</h2>

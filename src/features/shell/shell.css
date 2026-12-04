@@ -104,3 +104,29 @@
     padding-inline: var(--space-6);
   }
 }
+
+/*
+  햄버거 버튼. 좁은 화면에서만 보인다 (1024px부터는 네비가 항상 펼쳐져 있어 쓸모가 없다).
+  터치 대상 44×44px을 맞춘다 (CLAUDE.md 4.8).
+*/
+.shell__hamburger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
+  margin-right: var(--space-2);
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--color-text);
+  cursor: pointer;
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+@media (min-width: 1024px) {
+  .shell__hamburger {
+    display: none;
+  }
+}

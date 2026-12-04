@@ -138,3 +138,42 @@
     display: none;
   }
 }
+
+/*
+  햄버거 메뉴 (2026-12-04).
+
+  좁은 화면에서 네비를 기본으로 **접는** 이유: 메뉴가 9개라 펼쳐 두면 본문이 한참 아래로
+  밀려, 대시보드를 보려고 매번 스크롤해야 한다.
+
+  `max-height: 0` + `overflow: hidden`으로 접는 이유: `display: none`은 전환이 없어
+  갑자기 튀고, 1024px 이상에서 되돌릴 때도 깜빡인다.
+*/
+@media (max-width: 1023px) {
+  .side-nav {
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    overflow: hidden;
+    border-bottom: none;
+    transition:
+      max-height 160ms ease-out,
+      padding 160ms ease-out;
+  }
+
+  .side-nav--open {
+    /* 화면 높이에 맞춰 열고, 넘치면 네비 안에서 스크롤한다. */
+    max-height: 70vh;
+    padding-top: var(--space-4);
+    padding-bottom: var(--space-4);
+    overflow-y: auto;
+    border-bottom: 1px solid var(--nav-border);
+  }
+}
+
+/* 넓은 화면에서는 햄버거와 무관하게 항상 펼친다. */
+@media (min-width: 1024px) {
+  .side-nav {
+    max-height: none;
+    overflow: visible;
+  }
+}

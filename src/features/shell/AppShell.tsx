@@ -19,15 +19,38 @@ import './shell.css';
 export function AppShell() {
   const { user, signOut } = useAuth();
   const [activeId, setActiveId] = useState('dashboard');
+  // 모바일 햄버거. 1024px 이상에서는 CSS가 항상 펼쳐두므로 이 상태를 무시한다.
+  const [isNavOpen, setIsNavOpen] = useState(false);
 
   if (user === null) return null;
 
   return (
     <div className="shell">
-      <SideNav role={user.role} activeId={activeId} onSelect={setActiveId} />
+      <SideNav
+        role={user.role}
+        activeId={activeId}
+        isOpen={isNavOpen}
+        onSelect={(id) => {
+          setActiveId(id);
+          // 고르고 나면 닫는다. 열린 채로 두면 모바일에서 본문이 가려 결과가 안 보인다.
+          setIsNavOpen(false);
+        }}
+      />
 
       <div className="shell__main-area">
         <header className="shell__header no-print">
+          <button
+            className="shell__hamburger"
+            type="button"
+            aria-expanded={isNavOpen}
+            aria-controls="app-nav"
+            onClick={() => setIsNavOpen((open) => !open)}
+          >
+            {/* 닫힌 상태에서도 이름을 읽을 수 있게 라벨을 둔다 (아이콘만 있으면 스크린 리더가 못 읽는다). */}
+            <span aria-hidden="true">{isNavOpen ? '✕' : '☰'}</span>
+            <span className="visually-hidden">메뉴 {isNavOpen ? '닫기' : '열기'}</span>
+          </button>
+
           <div className="shell__identity">
             <strong>AI 사용량 관리</strong>
             <span className="shell__user">

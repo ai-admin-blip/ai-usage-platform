@@ -119,11 +119,24 @@
   border-spacing: 0;
 }
 
+/*
+  열이 14개라 **가로로 최대한 줄인다** (2026-12-04).
+  안쪽 여백을 줄이고, 길어지는 것은 **글자를 줄 바꿈해** 푸는다.
+  숫자 칸은 `nowrap`을 유지한다 — 금액이 두 줄로 나뉘면 자릿수 비교가 안 된다.
+*/
 .usage-table th,
 .usage-table td {
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-1) var(--space-2);
   white-space: nowrap;
   border-bottom: 1px solid var(--color-border);
+}
+
+/* 부서·성명·구독명은 길어서 줄 바꿈을 허용한다. 이 셋이 가로 폭의 절반을 먹었다. */
+.usage-table__sticky--first,
+.usage-table__sticky--second,
+.usage-table td:nth-of-type(2) {
+  white-space: normal;
+  word-break: keep-all;
 }
 
 .usage-table thead th {
@@ -145,12 +158,15 @@
 
 .usage-table__sticky--first {
   left: 0;
-  min-width: 8rem;
+  /* 고정 폭을 줄였다. 긴 부서명은 줄 바꿈으로 푸니 폭을 더 줄 수 있다. */
+  min-width: 6rem;
+  max-width: 10rem;
 }
 
 .usage-table__sticky--second {
-  left: 8rem;
-  min-width: 9rem;
+  left: 6rem;
+  min-width: 7rem;
+  max-width: 11rem;
   /* 고정 열의 오른쪽 끝을 선으로 끊어 스크롤 경계를 보이게 한다. */
   box-shadow: 1px 0 0 var(--color-border);
 }
@@ -336,4 +352,33 @@
 
 .usage-table__sort.is-active .usage-table__sort-mark {
   opacity: 1;
+}
+
+/*
+  좁은 화면에서 한 단계 더 줄인다 (2026-12-04).
+
+  표를 카드로 바꾸지 않는 이유: CLAUDE.md 4.8은 열이 10개를 넘는 상세 표에 가로 스크롤을
+  허용한다. 14열짜리를 카드로 펴면 한 사람이 화면 하나를 차지해 **비교가 불가능**해진다.
+  대신 글자와 여백을 줄여 한 화면에 들어오는 열 수를 늘린다.
+*/
+@media (max-width: 1023px) {
+  .usage-table {
+    font-size: 0.75rem;
+  }
+
+  .usage-table th,
+  .usage-table td {
+    padding: 0.25rem var(--space-1);
+  }
+
+  .usage-table__sticky--first {
+    min-width: 4.5rem;
+    max-width: 7rem;
+  }
+
+  .usage-table__sticky--second {
+    left: 4.5rem;
+    min-width: 5.5rem;
+    max-width: 8rem;
+  }
 }

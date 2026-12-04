@@ -25,11 +25,11 @@ function debug_syncLimits() {
 }
 
 /**
- * 매일 05:00에 한도를 동기화하는 트리거를 건다.
+ * 매일 오전 9시에 한도를 동기화하는 트리거를 건다.
  *
- * 집계 트리거(04:00)보다 **뒤에** 두는 이유: 한도가 먼저 반영돼야 그날 집계의 한도
- * 대비율이 맞는다... 가 아니라 그 반대다. 집계는 전날까지의 사용량을 쓰므로 순서가
- * 중요하지 않고, 둘이 겹치면 6분 실행 두 개가 같은 시트를 동시에 건드린다.
+ * 09:00으로 두는 이유: 사용자 요청이고, 집계 트리거(04:00)와 충분히 떨어져 있어
+ * 6분짜리 실행 두 개가 같은 시트를 동시에 건드리지 않는다. 업무 시작 시각이라
+ * 그날 한도 변경이 출근 직후에 반영된다.
  * @returns {void}
  */
 function debug_installLimitSyncTrigger() {
@@ -42,8 +42,8 @@ function debug_installLimitSyncTrigger() {
     }
   }
 
-  ScriptApp.newTrigger(handler).timeBased().atHour(5).everyDays(1).create();
-  Logger.log('✅ 매일 05:00 (KST) 한도 동기화 트리거를 걸었습니다.');
+  ScriptApp.newTrigger(handler).timeBased().atHour(9).everyDays(1).create();
+  Logger.log('✅ 매일 09:00 (KST) 한도 동기화 트리거를 걸었습니다.');
   Logger.log('   실패는 `_감사로그`에 남습니다 — 트리거는 아무도 보고 있지 않습니다.');
 }
 

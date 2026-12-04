@@ -25,6 +25,15 @@ var LIMIT_SYNC_ACTION = '한도동기화';
 var LIMIT_UNLIMITED_TEXT = '무제한';
 
 /**
+ * 라이선스 칸에 적을 문자열 (Q-42).
+ *
+ * `TRUE` 대신 `부여됨`을 쓰는 이유: 체크박스 칸에 문자열을 넣으면 체크박스가
+ * 깨져 보이고, 사람이 고친 값과 코드가 넣은 값을 구분할 수도 없다.
+ * 파서는 둘 다 `granted`로 읽는다 (`lib_parseLicenseState`).
+ */
+var LIMIT_LICENSE_TEXT = '부여됨';
+
+/**
  * Claude Enterprise 한도를 API에서 읽어 명부에 반영한다.
  *
  * `dryRun`을 기본으로 두지 않는 이유: 이 작업은 **되돌릴 수 있다**(한도 칸을 다시 고치면
@@ -53,6 +62,7 @@ function svc_syncClaudeEntLimits(payload, session, requestId) {
     apiRowCount: limits.rows.length,
     unchanged: 0,
     changes: [],
+    licenseWritten: 0,
     notInRoster: [],
     deletedMembers: 0,
     dryRun: isDryRun,
@@ -115,8 +125,22 @@ function svc_syncClaudeEntLimits(payload, session, requestId) {
   // 남는다 (CLAUDE.md §5.4).
   repo_assertAuditReady();
 
-  var result = repo_writeMemberLimits(subscriptionKey, valuesByRow);
+  var result = repo_writeMemberColumn(subscriptionKey, '한도', valuesByRow);
   report.written = result.written;
+
+  /*
+    라이선스 칸도 함께 채운다 (Q-42). API에 한도가 있다는 건 그 사람이
+    **실제 멤버**라는 뜻이다 — 한도만 채우고 라이선스를 비워 두면 명부만 보는
+    사람에게 "한도는 있는데 권한은 없는" 모순으로 보인다.
+    `부여됨`은 파서가 이미 `granted`로 읽는 값이라 집계 동작은 바띀 게 없다.
+  */
+  var licenseByRow = {};
+  var licenseRows = Object.keys(valuesByRow);
+  for (var L = 0; L < licenseRows.length; L++) {
+    licenseByRow[licenseRows[L]] = LIMIT_LICENSE_TEXT;
+  }
+  var licenseResult = repo_writeMemberColumn(subscriptionKey, '라이센스부여', licenseByRow);
+  report.licenseWritten = licenseResult.written;
   repo_appendAuditBatch(auditEntries, requestId || 'limit-sync');
 
   return report;

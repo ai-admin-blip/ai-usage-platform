@@ -286,7 +286,7 @@ function repo_deleteActiveMemberRows(rowNumbers) {
 }
 
 /**
- * 명부의 특정 구독 **`한도` 열**에 값을 써 넣는다.
+ * 명부의 특정 구독 열 하나에 값을 써 넣는다 (`한도`·`라이센스부여` 등).
  *
  * 열 전체를 한 번에 읽고 한 번에 쓰는 이유: 바뀐 칸만 개별로 쓰면 호출이 행 수만큼 늘어
  * 6분 제한에 닿는다 (CLAUDE.md 2절 제약 6). 첫 동기화는 300칸 넘게 고친다.
@@ -294,11 +294,12 @@ function repo_deleteActiveMemberRows(rowNumbers) {
  * ⚠️ 열 전체를 되쓰므로 **실행 중 사람이 같은 열을 고치면 덮어쓴다.** 트리거는 새벽에
  * 돌기 때문에 겹칠 일이 드물지만, 낮에 수동으로 부를 때는 그 점을 알고 불러야 한다.
  * @param {string} subscriptionKey 구독 레지스트리 키 (명부 열 그룹을 찾는 데 쓴다)
+ * @param {string} headerName 2행 헤더 이름
  * @param {Object<number, *>} valuesByRow 행 번호(1부터) → 써 넣을 값
  * @returns {{written: number, column: number}} 바뀐 칸 수와 열 번호
- * @throws {Error} 구독·그룹·`한도` 열을 찾지 못한 경우
+ * @throws {Error} 구독·그룹·그 열을 찾지 못한 경우
  */
-function repo_writeMemberLimits(subscriptionKey, valuesByRow) {
+function repo_writeMemberColumn(subscriptionKey, headerName, valuesByRow) {
   var sub = config_findSubscription(subscriptionKey);
   if (!sub) throw new Error('레지스트리에 없는 구독입니다: ' + subscriptionKey);
 
@@ -315,9 +316,9 @@ function repo_writeMemberLimits(subscriptionKey, valuesByRow) {
       '명부에서 그룹 `' + sub.memberGroup + '`를 찾을 수 없습니다. 1행 병합 헤더를 확인하세요.',
     );
   }
-  var colIndex = group['한도'];
+  var colIndex = group[headerName];
   if (colIndex === undefined) {
-    throw new Error('그룹 `' + sub.memberGroup + '` 안에 `한도` 열이 없습니다.');
+    throw new Error('그룹 `' + sub.memberGroup + '` 안에 `' + headerName + '` 열이 없습니다.');
   }
 
   // 시트 열 번호는 1부터, 헤더 색인은 0부터다.
