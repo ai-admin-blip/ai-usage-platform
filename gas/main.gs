@@ -21,7 +21,7 @@
  * 편집기로 만든 계정이 웹앱에서는 "비밀번호 불일치"로 거부되는 일이 있었다.
  * `ping`의 version을 보고 배포본 세대를 확인할 수 있어야 한다.
  */
-var APP_VERSION = '0.16.0';
+var APP_VERSION = '0.17.0';
 
 /**
  * 인증이 필요 없는 action.
@@ -449,6 +449,44 @@ var ROUTES = {
   syncClaudeEntLimits: {
     handler: function (payload, context) {
       return svc_syncClaudeEntLimits(payload, context.session, context.requestId);
+    },
+  },
+
+  /** 할당 좌석수(= 멤버 + 대기 초대)를 `API연동` 탭에 반영한다. */
+  syncClaudeEntSeats: {
+    handler: function (payload, context) {
+      return svc_syncClaudeEntSeats(payload, context.session, context.requestId);
+    },
+  },
+
+  /** 퇴사자 중 라이선스가 남은 사람. 읽기 전용이다. */
+  resignedWithLicense: {
+    handler: function () {
+      return svc_findResignedWithLicense();
+    },
+  },
+
+  /**
+   * 퇴사자의 Claude 라이선스를 해제한다. **되돌릴 수 없다.**
+   * `payload.confirm`이 true가 아니면 대상만 돌려준다 (§5.4).
+   */
+  revokeResignedLicenses: {
+    handler: function (payload, context) {
+      return svc_revokeResignedLicenses(payload, context.session, context.requestId);
+    },
+  },
+
+  /** 한 사람의 Claude 라이선스를 해제한다. `confirm` 필요. */
+  revokeLicense: {
+    handler: function (payload, context) {
+      return svc_revokeClaudeLicense(payload, context.session, context.requestId);
+    },
+  },
+
+  /** 한 사람에게 Claude 라이선스를 부여한다(초대). `confirm` 필요. */
+  grantLicense: {
+    handler: function (payload, context) {
+      return svc_grantClaudeLicense(payload, context.session, context.requestId);
     },
   },
 };

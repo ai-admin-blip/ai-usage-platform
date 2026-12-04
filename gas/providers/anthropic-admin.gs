@@ -278,3 +278,107 @@ function provider_minorUnitToUsd_(raw) {
   if (isNaN(parsed)) return null;
   return parsed / 100;
 }
+
+/**
+ * 대기 중인 초대를 전부 읽는다.
+ *
+ * 좌석 계산에 필요한 이유: 문서에 *"a pending invite consumes a seat"*라고 돼 있다.
+ * **수락 전에도 좌석을 먹으므로** 멤버 수만 세면 실제 할당 좌석보다 적게 나온다.
+ * @param {string} groupKey 구독 그룹 키
+ * @param {number} [maxPages] 최대 페이지 수
+ * @returns {{ok: boolean, invites: Object[], reason: string, status: number}} 초대 목록
+ */
+function provider_listAnthropicInvites(groupKey, maxPages) {
+  var pageLimit = maxPages === undefined ? 10 : maxPages;
+  var invites = [];
+  var afterId = '';
+  var pages = 0;
+
+  while (pages < pageLimit) {
+    // `statuses`를 걸지 않고 전부 받아 코드에서 거른다 — 배열 쿼리의 인코딩 방식이
+    // 문서에 명시돼 있지 않아 추측하지 않는다 (CLAUDE.md §7).
+    var path = '/v1/organizations/invites?limit=1000';
+    if (afterId !== '') path += '&after_id=' + encodeURIComponent(afterId);
+
+    var result = provider_callAnthropicAdmin_(groupKey, 'get', path);
+    pages++;
+    if (!result.ok) {
+      return { ok: false, invites: invites, reason: result.reason, status: result.status };
+    }
+
+    var data = result.json && result.json.data;
+    if (!(data instanceof Array)) {
+      return {
+        ok: false,
+        invites: invites,
+        reason: '`data` 배열이 없습니다.',
+        status: result.status,
+      };
+    }
+
+    for (var i = 0; i < data.length; i++) {
+      invites.push({
+        inviteId: lib_cleanText(data[i].id),
+        email: lib_normalizeEmail(data[i].email),
+        role: lib_cleanText(data[i].role, ''),
+        status: lib_cleanText(data[i].status, ''),
+        invitedAt: lib_cleanText(data[i].invited_at, ''),
+      });
+    }
+
+    if (!result.json.has_more) break;
+    afterId = lib_cleanText(result.json.last_id);
+    if (afterId === '') break;
+  }
+
+  return { ok: true, invites: invites, reason: '', status: 200 };
+}
+
+/**
+ * 멤버를 조직에서 제거한다. **좌석이 풀로 돌아간다.**
+ *
+ * 되돌릴 수 없다 — 다시 넣으려면 초대를 새로 보내야 한다. 호출 전에 감사 로그를 남긴다
+ * (CLAUDE.md §5.4).
+ *
+ * 관리자 역할(`owner`·`primary_owner`·`membership_admin`)은 이 경로로 제거할 수 없고,
+ * SCIM이 멤버를 관리하는 조직도 400을 돌려준다. 그 경우 사람이 콘솔에서 처리해야 하므로
+ * **오류를 삼키지 않고 그대로 돌려준다.**
+ * @param {string} groupKey 구독 그룹 키
+ * @param {string} userId `user_...` 형식의 멤버 ID
+ * @returns {{ok: boolean, status: number, reason: string}} 처리 결과
+ */
+function provider_removeAnthropicUser(groupKey, userId) {
+  var result = provider_callAnthropicAdmin_(
+    groupKey,
+    'delete',
+    '/v1/organizations/users/' + encodeURIComponent(userId),
+  );
+  return { ok: result.ok, status: result.status, reason: result.reason };
+}
+
+/**
+ * 조직에 초대를 보낸다. **대기 상태에서도 좌석을 먹는다.**
+ *
+ * ⚠️ 좌석 등급을 고를 수 없다. 문서: *"the invite automatically consumes a seat from the
+ * lowest tier with availability; there is no seat-tier parameter."* 프리미엄 좌석을
+ * 지정해 주고 싶어도 API로는 안 되고, 빈 좌석이 없으면 **좌석을 사지 않고 400**이 난다.
+ *
+ * 역할을 `user`로 고정한 이유: Claude Enterprise가 받는 값은 `user`와 `managed` 둘뿐이고,
+ * `managed`는 `write:rbac_groups` 권한과 그룹 지정이 함께 필요하다. 그룹 배정은 사람이
+ * 콘솔에서 정하는 편이 안전하다.
+ * @param {string} groupKey 구독 그룹 키
+ * @param {string} email 초대할 이메일
+ * @returns {{ok: boolean, status: number, reason: string, inviteId: string}} 처리 결과
+ */
+function provider_inviteAnthropicUser(groupKey, email) {
+  var result = provider_callAnthropicAdmin_(groupKey, 'post', '/v1/organizations/invites', {
+    email: email,
+    role: 'user',
+  });
+  return {
+    ok: result.ok,
+    status: result.status,
+    reason: result.reason,
+    inviteId: result.ok && result.json ? lib_cleanText(result.json.id) : '',
+  };
+}

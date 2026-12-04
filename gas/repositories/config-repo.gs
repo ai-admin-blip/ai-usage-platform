@@ -326,3 +326,45 @@ function repo_readSummary() {
   }
   return summary;
 }
+
+/**
+ * `API연동` 탭의 한 항목 **값 칸**에 써 넣는다.
+ *
+ * 그룹·항목 이름으로 셀을 찾는 이유: 열 위치를 박아두면 시트에서 구독을 하나 끼워 넣는
+ * 순간 **엉뚱한 구독의 값을 덮는다.** 읽을 때와 같은 방식으로 찾는다.
+ *
+ * 값 칸은 항목 칸의 **바로 오른쪽**이다 (`항목`/`값` 두 열이 한 쌍, `docs/04-sheet-spec.md` §9).
+ * @param {string} subscriptionKey 구독 레지스트리 키
+ * @param {string} itemName 항목명 (`할당시트수` 등)
+ * @param {*} value 써 넣을 값
+ * @returns {{row: number, column: number}} 쓴 셀 좌표
+ * @throws {Error} 구독·그룹·항목을 찾지 못한 경우
+ */
+function repo_writeConfigValue(subscriptionKey, itemName, value) {
+  var sub = config_findSubscription(subscriptionKey);
+  if (!sub) throw new Error('레지스트리에 없는 구독입니다: ' + subscriptionKey);
+
+  var sheet = ss_getSheet(SHEET_NAMES.API_CONFIG);
+  var lastRow = sheet.getLastRow();
+  var lastCol = Math.max(sheet.getLastColumn(), 1);
+  if (lastRow < 3) throw new Error(SHEET_NAMES.API_CONFIG + ' 탭에 설정 행이 없습니다.');
+
+  var values = sheet.getRange(1, 1, lastRow, lastCol).getValues();
+  var groupRow = io_fillMergedRow(values[0]);
+  var wantedGroup = lib_normalizeConfigKey(sub.configGroup);
+  var wantedItem = lib_normalizeConfigKey(itemName);
+
+  for (var col = 0; col < lastCol; col++) {
+    if (lib_normalizeConfigKey(lib_cleanText(groupRow[col])) !== wantedGroup) continue;
+
+    // 그 그룹의 열 쌍 안에서 항목명이 일치하는 행을 찾는다.
+    for (var row = 2; row < lastRow; row++) {
+      if (lib_normalizeConfigKey(lib_cleanText(values[row][col])) !== wantedItem) continue;
+      // 시트 좌표는 1부터. 값 칸은 항목 칸의 오른쪽이다.
+      sheet.getRange(row + 1, col + 2).setValue(value);
+      return { row: row + 1, column: col + 2 };
+    }
+  }
+
+  throw new Error('`' + sub.configGroup + '` 그룹에서 항목 `' + itemName + '`를 찾을 수 없습니다.');
+}

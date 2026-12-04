@@ -448,6 +448,29 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
   **명부에 없는 사람의 행은 만들지 않는다** — 코드가 행을 늘리면 오타난 이메일이 조용히
   새 사람으로 생긴다. 진단에 `명부 밖 N명`으로 드러낸다.
   무제한은 명부에 `무제한` 문자열로 적는다 (Q-4).
+- Q-38 **할당 좌석 = 멤버 + 대기 중인 초대** (2026-12-04 확정)
+  `API연동`의 `할당시트수`는 사람이 손으로 적은 값이고, 실측에서 407로 적혀 있는데 API
+  멤버는 399명이었다. 이 값이 **도입률의 분모**라(Q-26) 틀리면 지표가 틀린다.
+  **대기 초대도 좌석을 먹는다** — 문서: _"a pending invite consumes a seat ... Withdrawing
+  the invite, letting it expire, or removing the member later returns the seat to the pool."_
+  멤버만 세면 수락을 기다리는 좌석이 빠진다. `accepted`는 이미 멤버로 세어졌고
+  `expired`·`deleted`는 좌석이 돌아갔으므로 **`pending`만** 더한다 — 다 더하면 두 번 센다.
+  `총시트수`(계약 좌석)는 건드리지 않는다. 계약서에서 오는 값이라 API가 모른다.
+- Q-39 **라이선스 부여는 좌석 등급을 고를 수 없다** (2026-12-04 문서 확인)
+  문서: _"the invite automatically consumes a seat from the lowest tier with availability;
+  there is no seat-tier parameter."_ 프리미엄 좌석을 지정해 주려면 **콘솔에서** 해야 한다.
+  빈 좌석이 없으면 **좌석을 사지 않고 400**이 난다 — 그건 정상 동작이라 오류를 그대로 전달한다.
+  역할은 `user`로 고정한다. Enterprise가 받는 값은 `user`·`managed` 둘뿐이고 `managed`는
+  `write:rbac_groups`와 그룹 지정이 함께 필요한데, 그룹 배정은 사람이 정하는 편이 안전하다.
+  ⚠️ IdP가 자동 프로비저닝(JIT·SCIM)하는 조직은 **API로 초대를 만들 수 없다**(400).
+- Q-40 **라이선스 해제는 트리거로 돌리지 않는다** (2026-12-04 확정)
+  해제하면 그 사람은 **즉시** Claude를 못 쓰고, 되돌리려면 초대를 새로 보내야 한다.
+  아무도 보고 있지 않은 새벽에 사람의 접근 권한을 끊지 않는다. `confirm` 없이 부르면
+  **대상만 돌려주고 아무것도 하지 않는다**(§5.4). 감사 로그를 **먼저** 남기고 호출한다.
+  판정은 명부가 아니라 **API 기준**이다 — 명부의 라이선스 칸은 사본이라, "해지됨이라
+  적혀 있는데 실제로는 아직 쓸 수 있는" 경우를 놓친다. 돈도 계속 나간다.
+  한 명이 실패해도 멈추지 않는다. 관리자 역할·SCIM 조직은 그 사람만 400이 나는데,
+  거기서 멈추면 뒤의 멀쩡한 대상이 전부 남는다. 실패도 사유와 함께 감사 로그에 남긴다.
 
 ## 9. 이어서 할 일 (2026-12-04 종료 시점)
 
@@ -479,7 +502,7 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
 
 > ⚠️ **GAS는 "붙여넣기 ≠ 배포"다.** 코드를 고칠 때마다 `APP_VERSION`을 올리고 `ping`의
 > version으로 배포본 세대를 확인한다. 이걸 빠뜨려 "비밀번호가 틀렸다"·"서버 응답이
-> 기대한 형태가 아닙니다"로 보이는 증상으로 두 번 돌았다. 현재 코드는 **0.16.0**.
+> 기대한 형태가 아닙니다"로 보이는 증상으로 두 번 돌았다. 현재 코드는 **0.17.0**.
 
 ### 9.3 🙋 다음 작업 — 사용자
 
@@ -520,7 +543,7 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
 
 #### (2) 번들 교체 + 재배포 후 편집기에서
 
-`dist/gas-bundle.gs` (**9,896줄 · `APP_VERSION 0.16.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
+`dist/gas-bundle.gs` (**10,504줄 · `APP_VERSION 0.17.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
 
 | 순서 | 함수                                     | 목적                                                                     |
 | ---- | ---------------------------------------- | ------------------------------------------------------------------------ |
@@ -533,8 +556,15 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
 | 7    | **`debug_previewLimitSync()`**           | 한도 동기화가 **무엇을 바꿀지** (쓰지 않는다)                            |
 | 8    | `debug_syncLimits()`                     | 7번을 보고 나서. 명부 342칸을 채운다 · 감사 로그에 남는다                |
 | 9    | `debug_installLimitSyncTrigger()`        | 매일 05:00 자동 동기화                                                   |
-| 10   | **`debug_inspectRoster()`**              | 퇴사자가 재직자 명부에 남아 있는지 (읽기 전용)                           |
-| 11   | `debug_deleteResignedFromActiveRoster()` | 🔴 10번을 보고 나서. **되돌릴 수 없다** (Q-35)                           |
+| 10   | **`debug_previewSeatSync()`**            | 할당 좌석 = 멤버 + 대기 초대. **도입률의 분모**다 (Q-38)                 |
+| 11   | `debug_syncSeats()`                      | `API연동`의 `할당시트수`를 고친다                                        |
+| 12   | **`debug_inspectResignedLicenses()`**    | 퇴사자 중 라이선스가 살아 있는 사람 (읽기 전용)                          |
+| 13   | `debug_revokeResignedLicenses()`         | 🔴 12번을 보고 나서. **즉시 Claude를 못 쓴다** (Q-40)                    |
+| 14   | **`debug_inspectRoster()`**              | 퇴사자가 재직자 명부에 남아 있는지 (읽기 전용)                           |
+| 15   | `debug_deleteResignedFromActiveRoster()` | 🔴 14번을 보고 나서. **되돌릴 수 없다** (Q-35)                           |
+
+> **퇴사자 처리 순서는 12 → 13 → 14 → 15 → 10 → 11이다.** 라이선스를 먼저 해제해야
+> 좌석이 풀로 돌아가고, 그 뒤에 좌석수를 다시 세야 맞는다. 명부 행은 그 사이에 지운다.
 
 > **7~9번은 Claude Ent 키가 속성에 있어야 돌아간다** — §9.3(3) 참고. 속성이 없으면
 > 그 구독을 건너뛰고 "속성이 없습니다"만 찍는다.
@@ -744,7 +774,7 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
 
 ## 10. 구현 지도 (2026-12-04 현재 — **있는 것을 다시 만들지 않기 위한 절**)
 
-### 10.1 서버 액션 35개 (`gas/main.gs`의 `ROUTES`)
+### 10.1 서버 액션 41개 (`gas/main.gs`의 `ROUTES`)
 
 라우트에 `access`를 안 적으면 **기본이 관리자 전용**이다. 아래 구분이 그 결과다.
 
@@ -757,12 +787,13 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
 | 관리자 — 조회        | `usageSummary` `spendByDivision` `spendBySubscription` `spendByModel` `spendByProduct` `spendTrend` `drilldown`                    |
 | 관리자 — 집계        | `rebuildRollups` `refreshMonth` `repairRollups` `rollupGaps` `rebuildAllRollups`                                                   |
 | 관리자 — 환율        | `exchangeRate` `collectExchangeRate` `backfillExchangeRates`                                                                       |
+| 관리자 — API 연동    | `syncClaudeEntLimits` `syncClaudeEntSeats` `resignedWithLicense` 🔴 `revokeResignedLicenses` 🔴 `revokeLicense` `grantLicense`     |
 
 **화면이 아직 안 쓰는 액션**: `listAccounts` `createAccount` `resetPassword` `setAccountRole`
 `unlockAccount` `provisionEmployeeAccounts` `listOrgMapping` `recentAudit` `myUsage`
 → **스텝 8·10은 백엔드가 이미 있고 화면만 없다.** 서버부터 쓰지 말고 라우트를 먼저 확인할 것.
 
-### 10.2 편집기에서 사람이 직접 부르는 진입점 (`debug_*` 33개)
+### 10.2 편집기에서 사람이 직접 부르는 진입점 (`debug_*` 38개)
 
 `npm run gas:bundle` 결과를 붙여넣고 **재배포한 뒤** 편집기 드롭다운에서 고른다.
 
@@ -775,6 +806,7 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
 | `gas/debug-admin-api.gs`  | 🔴 **`debug_verifyAdminApi`** — 멤버·한도 조회가 실제로 되는지. **아무것도 바꾸지 않는다**                                                                                                     |
 | `gas/debug-roster.gs`     | `debug_inspectRoster` (읽기 전용) · 🔴 **`debug_deleteResignedFromActiveRoster`** — 되돌릴 수 없다                                                                                             |
 | `gas/debug-limit-sync.gs` | `debug_previewLimitSync` (쓰지 않음) · `debug_syncLimits` · `debug_installLimitSyncTrigger`                                                                                                    |
+| `gas/debug-license.gs`    | `debug_previewSeatSync` · `debug_syncSeats` · `debug_inspectResignedLicenses` · 🔴 **`debug_revokeResignedLicenses`**                                                                          |
 | `gas/debug-exchange.gs`   | `debug_verifyExchangeApi` `debug_backfillExchangeRates` `debug_installExchangeTrigger` `debug_inspectExchangeRates`                                                                            |
 | `gas/debug-inspect.gs`    | `debug_checkOrgMapping` `debug_inspectOrgMapping` `debug_inspectMembers` `debug_inspectUsage` `debug_inspectApiConfig`                                                                         |
 
