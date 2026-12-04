@@ -16,6 +16,7 @@ import {
 } from '../../lib/person-filter';
 import {
   DEFAULT_SORT,
+  LIMIT_SORT_KEYS,
   sortPeople,
   toggleSort,
   type SortKey,
@@ -62,10 +63,28 @@ export function UsageAnalysisPage() {
     () => listDepartments(people, filter.division),
     [people, filter.division],
   );
+  // 선택한 탭이 맞춤한도를 쓰는 구독인지. `전체`는 Claude Enterprise를 포함하므로 보여준다.
+  const hasCustomLimit = useMemo(() => {
+    const groups = drilldown.data?.groups ?? [];
+    if (groupKey === '') return groups.length === 0 || groups.some((g) => g.hasCustomLimit);
+    return groups.find((g) => g.groupKey === groupKey)?.hasCustomLimit ?? true;
+  }, [drilldown.data, groupKey]);
+
+  /*
+    숨긴 열로 정렬된 채 남지 않게 기준을 되돌린다.
+    상태를 effect로 고치지 않고 **파생값으로 계산**하는 이유: effect로 setState를 하면
+    한 프레임 동안 "안 보이는 열로 정렬된 표"가 그려지고, 탭을 되돌렸을 때 사용자가
+    고른 정렬도 잃는다. 파생으로 두면 Claude Enterprise로 돌아갈 때 그대로 복원된다.
+  */
+  const effectiveSort = useMemo(
+    () => (!hasCustomLimit && LIMIT_SORT_KEYS.has(sort.key) ? DEFAULT_SORT : sort),
+    [hasCustomLimit, sort],
+  );
+
   // 필터 → 정렬 순서로 거치는 이유: 정렬을 먼저 하면 걸러낼 행까지 비교하게 된다.
   const visible = useMemo(
-    () => sortPeople(filterPeople(people, filter), sort),
-    [people, filter, sort],
+    () => sortPeople(filterPeople(people, filter), effectiveSort),
+    [people, filter, effectiveSort],
   );
   const totals = useMemo(() => summarizePeople(visible), [visible]);
 
@@ -152,8 +171,9 @@ export function UsageAnalysisPage() {
           <UsageTable
             people={visible}
             subscriptionLabels={subscriptionLabels}
-            sort={sort}
+            sort={effectiveSort}
             onSort={(key: SortKey) => setSort((current) => toggleSort(current, key))}
+            hasCustomLimit={hasCustomLimit}
           />
         </DataState>
       </Panel>

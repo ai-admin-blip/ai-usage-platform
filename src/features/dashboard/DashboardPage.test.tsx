@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../test/render-with-providers';
 import { DashboardPage } from './DashboardPage';
@@ -17,14 +17,31 @@ import type { UsageSummary } from '../../types/usage';
 vi.mock('../../api/usage');
 
 /** 실제 집계에서 나온 값을 축약한 샘플 (2026-11). */
+/** Claude Enterprise — 후결제이고 사람마다 맞춤한도가 있는 유일한 그룹. */
+const POSTPAID_GROUP = {
+  groupKey: 'claude-ent',
+  label: 'Claude Enterprise',
+  provider: 'anthropic',
+  company: 'hq',
+  billingMode: 'postpaid',
+  hasCustomLimit: true,
+} as const;
+
+/** Claude Team — 선결제라 한도 개념이 없다. */
+const PREPAID_GROUP = {
+  groupKey: 'claude-team',
+  label: 'Claude Team',
+  provider: 'anthropic',
+  company: 'hq',
+  billingMode: 'prepaid',
+  hasCustomLimit: false,
+} as const;
+
 const SUMMARY: UsageSummary = {
   month: '2026-11',
   previousMonth: '2026-10',
   groupKey: '',
-  groups: [
-    { groupKey: 'claude-ent', label: 'Claude Enterprise', provider: 'anthropic', company: 'hq' },
-    { groupKey: 'claude-team', label: 'Claude Team', provider: 'anthropic', company: 'hq' },
-  ],
+  groups: [POSTPAID_GROUP, PREPAID_GROUP],
   spendUsd: 18297.71,
   previousSpendUsd: 0,
   requests: 179441,
@@ -39,8 +56,39 @@ const SUMMARY: UsageSummary = {
       label: 'Claude Enterprise',
       provider: 'anthropic',
       company: 'hq',
+      tier: 'none',
+      billingMode: 'postpaid',
       seatTotal: 420,
+      seatReason: '',
+      activeUserCount: 333,
       limitUsd: 50,
+    },
+    {
+      key: 'claude-team-premium',
+      groupKey: 'claude-team',
+      label: 'Claude Team Premium',
+      provider: 'anthropic',
+      company: 'hq',
+      tier: 'premium',
+      billingMode: 'prepaid',
+      seatTotal: 25,
+      seatReason: '',
+      activeUserCount: 20,
+      limitUsd: 125,
+    },
+    {
+      // 좌석수를 못 찾은 경우 — `0석`이 아니라 `설정 없음`으로 보여야 한다.
+      key: 'claude-team-standard',
+      groupKey: 'claude-team',
+      label: 'Claude Team Standard',
+      provider: 'anthropic',
+      company: 'hq',
+      tier: 'standard',
+      billingMode: 'prepaid',
+      seatTotal: null,
+      seatReason: '그룹 없음: `Claude Team Premium`',
+      activeUserCount: 1,
+      limitUsd: null,
     },
   ],
   billing: { totalUsd: 0, totalKrw: 0, hasData: false },
@@ -91,17 +139,26 @@ describe('DashboardPage', () => {
       renderWithProviders(<DashboardPage />);
 
       expect(await screen.findByText('$18,298')).toBeInTheDocument();
-      expect(screen.getByText('333명')).toBeInTheDocument();
       expect(screen.getByText('333 / 564')).toBeInTheDocument();
-      expect(screen.getByText('115명')).toBeInTheDocument();
+      // `333명`은 좌석 현황 표에도 나오므로 KPI 카드 안으로 좁혀 본다.
+      const activeCard = screen.getByText('활성 사용자').closest('div');
+      expect(activeCard).not.toBeNull();
+      expect(within(activeCard as HTMLElement).getByText('333명')).toBeInTheDocument();
     });
 
-    it('도입률과 초과 비율을 계산해 보여준다', async () => {
+    it('도입률을 계산해 보여준다', async () => {
       renderWithProviders(<DashboardPage />);
 
-      // 333/564 = 59.0%, 115/333 = 34.5%
+      // 333/564 = 59.0%
       expect(await screen.findByText('도입률 59.0%')).toBeInTheDocument();
-      expect(screen.getByText('사용자의 34.5%')).toBeInTheDocument();
+    });
+
+    it('한도 초과자 카드를 띄우지 않는다', async () => {
+      // 선결제 구독에는 한도가 없어 전 구독 합산 초과자는 뜻이 없다.
+      renderWithProviders(<DashboardPage />);
+
+      await screen.findByText('도입률 59.0%');
+      expect(screen.queryByText('한도 초과자')).not.toBeInTheDocument();
     });
 
     it('전월이 0이면 증감을 `신규`로 표시한다', async () => {
@@ -181,6 +238,31 @@ describe('DashboardPage', () => {
     });
   });
 
+  describe('좌석 현황', () => {
+    it('등급별로 좌석과 사용 인원을 보여준다', async () => {
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      const row = screen.getByRole('row', { name: /Claude Team Premium/ });
+      expect(within(row).getByText('프리미엄')).toBeInTheDocument();
+      expect(within(row).getByText('25석')).toBeInTheDocument();
+      expect(within(row).getByText('20명')).toBeInTheDocument();
+      // 20/25 = 80.0%
+      expect(within(row).getByText('80.0%')).toBeInTheDocument();
+    });
+
+    it('좌석수를 못 찾으면 0석이 아니라 설정 없음으로 알린다', async () => {
+      // `API연동` 그룹 헤더가 바뀌면 조용히 null이 된다. 0석을 사실로 믿게 두면 안 된다.
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      const row = screen.getByRole('row', { name: /Claude Team Standard/ });
+      expect(within(row).getByText('설정 없음')).toBeInTheDocument();
+      expect(within(row).queryByText('0석')).not.toBeInTheDocument();
+      expect(screen.getByRole('note')).toHaveTextContent('API연동');
+    });
+  });
+
   describe('구독별 현황', () => {
     it('계약 상한 대비 사용률을 보여준다', async () => {
       // 420석 × $50 = $21,000 상한, $14,230 사용 → 68%
@@ -236,19 +318,20 @@ describe('DashboardPage', () => {
       expect(vi.mocked(fetchSpendByModel)).toHaveBeenLastCalledWith(selected, 'claude-ent');
     });
 
-    it('추이 차트는 탭을 따라가지 않는다', async () => {
-      // 탭마다 추세선이 갈아엎어지면 전사 흐름을 읽을 수 없다.
+    it('추이 차트도 그 구독으로 다시 조회한다', async () => {
+      // 추이만 전사로 남으면 한 화면에 범위가 다른 두 숫자가 놓인다.
       const user = userEvent.setup();
       renderWithProviders(<DashboardPage />);
       await screen.findByText('$18,298');
 
-      const before = vi.mocked(fetchSpendTrend).mock.calls.length;
       await user.click(screen.getByRole('tab', { name: 'Claude Enterprise' }));
 
       await waitFor(() => {
-        expect(vi.mocked(fetchUsageSummary).mock.calls.length).toBeGreaterThan(1);
+        expect(vi.mocked(fetchSpendTrend)).toHaveBeenLastCalledWith(
+          expect.any(Number),
+          'claude-ent',
+        );
       });
-      expect(vi.mocked(fetchSpendTrend).mock.calls.length).toBe(before);
     });
   });
 

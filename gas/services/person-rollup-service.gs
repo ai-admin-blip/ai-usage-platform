@@ -1,0 +1,149 @@
+/**
+ * ===================================================================
+ * 개인별 월 사전 집계 — `_집계_개인월별`
+ * ===================================================================
+ * 월별 집계(`rollup-service.gs`)와 떼어 둔 이유: 두 탭은 **축이 다르다.**
+ * 월별은 조직 × 제품 × 모델이고 개인별은 사람 × 구독이다. 한 파일에 두었더니
+ * 500줄 제한에 닿았고(CLAUDE.md 4.1), 한쪽을 고칠 때 다른 쪽 루프를 읽어야 했다.
+ *
+ * 집계 컨텍스트(`svc_buildRollupContext_`)와 월 교체(`svc_replaceMonthRows_`)는
+ * 두 집계가 함께 쓰므로 `rollup-service.gs`에 남겨 두었다.
+ */
+
+/**
+ * 개인별 월 사전 집계를 만들어 `_집계_개인월별`에 기록한다.
+ *
+ * 한도 대비율을 여기서 함께 적는 이유: 개인 화면과 초과자 목록이 같은 숫자를 봐야 한다.
+ * 다만 **한도가 바뀌면 이 값은 낡는다.** 그래서 조회 시점에도 `한도_USD`로 다시 계산할 수 있게
+ * 한도 자체를 함께 기록한다.
+ * @param {string} month `YYYY-MM`
+ * @returns {Object} 집계 요약
+ * @throws {Error} 월 형식이 올바르지 않거나 탭이 없는 경우
+ */
+function svc_buildPersonRollup(month) {
+  // `lib_normalizeMonth`는 해석 실패 시 null을 돌려준다. ''로 접어 비교를 통일한다.
+  var targetMonth = lib_normalizeMonth(month) || '';
+  if (targetMonth === '') throw new Error('월은 YYYY-MM 형식이어야 합니다: ' + month);
+
+  var context = svc_buildRollupContext_();
+  var apiConfig = repo_readApiConfig();
+  var people = {};
+
+  var sheets = config_listUsageSheets();
+  for (var s = 0; s < sheets.length; s++) {
+    var rows = repo_readUsageSheet(sheets[s], targetMonth);
+
+    for (var r = 0; r < rows.length; r++) {
+      var row = rows[r];
+      var identity = svc_identifyUsageRow_(row, sheets[s], context);
+      var ownerEmail = svc_resolveAccountOwner(row.accountEmail, context.accountIndex).email;
+      var key = identity.subscriptionKey + ROLLUP_KEY_SEPARATOR + ownerEmail;
+
+      if (!people[key]) {
+        people[key] = {
+          subscriptionKey: identity.subscriptionKey,
+          email: ownerEmail,
+          company: identity.company,
+          division: identity.division,
+          department: identity.department,
+          spendUsd: 0,
+          requests: 0,
+          productUsd: {},
+        };
+      }
+      // 선결제는 사용량의 금액을 비용으로 쓰지 않는다 (월별 집계와 같은 규칙).
+      var personSpendUsd = svc_isPrepaidKey(identity.subscriptionKey) ? 0 : row.spendUsd;
+      people[key].spendUsd += personSpendUsd;
+      people[key].requests += row.requests;
+
+      // 제품별로 쪼개 담는다. 합산해버리면 1인당 제품 비중을 복원할 수 없다.
+      var product = row.product;
+      people[key].productUsd[product] = (people[key].productUsd[product] || 0) + personSpendUsd;
+    }
+  }
+
+  var prepaidPerson = svc_buildPrepaidSeats(targetMonth, context, repo_readSummary());
+  var prepaidSeatCount = svc_addPrepaidSeatPeople(people, prepaidPerson.seats);
+
+  var now = new Date();
+  var rows2 = [];
+  var personKeys = Object.keys(people);
+  var overLimitCount = 0;
+
+  for (var p = 0; p < personKeys.length; p++) {
+    var person = people[personKeys[p]];
+    var employee = context.employees[person.email];
+    /*
+      선결제 구독은 한도 칸을 **비운다.** 명부의 숫자는 한도가 아니라 좌석 요금이고,
+      그걸 한도 칸에 넣으면 사용액 = 한도가 되어 전원이 정확히 100%로 찍힌다.
+      "한도를 꽉 채워 쓴 사람"과 구분되지 않는다.
+    */
+    var limitUsd = svc_isPrepaidKey(person.subscriptionKey)
+      ? null
+      : svc_resolvePersonLimitUsd_(employee, person.subscriptionKey, apiConfig);
+
+    // 한도가 null(무제한·미배정·미상)이면 비율 칸을 비운다. 0을 쓰면 "한도를 다 쓴 것"처럼 보인다.
+    var ratioPct = '';
+    if (limitUsd !== null && limitUsd > 0) {
+      ratioPct = person.spendUsd / limitUsd;
+      if (ratioPct > 1) overLimitCount++;
+    } else if (limitUsd === 0 && person.spendUsd > 0) {
+      overLimitCount++;
+    }
+
+    rows2.push([
+      targetMonth,
+      person.subscriptionKey,
+      person.email,
+      employee ? employee.name : '(명부 없음)',
+      employee ? employee.position : '-',
+      person.company,
+      person.division,
+      person.department,
+      person.spendUsd,
+      limitUsd === null ? '' : limitUsd,
+      ratioPct,
+      person.requests,
+      person.productUsd['Chat'] || 0,
+      person.productUsd['Claude Code'] || 0,
+      person.productUsd['Claude Design'] || 0,
+      person.productUsd['Cowork'] || 0,
+      person.productUsd['기타'] || 0,
+      now,
+    ]);
+  }
+
+  svc_replaceMonthRows_(SHEET_NAMES.ROLLUP_PERSON, targetMonth, rows2);
+  return {
+    month: targetMonth,
+    rowCount: rows2.length,
+    overLimitCount: overLimitCount,
+    prepaidSeatCount: prepaidSeatCount,
+  };
+}
+
+/**
+ * 개인 한도를 결정한다. 개인(명부) → 구독 기본(API연동) → null 순서다.
+ *
+ * 이 순서인 이유는 `docs/02-data-model.md` §5-1에 있다. 명부가 비어 있어도
+ * 구독 기본 한도로 집계가 돌아가야 한다(현재 명부 한도는 전부 공백 — Q-15).
+ * @param {Object|null} employee 명부 레코드
+ * @param {string} subscriptionKey 구독 키 (그룹 키일 수 있다)
+ * @param {Object} apiConfig `repo_readApiConfig()` 결과
+ * @returns {number|null} 한도 (USD). 무제한·미배정·미상이면 null
+ */
+function svc_resolvePersonLimitUsd_(employee, subscriptionKey, apiConfig) {
+  if (employee) {
+    for (var i = 0; i < employee.seats.length; i++) {
+      if (employee.seats[i].subscriptionKey !== subscriptionKey) continue;
+      var limit = employee.seats[i].limit;
+      if (limit.kind === 'amount') return limit.limitUsd;
+      if (limit.kind === 'zero') return 0;
+      if (limit.kind === 'unlimited') return null;
+    }
+  }
+  // 그룹 키(등급 미해결)는 레지스트리에 없어 `config_findSubscription`이 null을 돌려주고,
+  // 그 경우 이 함수도 null이 된다. 등급을 모르면 프리미엄·스탠다드 중 어느 한도인지 알 수 없으므로
+  // **임의로 한쪽을 고르지 않고 비워 두는 것**이 맞다.
+  return repo_getSubscriptionLimitUsd(subscriptionKey, apiConfig);
+}

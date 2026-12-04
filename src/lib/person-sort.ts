@@ -37,6 +37,15 @@ export type SortState = {
 /** 기본 정렬 — 사용금액 내림차순 (예시 이미지의 "순위별로"). */
 export const DEFAULT_SORT: SortState = { key: 'spendUsd', direction: 'desc' };
 
+/**
+ * 맞춤한도 열에 딸린 정렬 기준.
+ *
+ * 선결제 구독은 한도가 없어 이 두 열을 **그리지 않는다.** 그런데 정렬 상태는 탭과 따로
+ * 남으므로, 열이 사라진 뒤에도 그 기준으로 줄 세워진 표가 보일 수 있다. 화면이 그걸
+ * 되돌리려면 "어떤 기준이 한도 열에 속하는지"를 알아야 하고, 그 사실은 여기에 둔다.
+ */
+export const LIMIT_SORT_KEYS: ReadonlySet<SortKey> = new Set<SortKey>(['limitUsd', 'limitRatio']);
+
 /** 기준별로 숫자 정렬인지. 문자열은 가나다순, 숫자는 크기순으로 비교한다. */
 const NUMERIC_KEYS: ReadonlySet<SortKey> = new Set<SortKey>([
   'limitUsd',

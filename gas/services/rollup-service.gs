@@ -55,6 +55,10 @@ function svc_buildMonthlyRollup(month) {
       if (identity.isUnknown) report.unknownEmails[row.accountEmail] = true;
       if (!identity.resolved) report.unresolvedTierUsd += row.spendUsd;
 
+      // 선결제 구독은 좌석 요금이 비용이라 **사용량의 금액을 비용으로 쓰지 않는다.**
+      // 요청수·토큰은 그대로 담는다 — 모델 편중은 그 숫자로만 읽을 수 있다.
+      var spendUsd = svc_isPrepaidKey(identity.subscriptionKey) ? 0 : row.spendUsd;
+
       activeUsers[identity.subscriptionKey + ROLLUP_KEY_SEPARATOR + row.accountEmail] = true;
 
       var key = [
@@ -80,10 +84,17 @@ function svc_buildMonthlyRollup(month) {
       bucket.requests += row.requests;
       bucket.promptTokens += row.promptTokens;
       bucket.completionTokens += row.completionTokens;
-      bucket.spendUsd += row.spendUsd;
+      bucket.spendUsd += spendUsd;
       bucket.users[row.accountEmail] = true;
     }
   }
+
+  // 좌석 요금은 사용량 탭이 아니라 명부에서 온다. 로우데이터가 없는 달에도 계상된다.
+  var prepaid = svc_buildPrepaidSeats(targetMonth, context, repo_readSummary());
+  report.prepaidSeatUsd = svc_addPrepaidSeatBuckets(buckets, targetMonth, prepaid.seats);
+  report.prepaidSeatCount = prepaid.seats.length;
+  report.prepaidSkipped = prepaid.skipped;
+  report.prepaidNoContract = prepaid.noContract;
 
   report.activeUserCount = svc_countKeys_(activeUsers);
   report.unknownEmails = Object.keys(report.unknownEmails);
@@ -96,27 +107,18 @@ function svc_buildMonthlyRollup(month) {
  *
  * 명부와 사전을 루프 안에서 반복해 읽지 않기 위함이다. 7,000행을 돌면서 매번 읽으면
  * 시트 호출만으로 실행 제한에 걸린다 (CLAUDE.md 2절 제약 6).
- * @returns {{employees: Object, dictionary: Object, accountOwners: Object}} 참조 데이터
+ * @returns {{employees: Object, dictionary: Object, accountIndex: Object}} 참조 데이터
  */
 function svc_buildRollupContext_() {
   var employees = repo_buildActiveEmployeeMap();
   var dictionary = repo_readDivisionDictionary();
 
-  // ChatGPT 공용 계정(Q-1): 계정이메일로 들어온 사용량을 사내이메일로 되돌릴 수 없다.
-  // 좌석의 `accountEmail`을 역색인해 두고, 못 찾으면 `공용:<계정>` 가상 사용자로 집계한다.
-  var accountOwners = {};
-  var emails = Object.keys(employees);
-  for (var i = 0; i < emails.length; i++) {
-    var seats = employees[emails[i]].seats;
-    for (var s = 0; s < seats.length; s++) {
-      var accountEmail = lib_normalizeEmail(seats[s].accountEmail);
-      if (accountEmail !== '' && accountEmail !== emails[i] && !accountOwners[accountEmail]) {
-        accountOwners[accountEmail] = emails[i];
-      }
-    }
-  }
-
-  return { employees: employees, dictionary: dictionary, accountOwners: accountOwners };
+  return {
+    employees: employees,
+    dictionary: dictionary,
+    // ChatGPT 그룹계정(Q-1) 역색인. 판정 규칙은 `shared-account-service.gs`에 있다.
+    accountIndex: svc_buildAccountIndex(employees, dictionary),
+  };
 }
 
 /**
@@ -131,8 +133,26 @@ function svc_buildRollupContext_() {
  * @returns {{subscriptionKey: string, resolved: boolean, company: string, division: string, department: string, isUnknown: boolean}} 판정 결과
  */
 function svc_identifyUsageRow_(row, sheetName, context) {
-  var ownerEmail = context.accountOwners[row.accountEmail] || row.accountEmail;
-  var employee = context.employees[ownerEmail];
+  var owner = svc_resolveAccountOwner(row.accountEmail, context.accountIndex);
+  var employee = context.employees[owner.email];
+
+  /*
+    공유 계정(Q-1)은 **개인에게 배분하지 않는다.** 누가 얼마를 썼는지가 계정 단위
+    집계에 없기 때문이다. 조직 축은 색인이 미리 정해 둔 값(공유자가 같은 본부면 그
+    본부, 갈리면 `공용`)을 그대로 쓴다.
+  */
+  if (owner.isShared) {
+    return {
+      // 공유자끼리 등급이 다를 수 있어 가리지 않는다. 좌석을 비워 넘기면
+      // `config_resolveSubscription`이 그룹 키를 돌려주고, 탭 합계가 전체와 맞는다.
+      subscriptionKey: svc_subscriptionKeyForSheet_(sheetName),
+      resolved: true,
+      company: owner.company,
+      division: owner.division,
+      department: owner.department,
+      isUnknown: false,
+    };
+  }
 
   var seats = employee ? employee.seats : [];
   var resolution = config_resolveSubscription(sheetName, seats);
@@ -150,6 +170,16 @@ function svc_identifyUsageRow_(row, sheetName, context) {
     department: lib_cleanText(org.department, '미지정'),
     isUnknown: !employee,
   };
+}
+
+/**
+ * 좌석 정보 없이 탭 이름만으로 구독 키를 정한다.
+ * @param {string} sheetName 사용량 탭 이름
+ * @returns {string} 구독 키. 등급을 가릴 수 없으면 탭 이름
+ */
+function svc_subscriptionKeyForSheet_(sheetName) {
+  var resolution = config_resolveSubscription(sheetName, []);
+  return resolution === null ? sheetName : resolution.key;
 }
 
 /**
@@ -188,127 +218,6 @@ function svc_writeMonthlyRollup_(month, buckets) {
 
   svc_replaceMonthRows_(SHEET_NAMES.ROLLUP_MONTHLY, month, rows);
   return rows.length;
-}
-
-/**
- * 개인별 월 사전 집계를 만들어 `_집계_개인월별`에 기록한다.
- *
- * 한도 대비율을 여기서 함께 적는 이유: 개인 화면과 초과자 목록이 같은 숫자를 봐야 한다.
- * 다만 **한도가 바뀌면 이 값은 낡는다.** 그래서 조회 시점에도 `한도_USD`로 다시 계산할 수 있게
- * 한도 자체를 함께 기록한다.
- * @param {string} month `YYYY-MM`
- * @returns {Object} 집계 요약
- * @throws {Error} 월 형식이 올바르지 않거나 탭이 없는 경우
- */
-function svc_buildPersonRollup(month) {
-  // `lib_normalizeMonth`는 해석 실패 시 null을 돌려준다. ''로 접어 비교를 통일한다.
-  var targetMonth = lib_normalizeMonth(month) || '';
-  if (targetMonth === '') throw new Error('월은 YYYY-MM 형식이어야 합니다: ' + month);
-
-  var context = svc_buildRollupContext_();
-  var apiConfig = repo_readApiConfig();
-  var people = {};
-
-  var sheets = config_listUsageSheets();
-  for (var s = 0; s < sheets.length; s++) {
-    var rows = repo_readUsageSheet(sheets[s], targetMonth);
-
-    for (var r = 0; r < rows.length; r++) {
-      var row = rows[r];
-      var identity = svc_identifyUsageRow_(row, sheets[s], context);
-      var ownerEmail = context.accountOwners[row.accountEmail] || row.accountEmail;
-      var key = identity.subscriptionKey + ROLLUP_KEY_SEPARATOR + ownerEmail;
-
-      if (!people[key]) {
-        people[key] = {
-          subscriptionKey: identity.subscriptionKey,
-          email: ownerEmail,
-          company: identity.company,
-          division: identity.division,
-          department: identity.department,
-          spendUsd: 0,
-          requests: 0,
-          productUsd: {},
-        };
-      }
-      people[key].spendUsd += row.spendUsd;
-      people[key].requests += row.requests;
-
-      // 제품별로 쪼개 담는다. 합산해버리면 1인당 제품 비중을 복원할 수 없다.
-      var product = row.product;
-      people[key].productUsd[product] = (people[key].productUsd[product] || 0) + row.spendUsd;
-    }
-  }
-
-  var now = new Date();
-  var rows2 = [];
-  var personKeys = Object.keys(people);
-  var overLimitCount = 0;
-
-  for (var p = 0; p < personKeys.length; p++) {
-    var person = people[personKeys[p]];
-    var employee = context.employees[person.email];
-    var limitUsd = svc_resolvePersonLimitUsd_(employee, person.subscriptionKey, apiConfig);
-
-    // 한도가 null(무제한·미배정·미상)이면 비율 칸을 비운다. 0을 쓰면 "한도를 다 쓴 것"처럼 보인다.
-    var ratioPct = '';
-    if (limitUsd !== null && limitUsd > 0) {
-      ratioPct = person.spendUsd / limitUsd;
-      if (ratioPct > 1) overLimitCount++;
-    } else if (limitUsd === 0 && person.spendUsd > 0) {
-      overLimitCount++;
-    }
-
-    rows2.push([
-      targetMonth,
-      person.subscriptionKey,
-      person.email,
-      employee ? employee.name : '(명부 없음)',
-      employee ? employee.position : '-',
-      person.company,
-      person.division,
-      person.department,
-      person.spendUsd,
-      limitUsd === null ? '' : limitUsd,
-      ratioPct,
-      person.requests,
-      person.productUsd['Chat'] || 0,
-      person.productUsd['Claude Code'] || 0,
-      person.productUsd['Claude Design'] || 0,
-      person.productUsd['Cowork'] || 0,
-      person.productUsd['기타'] || 0,
-      now,
-    ]);
-  }
-
-  svc_replaceMonthRows_(SHEET_NAMES.ROLLUP_PERSON, targetMonth, rows2);
-  return { month: targetMonth, rowCount: rows2.length, overLimitCount: overLimitCount };
-}
-
-/**
- * 개인 한도를 결정한다. 개인(명부) → 구독 기본(API연동) → null 순서다.
- *
- * 이 순서인 이유는 `docs/02-data-model.md` §5-1에 있다. 명부가 비어 있어도
- * 구독 기본 한도로 집계가 돌아가야 한다(현재 명부 한도는 전부 공백 — Q-15).
- * @param {Object|null} employee 명부 레코드
- * @param {string} subscriptionKey 구독 키 (그룹 키일 수 있다)
- * @param {Object} apiConfig `repo_readApiConfig()` 결과
- * @returns {number|null} 한도 (USD). 무제한·미배정·미상이면 null
- */
-function svc_resolvePersonLimitUsd_(employee, subscriptionKey, apiConfig) {
-  if (employee) {
-    for (var i = 0; i < employee.seats.length; i++) {
-      if (employee.seats[i].subscriptionKey !== subscriptionKey) continue;
-      var limit = employee.seats[i].limit;
-      if (limit.kind === 'amount') return limit.limitUsd;
-      if (limit.kind === 'zero') return 0;
-      if (limit.kind === 'unlimited') return null;
-    }
-  }
-  // 그룹 키(등급 미해결)는 레지스트리에 없어 `config_findSubscription`이 null을 돌려주고,
-  // 그 경우 이 함수도 null이 된다. 등급을 모르면 프리미엄·스탠다드 중 어느 한도인지 알 수 없으므로
-  // **임의로 한쪽을 고르지 않고 비워 두는 것**이 맞다.
-  return repo_getSubscriptionLimitUsd(subscriptionKey, apiConfig);
 }
 
 /**

@@ -1,6 +1,6 @@
 import { StatTile } from '../../components/StatTile';
 import { formatChange, formatCount, formatPercent } from '../../lib/format';
-import { calculateAdoptionRate, calculateShare, comparePeriods } from '../../lib/usage-metrics';
+import { calculateAdoptionRate, comparePeriods } from '../../lib/usage-metrics';
 import { useCurrency } from '../currency/use-currency';
 import type { UsageSummary } from '../../types/usage';
 import './dashboard.css';
@@ -12,7 +12,11 @@ type KpiRowProps = {
 };
 
 /**
- * 대시보드 상단 KPI 4장.
+ * 대시보드 상단 KPI 3장.
+ *
+ * 한도 초과자 카드를 뺀 이유: 선결제 구독(Enterprise 외 전부)은 한도 개념이 없고,
+ * 후결제인 Claude Enterprise만 맞춤한도를 갖는다. 전 구독을 한 장으로 세면
+ * **한도가 없는 사람까지 분모에 들어가** 초과 비율이 뜻을 잃는다 (2026-12-04).
  *
  * 지표 계산을 `src/lib`의 순수 함수로만 하는 이유: 같은 숫자가 화면·내보내기·GAS 집계에서
  * 달라지면 안 된다. 여기서 직접 나눗셈을 하면 **분모 0·무제한 처리가 또 갈린다.**
@@ -24,7 +28,6 @@ export function KpiRow({ summary }: KpiRowProps) {
   const { formatMoney } = useCurrency();
   const change = comparePeriods(summary.spendUsd, summary.previousSpendUsd);
   const adoptionRate = calculateAdoptionRate(summary.activeUserCount, summary.seatTotal);
-  const overLimitShare = calculateShare(summary.overLimitCount, summary.activeUserCount);
 
   return (
     <div className="kpi-row">
@@ -51,14 +54,6 @@ export function KpiRow({ summary }: KpiRowProps) {
         value={`${formatCount(summary.activeUserCount)} / ${formatCount(summary.seatTotal)}`}
         secondary={`도입률 ${formatPercent(adoptionRate)}`}
         hint="계약 좌석 대비 실제 사용 인원"
-      />
-
-      <StatTile
-        label="한도 초과자"
-        value={formatCount(summary.overLimitCount, '명')}
-        secondary={`사용자의 ${formatPercent(overLimitShare)}`}
-        tone={summary.overLimitCount > 0 ? 'critical' : 'neutral'}
-        hint="1인 한도를 넘긴 인원"
       />
     </div>
   );

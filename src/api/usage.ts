@@ -101,11 +101,12 @@ export async function fetchSpendBySubscription(
 /**
  * 월별 추이를 가져온다.
  * @param months 가져올 개월 수 (기본 6)
+ * @param groupKey 구독 그룹. 생략하면 전체
  * @returns 월 오름차순 추이
  * @throws {GasRequestError} 조회 실패
  */
-export async function fetchSpendTrend(months = 6): Promise<TrendPoint[]> {
-  const result = await callGas('spendTrend', { months }, trendResponseSchema);
+export async function fetchSpendTrend(months = 6, groupKey = ''): Promise<TrendPoint[]> {
+  const result = await callGas('spendTrend', { months, groupKey }, trendResponseSchema);
   return result.rows;
 }
 

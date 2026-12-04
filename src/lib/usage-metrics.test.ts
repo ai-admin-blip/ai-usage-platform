@@ -220,10 +220,10 @@ describe('convertUsdToKrw', () => {
 
 describe('toShareSlices', () => {
   const ENTRIES = [
-    { label: 'Sonnet', valueUsd: 50 },
-    { label: 'Opus', valueUsd: 30 },
-    { label: 'Haiku', valueUsd: 15 },
-    { label: 'Legacy', valueUsd: 5 },
+    { label: 'Sonnet', value: 50 },
+    { label: 'Opus', value: 30 },
+    { label: 'Haiku', value: 15 },
+    { label: 'Legacy', value: 5 },
   ];
 
   it('금액 내림차순으로 정렬하고 비중을 계산한다', () => {
@@ -239,16 +239,16 @@ describe('toShareSlices', () => {
 
   it('같은 label은 합산한다 (같은 모델이 제품별로 여러 행에 나뉜다)', () => {
     const slices = toShareSlices([
-      { label: 'Sonnet', valueUsd: 30 },
-      { label: 'Sonnet', valueUsd: 20 },
+      { label: 'Sonnet', value: 30 },
+      { label: 'Sonnet', value: 20 },
     ]);
-    expect(slices).toEqual([{ label: 'Sonnet', valueUsd: 50, share: 1 }]);
+    expect(slices).toEqual([{ label: 'Sonnet', value: 50, share: 1 }]);
   });
 
   it('상위 N개 외는 기타로 모으고 마지막에 둔다', () => {
     const slices = toShareSlices(ENTRIES, 3);
     expect(slices.map((slice) => slice.label)).toEqual(['Sonnet', 'Opus', OTHER_SLICE_LABEL]);
-    expect(slices[2]?.valueUsd).toBe(20); // Haiku 15 + Legacy 5
+    expect(slices[2]?.value).toBe(20); // Haiku 15 + Legacy 5
   });
 
   it('항목 수가 한도 이하이면 기타를 만들지 않는다 (경계값)', () => {
@@ -263,7 +263,7 @@ describe('toShareSlices', () => {
   });
 
   it('전체가 0이면 비중이 null이다', () => {
-    const slices = toShareSlices([{ label: 'A', valueUsd: 0 }]);
+    const slices = toShareSlices([{ label: 'A', value: 0 }]);
     expect(slices[0]?.share).toBeNull();
   });
 
@@ -272,7 +272,7 @@ describe('toShareSlices', () => {
   });
 
   it('빈 label은 미상으로 바꾼다', () => {
-    expect(toShareSlices([{ label: '', valueUsd: 10 }])[0]?.label).toBe('미상');
+    expect(toShareSlices([{ label: '', value: 10 }])[0]?.label).toBe('미상');
   });
 });
 

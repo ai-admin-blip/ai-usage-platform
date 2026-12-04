@@ -34,6 +34,26 @@ function person(overrides: Partial<PersonUsage>): PersonUsage {
 }
 
 /** 예시 이미지에서 가져온 축약 샘플. */
+/** Claude Enterprise — 후결제이고 사람마다 맞춤한도가 있는 유일한 그룹. */
+const POSTPAID_GROUP = {
+  groupKey: 'claude-ent',
+  label: 'Claude Enterprise',
+  provider: 'anthropic',
+  company: 'hq',
+  billingMode: 'postpaid',
+  hasCustomLimit: true,
+} as const;
+
+/** Claude Team — 선결제라 한도 개념이 없다. */
+const PREPAID_GROUP = {
+  groupKey: 'claude-team',
+  label: 'Claude Team',
+  provider: 'anthropic',
+  company: 'hq',
+  billingMode: 'prepaid',
+  hasCustomLimit: false,
+} as const;
+
 const PEOPLE: PersonUsage[] = [
   person({
     email: 'sohyunjin@thesmc.co.kr',
@@ -78,9 +98,16 @@ const RESULT: DrilldownResult = {
   groupKey: '',
   division: '',
   groups: [
-    { groupKey: 'claude-ent', label: 'Claude Enterprise', provider: 'anthropic', company: 'hq' },
-    { groupKey: 'claude-team', label: 'Claude Team', provider: 'anthropic', company: 'hq' },
-    { groupKey: 'chatgpt-ent', label: 'ChatGPT Enterprise', provider: 'openai', company: 'hq' },
+    POSTPAID_GROUP,
+    PREPAID_GROUP,
+    {
+      groupKey: 'chatgpt-ent',
+      label: 'ChatGPT Enterprise',
+      provider: 'openai',
+      company: 'hq',
+      billingMode: 'postpaid',
+      hasCustomLimit: false,
+    },
   ],
   people: PEOPLE,
 };
@@ -172,6 +199,49 @@ describe('UsageAnalysisPage', () => {
 
       await waitFor(() => {
         expect(vi.mocked(fetchDrilldown)).toHaveBeenLastCalledWith(selected, 'chatgpt-ent');
+      });
+    });
+  });
+
+  describe('맞춤한도 열', () => {
+    it('Claude Enterprise에서는 맞춤한도·한도대비를 보여준다', async () => {
+      renderWithProviders(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      expect(screen.getByRole('columnheader', { name: /맞춤한도/ })).toBeInTheDocument();
+      expect(screen.getByRole('columnheader', { name: /한도대비/ })).toBeInTheDocument();
+    });
+
+    it('선결제 구독 탭에서는 두 열을 그리지 않는다', async () => {
+      // 선결제는 좌석 요금이 곧 금액이라 한도가 없다. 열을 남기면 전 행이 `—`가 된다.
+      const user = userEvent.setup();
+      renderWithProviders(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      await user.click(screen.getByRole('tab', { name: 'Claude Team' }));
+
+      await waitFor(() => {
+        expect(screen.queryByRole('columnheader', { name: /맞춤한도/ })).not.toBeInTheDocument();
+      });
+      expect(screen.queryByRole('columnheader', { name: /한도대비/ })).not.toBeInTheDocument();
+      // 금액 열은 남아 있어야 한다 — 숨기는 것은 한도 두 열뿐이다.
+      expect(screen.getByRole('columnheader', { name: /사용금액/ })).toBeInTheDocument();
+    });
+
+    it('숨긴 열로 정렬된 채로 남지 않는다', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      await user.click(screen.getByRole('columnheader', { name: /맞춤한도/ }));
+      await user.click(screen.getByRole('tab', { name: 'Claude Team' }));
+
+      // 기본 정렬(사용금액 내림차순)로 되돌아간다.
+      await waitFor(() => {
+        expect(screen.getByRole('columnheader', { name: /사용금액/ })).toHaveAttribute(
+          'aria-sort',
+          'descending',
+        );
       });
     });
   });

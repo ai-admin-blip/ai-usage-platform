@@ -9,6 +9,7 @@ import { resolveLatestMonth } from '../../lib/usage-metrics';
 import { useCurrency } from '../currency/use-currency';
 import { KpiRow } from './KpiRow';
 import { MonthPicker } from './MonthPicker';
+import { SeatStatus } from './SeatStatus';
 import { SpendBreakdown } from './SpendBreakdown';
 import { SubscriptionMeters } from './SubscriptionMeters';
 import { useDashboardData } from './use-dashboard-data';
@@ -53,6 +54,17 @@ export function DashboardPage() {
     [month, groupKey],
   );
   const bySubscription = useAsyncData(loadBySubscription);
+
+  /*
+    선결제 구독 탭에서는 모델·제품 차트를 **요청수**로 잰다.
+    좌석 요금은 모델별로 쪼개지지 않아 금액 축으로 그리면 전 항목이 $0이 된다.
+    본부별은 금액을 유지한다 — 좌석 요금은 사람에게, 따라서 본부에 귀속된다.
+  */
+  const isPrepaid =
+    (data.summary.data?.groups ?? []).find((group) => group.groupKey === groupKey)?.billingMode ===
+    'prepaid';
+  const detailMetric = isPrepaid ? 'requests' : 'spend';
+  const detailUnit = isPrepaid ? '요청수' : '사용액';
 
   // 탭은 서버 레지스트리로 그린다. 조회가 실패해도 직전 목록이 남아 탭이 사라지지 않는다.
   const tabs: TabItem[] = [
@@ -110,6 +122,17 @@ export function DashboardPage() {
           </DataState>
         </Panel>
 
+        <Panel title="좌석 현황" description="`API연동` 기준 · 등급별">
+          <DataState
+            isLoading={data.summary.isLoading}
+            error={data.summary.error}
+            isEmpty={(data.summary.data?.subscriptions ?? []).length === 0}
+            onRetry={data.summary.reload}
+          >
+            <SeatStatus subscriptions={data.summary.data?.subscriptions ?? []} />
+          </DataState>
+        </Panel>
+
         <Panel title="구독별 현황" description="계약 상한 대비 사용액 (예산 아님)">
           <DataState
             isLoading={bySubscription.isLoading || data.summary.isLoading}
@@ -137,25 +160,25 @@ export function DashboardPage() {
           </DataState>
         </Panel>
 
-        <Panel title="모델별 사용액" description="상위 5개 · 나머지는 기타">
+        <Panel title={`모델별 ${detailUnit}`} description="상위 5개 · 나머지는 기타">
           <DataState
             isLoading={data.byModel.isLoading}
             error={data.byModel.error}
             isEmpty={(data.byModel.data ?? []).length === 0}
             onRetry={data.byModel.reload}
           >
-            <SpendBreakdown rows={data.byModel.data ?? []} maxSlices={6} />
+            <SpendBreakdown rows={data.byModel.data ?? []} maxSlices={6} metric={detailMetric} />
           </DataState>
         </Panel>
 
-        <Panel title="제품별 사용액" description="Chat · Claude Code · Cowork 등">
+        <Panel title={`제품별 ${detailUnit}`} description="Chat · Claude Code · Cowork 등">
           <DataState
             isLoading={data.byProduct.isLoading}
             error={data.byProduct.error}
             isEmpty={(data.byProduct.data ?? []).length === 0}
             onRetry={data.byProduct.reload}
           >
-            <SpendBreakdown rows={data.byProduct.data ?? []} />
+            <SpendBreakdown rows={data.byProduct.data ?? []} metric={detailMetric} />
           </DataState>
         </Panel>
       </div>

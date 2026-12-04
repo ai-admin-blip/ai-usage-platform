@@ -64,6 +64,25 @@ function repo_findConfigValue(groupName, itemName, apiConfig) {
   var config = apiConfig || repo_readApiConfig();
   var group = config[groupName];
 
+  /*
+    그룹 이름도 정규화해서 한 번 더 찾는다 (2026-12-04).
+    왜: 전에는 원문 일치만 봤는데, 시트에 `Claude Team Premium _teammint`처럼 **공백 하나**가
+    끼어 있으면 그대로 못 찾고 좌석수·한도가 조용히 null이 됐다. 항목명은 이미 정규화해
+    비교하면서 그룹 이름만 원문으로 본 것이 앞뒤가 맞지 않았다.
+    단어 자체가 다른 경우(`Claude Team` ↔ `Claude Team Premium`)는 이걸로도 못 찾는다.
+    그때는 `reason`이 있는 그룹 목록을 알려주므로 레지스트리를 고치면 된다.
+  */
+  if (!group) {
+    var wantedGroup = lib_normalizeConfigKey(groupName);
+    var groupNames = Object.keys(config);
+    for (var g = 0; g < groupNames.length; g++) {
+      if (lib_normalizeConfigKey(groupNames[g]) === wantedGroup) {
+        group = config[groupNames[g]];
+        break;
+      }
+    }
+  }
+
   if (!group) {
     return {
       found: false,
@@ -205,6 +224,27 @@ function repo_getSubscriptionSeatTotal(subscriptionKey, apiConfig) {
 
   var found = repo_findConfigValue(sub.configGroup, sub.seatTotalItem, apiConfig);
   return found.found ? lib_parseNumber(found.value) : null;
+}
+
+/**
+ * 좌석수 조회 결과를 **이유와 함께** 돌려준다.
+ *
+ * 왜 이유가 필요한가: `API연동`의 그룹 헤더는 정규화 없이 원문으로 찾는다. 시트에서
+ * 이름을 한 글자 고치면 좌석수가 조용히 `null`이 되고, 화면에는 그냥 `0석`으로 보인다.
+ * "설정을 못 찾았다"와 "좌석이 0석이다"는 전혀 다른 상황이므로 구분해서 알려야 한다.
+ * @param {string} subscriptionKey 구독 레지스트리 키
+ * @param {Object} [apiConfig] 이미 읽어둔 설정
+ * @returns {{seatTotal: number|null, reason: string}} 좌석수와 못 찾은 이유
+ */
+function repo_describeSubscriptionSeatTotal(subscriptionKey, apiConfig) {
+  var sub = config_findSubscription(subscriptionKey);
+  if (!sub || !sub.seatTotalItem) {
+    return { seatTotal: null, reason: '좌석수 항목이 정의되지 않은 구독' };
+  }
+
+  var found = repo_findConfigValue(sub.configGroup, sub.seatTotalItem, apiConfig);
+  if (!found.found) return { seatTotal: null, reason: found.reason };
+  return { seatTotal: lib_parseNumber(found.value), reason: '' };
 }
 
 /**

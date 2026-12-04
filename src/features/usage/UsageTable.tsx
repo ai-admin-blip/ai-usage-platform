@@ -21,6 +21,13 @@ type UsageTableProps = {
   readonly sort: SortState;
   /** 머리글을 눌렀을 때 호출 */
   readonly onSort: (key: SortKey) => void;
+  /**
+   * 맞춤한도를 쓰는 구독인지.
+   *
+   * `false`면 `맞춤한도`·`한도대비` 두 열을 **아예 그리지 않는다.** 선결제 구독은 좌석
+   * 요금이 곧 금액이라 한도가 없고, 열을 남기면 전 행이 `—`로 채워져 자리만 차지한다.
+   */
+  readonly hasCustomLimit: boolean;
 };
 
 /**
@@ -58,7 +65,7 @@ function toHeatStyle(share: number | null): { backgroundColor?: string } {
 /**
  * 개인별 사용량 표.
  *
- * 열이 14개라 좁은 화면에서도 **카드로 접지 않고 가로 스크롤**을 쓴다
+ * 열이 13개라 좁은 화면에서도 **카드로 접지 않고 가로 스크롤**을 쓴다
  * (CLAUDE.md 4.8의 예외 조항 — 10열 이상 상세 표). 대신 첫 두 열(부서·이름)을 고정해
  * 가로로 밀어도 누구의 행인지 잃지 않게 한다.
  * @param props 컴포넌트 입력
@@ -66,11 +73,21 @@ function toHeatStyle(share: number | null): { backgroundColor?: string } {
  * @param props.subscriptionLabels 구독키 → 표시 이름
  * @param props.sort 현재 정렬 상태
  * @param props.onSort 머리글 클릭 콜백
+ * @param props.hasCustomLimit 맞춤한도 열을 그릴지
  * @returns 표 엘리먼트
  */
-export function UsageTable({ people, subscriptionLabels, sort, onSort }: UsageTableProps) {
+export function UsageTable({
+  people,
+  subscriptionLabels,
+  sort,
+  onSort,
+  hasCustomLimit,
+}: UsageTableProps) {
   const { formatMoney } = useCurrency();
   const totals = summarizePeople(people);
+  // 합계 행의 colSpan은 열을 숨기면 같이 줄어야 한다. 안 줄이면 합계가 한 칸씩 밀린다.
+  const noteSpan = hasCustomLimit ? 3 : 2;
+  const tailSpan = (hasCustomLimit ? 2 : 1) + PRODUCT_COLUMN_DEFS.length;
 
   return (
     <div className="usage-table__scroll">
@@ -96,13 +113,15 @@ export function UsageTable({ people, subscriptionLabels, sort, onSort }: UsageTa
             />
             <SortableHeader sortKey="position" sort={sort} onSort={onSort} label="직급" />
             <SortableHeader sortKey="subscriptionKey" sort={sort} onSort={onSort} label="사용 AI" />
-            <SortableHeader
-              sortKey="limitUsd"
-              sort={sort}
-              onSort={onSort}
-              label="맞춤한도"
-              isNumeric
-            />
+            {hasCustomLimit && (
+              <SortableHeader
+                sortKey="limitUsd"
+                sort={sort}
+                onSort={onSort}
+                label="맞춤한도"
+                isNumeric
+              />
+            )}
             <SortableHeader
               sortKey="spendUsd"
               sort={sort}
@@ -110,13 +129,15 @@ export function UsageTable({ people, subscriptionLabels, sort, onSort }: UsageTa
               label="사용금액"
               isNumeric
             />
-            <SortableHeader
-              sortKey="limitRatio"
-              sort={sort}
-              onSort={onSort}
-              label="한도대비"
-              isNumeric
-            />
+            {hasCustomLimit && (
+              <SortableHeader
+                sortKey="limitRatio"
+                sort={sort}
+                onSort={onSort}
+                label="한도대비"
+                isNumeric
+              />
+            )}
             <SortableHeader
               sortKey="changeRatio"
               sort={sort}
@@ -152,23 +173,27 @@ export function UsageTable({ people, subscriptionLabels, sort, onSort }: UsageTa
                 </td>
                 <td>{person.position}</td>
                 <td>{subscriptionLabels.get(person.subscriptionKey) ?? person.subscriptionKey}</td>
-                <td className="usage-table__num">
-                  {usage.state === 'unassigned' ? '미상' : formatMoney(usage.limitUsd)}
-                </td>
+                {hasCustomLimit && (
+                  <td className="usage-table__num">
+                    {usage.state === 'unassigned' ? '미상' : formatMoney(usage.limitUsd)}
+                  </td>
+                )}
                 <td className="usage-table__num usage-table__spend">
                   {formatMoney(person.spendUsd)}
                 </td>
-                <td
-                  className={
-                    usage.state === 'over'
-                      ? 'usage-table__num usage-table__over'
-                      : 'usage-table__num'
-                  }
-                >
-                  {/* 초과는 색만으로 알리지 않는다. 기호를 함께 둔다. */}
-                  {usage.state === 'over' && <span aria-hidden="true">▲ </span>}
-                  {usage.ratio === null ? NOT_AVAILABLE : formatPercent(usage.ratio, 0)}
-                </td>
+                {hasCustomLimit && (
+                  <td
+                    className={
+                      usage.state === 'over'
+                        ? 'usage-table__num usage-table__over'
+                        : 'usage-table__num'
+                    }
+                  >
+                    {/* 초과는 색만으로 알리지 않는다. 기호를 함께 둔다. */}
+                    {usage.state === 'over' && <span aria-hidden="true">▲ </span>}
+                    {usage.ratio === null ? NOT_AVAILABLE : formatPercent(usage.ratio, 0)}
+                  </td>
+                )}
                 <td className={`usage-table__num usage-table__change--${changeDisplay.direction}`}>
                   {changeDisplay.text}
                 </td>
@@ -190,14 +215,14 @@ export function UsageTable({ people, subscriptionLabels, sort, onSort }: UsageTa
             <td className="usage-table__sticky usage-table__sticky--second">
               {formatCount(totals.headcount, '명')}
             </td>
-            <td colSpan={3} className="usage-table__foot-note">
+            <td colSpan={noteSpan} className="usage-table__foot-note">
               {/* 행 수와 인원이 다른 이유를 화면에서 알린다 — 한 사람이 구독마다 한 행씩 나온다. */}
               {totals.rowCount !== totals.headcount && `${formatCount(totals.rowCount)}행`}
             </td>
             <td className="usage-table__num usage-table__spend">
               {formatMoney(totals.totalSpendUsd)}
             </td>
-            <td colSpan={2 + PRODUCT_COLUMN_DEFS.length} />
+            <td colSpan={tailSpan} />
           </tr>
         </tfoot>
       </table>

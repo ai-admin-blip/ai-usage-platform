@@ -123,3 +123,45 @@
     break-inside: avoid;
   }
 }
+
+/*
+  좌석 현황 표.
+  등급별 좌석수를 KPI 카드 한 장으로 합치지 않고 표로 두는 이유는 `SeatStatus.tsx` 주석에 있다.
+*/
+.seat-status {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.seat-status th,
+.seat-status td {
+  padding: var(--space-2) var(--space-1);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.seat-status thead th {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+
+.seat-status tbody th {
+  font-weight: 500;
+}
+
+.seat-status tbody tr:last-child th,
+.seat-status tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.seat-status__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 값을 모르는 것과 0석을 눈으로도 구분한다. 색만으로 알리지 않으려고 문구를 함께 쓴다. */
+.seat-status__unknown {
+  color: var(--viz-warning);
+}

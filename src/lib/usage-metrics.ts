@@ -121,13 +121,13 @@ export function calculateAdoptionRate(activeUserCount: number, seatCount: number
 
 /**
  * 전체 대비 비중을 계산한다.
- * @param valueUsd 부분 금액 (USD)
- * @param totalUsd 전체 금액 (USD)
+ * @param value 부분 금액 (USD)
+ * @param totalValue 전체 금액 (USD)
  * @returns 비중 (1 = 100%). 전체가 0 이하면 null
  */
-export function calculateShare(valueUsd: number, totalUsd: number): number | null {
-  if (!(totalUsd > 0)) return null;
-  return valueUsd / totalUsd;
+export function calculateShare(value: number, totalValue: number): number | null {
+  if (!(totalValue > 0)) return null;
+  return value / totalValue;
 }
 
 /** 기간 대비 증감. */
@@ -183,7 +183,12 @@ export type ShareSlice = {
   /** 항목 이름 (모델명·제품명·본부명 등) */
   readonly label: string;
   /** 금액 (USD) */
-  readonly valueUsd: number;
+  /**
+   * 비교할 값. **단위를 고정하지 않는다** — 금액(USD)일 수도, 요청수일 수도 있다.
+   * 선결제 구독은 좌석 요금이 모델·제품별로 쪼개지지 않아 그 두 차트를 요청수로 그린다.
+   * 단위를 아는 것은 호출하는 화면이고, 이 함수는 비중만 계산한다.
+   */
+  readonly value: number;
   /** 전체 대비 비중. 전체가 0이면 null */
   readonly share: number | null;
 };
@@ -192,7 +197,7 @@ export type ShareSlice = {
 export const OTHER_SLICE_LABEL = '기타';
 
 /**
- * 항목들을 금액 내림차순으로 정렬하고, 상위 N개 외는 `기타`로 모아 비중을 계산한다.
+ * 항목들을 값 내림차순으로 정렬하고, 상위 N개 외는 `기타`로 모아 비중을 계산한다.
  *
  * 여기에 둔 이유: 모델별·제품별·본부별 차트가 전부 같은 처리를 필요로 한다.
  * 차트마다 따로 구현하면 "기타의 기준"이 화면마다 달라진다.
@@ -201,38 +206,38 @@ export const OTHER_SLICE_LABEL = '기타';
  * 여러 행에 나뉘어 있어, 합치지 않으면 같은 이름이 여러 조각으로 보인다.
  * @param entries 항목 배열
  * @param maxSlices `기타`를 포함한 최대 조각 수. 0 이하이면 전부 돌려준다
- * @returns 비중이 계산된 조각 배열 (금액 내림차순, `기타`는 항상 마지막)
+ * @returns 비중이 계산된 조각 배열 (값 내림차순, `기타`는 항상 마지막)
  */
 export function toShareSlices(
-  entries: readonly { readonly label: string; readonly valueUsd: number }[],
+  entries: readonly { readonly label: string; readonly value: number }[],
   maxSlices = 0,
 ): ShareSlice[] {
   const merged = new Map<string, number>();
   for (const entry of entries) {
     const label = entry.label === '' ? '미상' : entry.label;
-    merged.set(label, (merged.get(label) ?? 0) + entry.valueUsd);
+    merged.set(label, (merged.get(label) ?? 0) + entry.value);
   }
 
   const sorted = [...merged.entries()]
-    .map(([label, valueUsd]) => ({ label, valueUsd }))
-    .sort((a, b) => b.valueUsd - a.valueUsd);
+    .map(([label, value]) => ({ label, value }))
+    .sort((a, b) => b.value - a.value);
 
-  const totalUsd = sorted.reduce((sum, item) => sum + item.valueUsd, 0);
+  const totalValue = sorted.reduce((sum, item) => sum + item.value, 0);
 
   // 자르지 않는 경우와, `기타`를 만들 필요가 없는 경우를 함께 처리한다.
   if (maxSlices <= 0 || sorted.length <= maxSlices) {
-    return sorted.map((item) => ({ ...item, share: calculateShare(item.valueUsd, totalUsd) }));
+    return sorted.map((item) => ({ ...item, share: calculateShare(item.value, totalValue) }));
   }
 
   const head = sorted.slice(0, maxSlices - 1);
-  const restUsd = sorted.slice(maxSlices - 1).reduce((sum, item) => sum + item.valueUsd, 0);
+  const restValue = sorted.slice(maxSlices - 1).reduce((sum, item) => sum + item.value, 0);
 
   return [
-    ...head.map((item) => ({ ...item, share: calculateShare(item.valueUsd, totalUsd) })),
+    ...head.map((item) => ({ ...item, share: calculateShare(item.value, totalValue) })),
     {
       label: OTHER_SLICE_LABEL,
-      valueUsd: restUsd,
-      share: calculateShare(restUsd, totalUsd),
+      value: restValue,
+      share: calculateShare(restValue, totalValue),
     },
   ];
 }

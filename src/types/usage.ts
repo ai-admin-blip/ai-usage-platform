@@ -18,8 +18,21 @@ export const subscriptionInfoSchema = z.object({
   label: z.string(),
   provider: z.string(),
   company: z.string(),
+  /** 좌석 등급. 등급 구분이 없는 Enterprise는 `none` */
+  tier: z.enum(['none', 'premium', 'standard']),
+  /** 결제 방식 */
+  billingMode: z.enum(['postpaid', 'prepaid']),
   /** 계약 좌석수. `API연동` 탭에서 못 찾으면 null */
   seatTotal: z.number().nullable(),
+  /**
+   * 좌석수를 못 찾은 이유. 찾았으면 빈 문자열.
+   *
+   * `0석`과 `설정을 못 찾음`은 전혀 다른 상황이라 화면에서 구분해 보여줘야 한다.
+   * `API연동`의 그룹 헤더가 한 글자만 달라져도 조용히 null이 되기 때문이다.
+   */
+  seatReason: z.string(),
+  /** 이 구독(등급)으로 실제 사용 기록이 있는 인원 */
+  activeUserCount: z.number(),
   /** 구독 기본 1인 한도. 못 찾으면 null */
   limitUsd: z.number().nullable(),
 });
@@ -39,6 +52,10 @@ export const subscriptionGroupSchema = z.object({
   label: z.string(),
   provider: z.string(),
   company: z.string(),
+  /** `postpaid`=쓴 만큼 나중에 청구 / `prepaid`=좌석을 먼저 산다 */
+  billingMode: z.enum(['postpaid', 'prepaid']),
+  /** 사람마다 다른 맞춤한도를 쓰는 그룹인지 (Claude Enterprise만 true) */
+  hasCustomLimit: z.boolean(),
 });
 
 /** 구독 그룹. */

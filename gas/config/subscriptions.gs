@@ -12,10 +12,29 @@
  *     각 구독이 자기 항목명을 들고 있으면 통일 전에도 코드가 동작한다.
  *
  * ⚠️ 시트의 그룹 헤더(1행) 문자열을 그대로 적는다. 시트에서 이름을 바꾸면 여기도 바꿔야 한다.
+ *
+ * `configGroup` 실측 확인 (2026-12-04, `debug_inspectApiConfig()`):
+ * `Claude Enterprise` / `Claude Team` / `Claude Team_teammint` / `ChatGPT Enterprise` /
+ * `ChatGPT Business`. 전에는 `Claude Team Premium`·`Claude Team Premium _teammint`로 적혀
+ * 있어 **좌석수·한도가 4개 구독에서 조용히 `null`** 이었다. 등급은 항목명(`좌석수_프리미엄`
+ * 등)으로 갈리므로 그룹 이름에 등급을 넣지 않는다.
  */
 
 /** 좌석 등급. 등급 구분이 없는 Enterprise 플랜은 `none`. */
 var PLAN_TIER = { NONE: 'none', PREMIUM: 'premium', STANDARD: 'standard' };
+
+/**
+ * 결제 방식. **비용을 어디서 가져올지**를 가른다 (2026-12-04 확정).
+ *
+ * - `POSTPAID` — 쓴 만큼 나중에 청구된다. 비용 = 사용량 탭의 `total_net_spend_usd`
+ * - `PREPAID`  — 좌석을 먼저 사둔다. 비용 = 명부에 적힌 **좌석 요금**이고,
+ *   로우데이터는 요청수·모델·제품 상세로만 쓴다.
+ *
+ * 선결제 구독의 API 사용액을 비용으로 쓰면 안 되는 이유: 그 달 많이 써도 적게 써도
+ * **나간 돈은 같다.** 사용액을 비용 칸에 넣으면 지불하지도 않은 돈이 줄었다 늘었다 하고,
+ * 로우데이터가 없는 달은 좌석을 샀는데도 $0으로 찍힌다.
+ */
+var BILLING_MODE = { POSTPAID: 'postpaid', PREPAID: 'prepaid' };
 
 /**
  * 구독 레지스트리.
@@ -29,6 +48,9 @@ var PLAN_TIER = { NONE: 'none', PREMIUM: 'premium', STANDARD: 'standard' };
  * - `hasAccountEmailColumn`: 명부 그룹에 계정이메일 열이 있는지
  *   (Claude는 사내이메일을 그대로 쓰므로 없다)
  * - `isSharedAccount`: 한 계정을 여러 명이 공유할 수 있는 구독인지 (Q-1)
+ * - `billingMode`: 결제 방식. 비용을 사용량에서 읽을지 좌석 요금에서 읽을지를 가른다
+ * - `hasCustomLimit`: 사람마다 다른 **맞춤한도**가 있는지.
+ *   Claude Enterprise만 `true`다 — 나머지는 좌석 요금이 곧 금액이라 "한도 대비"가 성립하지 않는다
  */
 var SUBSCRIPTIONS = [
   {
@@ -46,6 +68,8 @@ var SUBSCRIPTIONS = [
     seatAssignedItem: '할당시트수',
     hasAccountEmailColumn: false,
     isSharedAccount: false,
+    billingMode: BILLING_MODE.POSTPAID,
+    hasCustomLimit: true,
   },
   {
     key: 'claude-team-premium',
@@ -56,12 +80,14 @@ var SUBSCRIPTIONS = [
     company: 'hq',
     memberGroup: 'Claude Team Premium',
     usageSheet: 'Claude_팀프리미엄',
-    configGroup: 'Claude Team Premium',
+    configGroup: 'Claude Team',
     limitItem: '한도_프리미엄_USD',
     seatTotalItem: '좌석수_프리미엄',
     seatAssignedItem: null,
     hasAccountEmailColumn: false,
     isSharedAccount: false,
+    billingMode: BILLING_MODE.PREPAID,
+    hasCustomLimit: false,
   },
   {
     key: 'claude-team-standard',
@@ -72,12 +98,14 @@ var SUBSCRIPTIONS = [
     company: 'hq',
     memberGroup: 'Claude Team Standard',
     usageSheet: 'Claude_팀프리미엄',
-    configGroup: 'Claude Team Premium',
+    configGroup: 'Claude Team',
     limitItem: '한도_스탠다드_USD',
     seatTotalItem: '좌석수_스탠다드',
     seatAssignedItem: null,
     hasAccountEmailColumn: false,
     isSharedAccount: false,
+    billingMode: BILLING_MODE.PREPAID,
+    hasCustomLimit: false,
   },
   {
     key: 'claude-team-premium-teammint',
@@ -88,12 +116,14 @@ var SUBSCRIPTIONS = [
     company: 'teammint',
     memberGroup: 'Claude Team Premium_teammint',
     usageSheet: 'Claude_팀프리미엄(팀민트)',
-    configGroup: 'Claude Team Premium _teammint',
+    configGroup: 'Claude Team_teammint',
     limitItem: '한도_프리미엄_USD',
     seatTotalItem: '좌석수_프리미엄',
     seatAssignedItem: null,
     hasAccountEmailColumn: false,
     isSharedAccount: false,
+    billingMode: BILLING_MODE.PREPAID,
+    hasCustomLimit: false,
   },
   {
     key: 'claude-team-standard-teammint',
@@ -104,12 +134,14 @@ var SUBSCRIPTIONS = [
     company: 'teammint',
     memberGroup: 'Claude Team Standard_teammint',
     usageSheet: 'Claude_팀프리미엄(팀민트)',
-    configGroup: 'Claude Team Premium _teammint',
+    configGroup: 'Claude Team_teammint',
     limitItem: '한도_스탠다드_USD',
     seatTotalItem: '좌석수_스탠다드',
     seatAssignedItem: null,
     hasAccountEmailColumn: false,
     isSharedAccount: false,
+    billingMode: BILLING_MODE.PREPAID,
+    hasCustomLimit: false,
   },
   {
     key: 'chatgpt-ent',
@@ -126,6 +158,8 @@ var SUBSCRIPTIONS = [
     seatAssignedItem: '엔터프라이즈_시트수',
     hasAccountEmailColumn: true,
     isSharedAccount: true, // 그룹계정 이메일 — 여러 명이 공유 (Q-1)
+    billingMode: BILLING_MODE.POSTPAID,
+    hasCustomLimit: false,
   },
   {
     key: 'chatgpt-biz-premium',
@@ -142,6 +176,8 @@ var SUBSCRIPTIONS = [
     seatAssignedItem: null,
     hasAccountEmailColumn: true,
     isSharedAccount: true,
+    billingMode: BILLING_MODE.PREPAID,
+    hasCustomLimit: false,
   },
   {
     key: 'chatgpt-biz-standard',
@@ -158,6 +194,8 @@ var SUBSCRIPTIONS = [
     seatAssignedItem: null,
     hasAccountEmailColumn: true,
     isSharedAccount: true,
+    billingMode: BILLING_MODE.PREPAID,
+    hasCustomLimit: false,
   },
 ];
 
@@ -259,6 +297,10 @@ function config_listGroups() {
       label: config_groupLabel(key),
       provider: SUBSCRIPTIONS[i].provider,
       company: SUBSCRIPTIONS[i].company,
+      // 화면이 열·카드를 골라 보여주려면 그룹마다 이 두 성질을 알아야 한다.
+      // 프론트에 구독 5개를 박아두면 구독이 늘 때 갈린다 (CLAUDE.md §9.8).
+      billingMode: SUBSCRIPTIONS[i].billingMode,
+      hasCustomLimit: config_groupHasCustomLimit(key),
     });
   }
   return groups;
@@ -281,6 +323,33 @@ function config_groupLabel(groupKey) {
     'chatgpt-biz': 'ChatGPT Business',
   };
   return labels[groupKey] || groupKey;
+}
+
+/**
+ * 그룹 안에 맞춤한도를 가진 구독이 하나라도 있는지.
+ *
+ * 화면에서 `맞춤한도`·`한도대비` 열을 보일지 결정한다. 선결제 구독은
+ * 좌석 요금이 곧 금액이라 한도가 없고, 그럼 두 열은 전부 `—`로 채워져 자리만 차지한다.
+ * @param {string} groupKey 그룹 키
+ * @returns {boolean} 맞춤한도를 쓰는 그룹이면 true
+ */
+function config_groupHasCustomLimit(groupKey) {
+  for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
+    if (SUBSCRIPTIONS[i].groupKey === groupKey && SUBSCRIPTIONS[i].hasCustomLimit) return true;
+  }
+  return false;
+}
+
+/**
+ * 선결제 구독 목록. 기본값 집계(좌석 요금 계상)가 필요한 구독들이다.
+ * @returns {Object[]} 선결제 구독 정의 배열
+ */
+function config_listPrepaidSubscriptions() {
+  var result = [];
+  for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
+    if (SUBSCRIPTIONS[i].billingMode === BILLING_MODE.PREPAID) result.push(SUBSCRIPTIONS[i]);
+  }
+  return result;
 }
 
 /**

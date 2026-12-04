@@ -60,6 +60,16 @@ function svc_getUsageSummary(payload) {
   var activeEmails = {};
   for (var p = 0; p < people.length; p++) activeEmails[people[p].email] = true;
 
+  // 구독(=등급)별 활성 사용자. Claude Team·ChatGPT Business는 프리미엄·스탠다드를
+  // 나눠 봐야 하는데, 좌석수가 등급별로 따로 관리되므로 사용 인원도 같은 축으로 세야
+  // 도입률이 맞는다. 합쳐 세면 프리미엄 좌석을 스탠다드 사용자가 채운 것처럼 보인다.
+  var activeBySubscription = {};
+  for (var a = 0; a < people.length; a++) {
+    var subKey = people[a].subscriptionKey;
+    if (!activeBySubscription[subKey]) activeBySubscription[subKey] = {};
+    activeBySubscription[subKey][people[a].email] = true;
+  }
+
   var seatTotal = 0;
   var subscriptions = [];
   for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
@@ -67,7 +77,8 @@ function svc_getUsageSummary(payload) {
     // 전체 좌석을 그대로 두면 탭마다 분모가 같아져 **도입률이 전부 틀린다.**
     if (groupKey !== '' && SUBSCRIPTIONS[i].groupKey !== groupKey) continue;
 
-    var seats = repo_getSubscriptionSeatTotal(SUBSCRIPTIONS[i].key, apiConfig);
+    var described = repo_describeSubscriptionSeatTotal(SUBSCRIPTIONS[i].key, apiConfig);
+    var seats = described.seatTotal;
     if (seats !== null) seatTotal += seats;
     subscriptions.push({
       key: SUBSCRIPTIONS[i].key,
@@ -75,7 +86,12 @@ function svc_getUsageSummary(payload) {
       label: SUBSCRIPTIONS[i].label,
       provider: SUBSCRIPTIONS[i].provider,
       company: SUBSCRIPTIONS[i].company,
+      tier: SUBSCRIPTIONS[i].tier,
+      billingMode: SUBSCRIPTIONS[i].billingMode,
       seatTotal: seats,
+      // 좌석수를 못 찾은 이유. 화면이 `0석`과 `설정 없음`을 구분해 보여준다.
+      seatReason: described.reason,
+      activeUserCount: svc_countKeys_(activeBySubscription[SUBSCRIPTIONS[i].key] || {}),
       limitUsd: repo_getSubscriptionLimitUsd(SUBSCRIPTIONS[i].key, apiConfig),
     });
   }
@@ -240,11 +256,14 @@ function svc_getSpendByProduct(payload) {
  *
  * 데이터가 없는 달도 0으로 채워 돌려주는 이유: 건너뛰면 가로축 간격이 불규칙해져
  * 추세가 실제보다 완만해 보인다 (`monthRange`와 같은 취지).
- * @param {{months?: number}} payload 조회할 개월 수 (기본 6)
- * @returns {{rows: Object[]}} 월별 합계
+ * @param {{months?: number, groupKey?: string}} payload 조회할 개월 수(기본 6)와 구독 그룹
+ * @returns {{groupKey: string, rows: Object[]}} 월별 합계
  */
 function svc_getSpendTrend(payload) {
-  var all = repo_readMonthlyRollup({});
+  // 구독 그룹을 받는 이유: 탭을 바꿨는데 추이만 전사 합계로 남으면, 위의 카드·차트와
+  // **다른 범위의 숫자가 한 화면에** 놓인다. 어느 쪽이 그 탭의 값인지 알 수 없다.
+  var groupKey = lib_cleanText(payload && payload.groupKey);
+  var all = repo_readMonthlyRollup(svc_buildGroupFilter_(groupKey));
   var monthly = {};
   for (var i = 0; i < all.length; i++) {
     if (!monthly[all[i].month])
@@ -258,6 +277,7 @@ function svc_getSpendTrend(payload) {
   var sliced = months.slice(Math.max(0, months.length - limit));
 
   return {
+    groupKey: groupKey,
     rows: sliced.map(function (month) {
       return monthly[month];
     }),
