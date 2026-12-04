@@ -65,6 +65,57 @@ function repo_appendAudit(entry, requestId) {
 }
 
 /**
+ * 감사 로그 **여러 줄을 한 번에** 추가한다.
+ *
+ * `repo_appendAudit`를 반복 호출하지 않는 이유: 한 건마다 시트를 읽고 쓰므로 수백 건이면
+ * 호출 횟수만으로 6분 제한에 닿는다 (CLAUDE.md 2절 제약 6). 한도 동기화는 첫 실행에
+ * 300건 넘게 기록한다.
+ *
+ * 헤더 색인을 **한 번만** 만들어 모든 행에 쓴다. 열 순서가 바뀌어도 값이 엉뚱한 칸에
+ * 들어가지 않는다.
+ * @param {Object[]} entries `repo_appendAudit`와 같은 모양의 기록 배열
+ * @param {string} requestId 추적용 요청 ID
+ * @returns {number} 기록한 줄 수
+ * @throws {Error} 탭이 없거나 헤더를 찾지 못한 경우
+ */
+function repo_appendAuditBatch(entries, requestId) {
+  if (entries.length === 0) return 0;
+
+  var sheet = ss_getSheet(SHEET_NAMES.AUDIT_LOG);
+  if (sheet.getLastRow() === 0) {
+    throw new Error(
+      SHEET_NAMES.AUDIT_LOG + ' 탭에 헤더가 없습니다. `setupAutoSheets`를 먼저 실행하세요.',
+    );
+  }
+
+  var width = Math.max(sheet.getLastColumn(), 1);
+  var index = io_buildHeaderIndex(sheet.getRange(1, 1, 1, width).getValues()[0]);
+  var now = new Date();
+
+  var rows = [];
+  for (var i = 0; i < entries.length; i++) {
+    var entry = entries[i];
+    var row = [];
+    for (var c = 0; c < width; c++) row.push('');
+
+    repo_setIfPresent_(row, index, AUDIT_HEADERS.AT, now);
+    repo_setIfPresent_(row, index, AUDIT_HEADERS.REQUEST_ID, requestId || '');
+    repo_setIfPresent_(row, index, AUDIT_HEADERS.ACTOR, entry.actor || '');
+    repo_setIfPresent_(row, index, AUDIT_HEADERS.ACTION, entry.action || '');
+    repo_setIfPresent_(row, index, AUDIT_HEADERS.SUBSCRIPTION_KEY, entry.subscriptionKey || '');
+    repo_setIfPresent_(row, index, AUDIT_HEADERS.TARGET_EMAIL, entry.targetEmail || '');
+    repo_setIfPresent_(row, index, AUDIT_HEADERS.BEFORE, entry.before || '');
+    repo_setIfPresent_(row, index, AUDIT_HEADERS.AFTER, entry.after || '');
+    repo_setIfPresent_(row, index, AUDIT_HEADERS.RESULT, entry.result || '');
+    repo_setIfPresent_(row, index, AUDIT_HEADERS.ERROR_MESSAGE, entry.errorMessage || '');
+    rows.push(row);
+  }
+
+  sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, width).setValues(rows);
+  return rows.length;
+}
+
+/**
  * 감사 로그를 **쓸 수 있는 상태인지 미리** 확인한다.
  *
  * 왜 "미리"인가: 상태를 먼저 바꾼 뒤 기록에 실패하면 기록 없는 변경이 남는다.

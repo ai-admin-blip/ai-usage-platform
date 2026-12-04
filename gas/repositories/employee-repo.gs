@@ -275,3 +275,58 @@ function repo_indexMemberRows(sheetName) {
 function repo_deleteActiveMemberRows(rowNumbers) {
   return io_deleteRows(SHEET_NAMES.ACTIVE_MEMBERS, rowNumbers);
 }
+
+/**
+ * 명부의 특정 구독 **`한도` 열**에 값을 써 넣는다.
+ *
+ * 열 전체를 한 번에 읽고 한 번에 쓰는 이유: 바뀐 칸만 개별로 쓰면 호출이 행 수만큼 늘어
+ * 6분 제한에 닿는다 (CLAUDE.md 2절 제약 6). 첫 동기화는 300칸 넘게 고친다.
+ *
+ * ⚠️ 열 전체를 되쓰므로 **실행 중 사람이 같은 열을 고치면 덮어쓴다.** 트리거는 새벽에
+ * 돌기 때문에 겹칠 일이 드물지만, 낮에 수동으로 부를 때는 그 점을 알고 불러야 한다.
+ * @param {string} subscriptionKey 구독 레지스트리 키 (명부 열 그룹을 찾는 데 쓴다)
+ * @param {Object<number, *>} valuesByRow 행 번호(1부터) → 써 넣을 값
+ * @returns {{written: number, column: number}} 바뀐 칸 수와 열 번호
+ * @throws {Error} 구독·그룹·`한도` 열을 찾지 못한 경우
+ */
+function repo_writeMemberLimits(subscriptionKey, valuesByRow) {
+  var sub = config_findSubscription(subscriptionKey);
+  if (!sub) throw new Error('레지스트리에 없는 구독입니다: ' + subscriptionKey);
+
+  var sheet = ss_getSheet(SHEET_NAMES.ACTIVE_MEMBERS);
+  var lastRow = sheet.getLastRow();
+  var lastCol = Math.max(sheet.getLastColumn(), 1);
+  if (lastRow < 3) return { written: 0, column: 0 };
+
+  var headerRows = sheet.getRange(1, 1, 2, lastCol).getValues();
+  var grouped = io_buildGroupedHeaderIndex(headerRows[0], headerRows[1]);
+  var group = grouped[sub.memberGroup];
+  if (!group) {
+    throw new Error(
+      '명부에서 그룹 `' + sub.memberGroup + '`를 찾을 수 없습니다. 1행 병합 헤더를 확인하세요.',
+    );
+  }
+  var colIndex = group['한도'];
+  if (colIndex === undefined) {
+    throw new Error('그룹 `' + sub.memberGroup + '` 안에 `한도` 열이 없습니다.');
+  }
+
+  // 시트 열 번호는 1부터, 헤더 색인은 0부터다.
+  var column = colIndex + 1;
+  var bodyRows = lastRow - 2;
+  var range = sheet.getRange(3, column, bodyRows, 1);
+  var current = range.getValues();
+
+  var written = 0;
+  var rowNumbers = Object.keys(valuesByRow);
+  for (var i = 0; i < rowNumbers.length; i++) {
+    var rowNumber = Number(rowNumbers[i]);
+    var offset = rowNumber - 3;
+    if (offset < 0 || offset >= bodyRows) continue; // 범위 밖은 건드리지 않는다
+    current[offset][0] = valuesByRow[rowNumbers[i]];
+    written++;
+  }
+
+  if (written > 0) range.setValues(current);
+  return { written: written, column: column };
+}

@@ -21,7 +21,7 @@
  * 편집기로 만든 계정이 웹앱에서는 "비밀번호 불일치"로 거부되는 일이 있었다.
  * `ping`의 version을 보고 배포본 세대를 확인할 수 있어야 한다.
  */
-var APP_VERSION = '0.15.0';
+var APP_VERSION = '0.16.0';
 
 /**
  * 인증이 필요 없는 action.
@@ -438,6 +438,17 @@ var ROUTES = {
   cleanupActiveRoster: {
     handler: function (payload, context) {
       return svc_removeResignedFromActive(payload, context.session, context.requestId);
+    },
+  },
+
+  /**
+   * Claude Enterprise 1인 한도를 API에서 읽어 명부에 반영한다.
+   *
+   * `payload.dryRun`이 true면 쓰지 않고 비교 결과만 돌려준다.
+   */
+  syncClaudeEntLimits: {
+    handler: function (payload, context) {
+      return svc_syncClaudeEntLimits(payload, context.session, context.requestId);
     },
   },
 };
