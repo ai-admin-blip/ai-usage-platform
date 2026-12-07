@@ -474,6 +474,9 @@ function provider_callAnalyticsOnce_(groupKey, query, useBracket) {
 
   while (pages < 20) {
     var path = base + (page === '' ? '' : '&page=' + encodeURIComponent(page));
+    // 페이지를 쉬지 않고 연달아 당기면 **우리가 우리 한도를 때린다.**
+    // 첫 페이지는 그냥 가고, 둘째부터만 잠시 쉬다.
+    if (pages > 0) Utilities.sleep(700);
     var result = provider_retryOn429_(groupKey, path);
     pages++;
     if (!result.ok) {
@@ -508,8 +511,14 @@ function provider_callAnalyticsOnce_(groupKey, query, useBracket) {
   return { ok: true, rows: rows, reason: '', status: 200, refreshedAt: refreshedAt };
 }
 
-/** 429를 만났을 때 기다리는 시간(밀리초). 뒤로 갈수록 길어진다. */
-var ANALYTICS_RETRY_WAITS_MS = [2000, 5000, 12000];
+/**
+ * 429를 만났을 때 기다리는 시간(밀리초). 뒤로 갈수록 길어진다.
+ *
+ * 2·5·12초로 시작했다가 **늘렸다** (2026-12-07). 미리보기를 돌린 1분 뒤에
+ * 실행을 불렀더니 19초를 전부 써도 429가 안 풀렸다 — 한도 창이 분 단위라
+ * 초 단위로 기다려서는 못 넘는다. 합 130초라 6분 제한 안에 든다.
+ */
+var ANALYTICS_RETRY_WAITS_MS = [10000, 20000, 40000, 60000];
 
 /**
  * Analytics를 호출하되 **429면 기다렸다 다시 건다.**

@@ -125,6 +125,9 @@ function svc_emptyCollectReport_(groupKey, month) {
     products: [],
     warnings: [],
     refreshedAt: '',
+    bucketDays: 0,
+    firstBucket: '',
+    lastBucket: '',
     reason: '',
   };
 }
@@ -147,8 +150,15 @@ function svc_mergeAnalyticsRows_(usageRows, costRows, report) {
   var tokenSum = 0;
   var totalTokenField = 0;
 
+  var days = {};
+
   for (var u = 0; u < usageRows.length; u++) {
     var row = usageRows[u];
+    // 어느 날짜가 실제로 들어왔는지 센다. KST 범위를 넣었는데 하루 버킷이
+    // UTC 자정에 스냅되면 **마지막 날이 통째로 잘릴 수 있다.**
+    // 금액이 왼 적은지를 추측하지 않고 일자로 확인한다.
+    days[lib_cleanText(row.starting_at, '').substring(0, 10)] = true;
+
     var key = svc_analyticsKey_(row.group, report);
     if (key === '') continue;
 
@@ -198,6 +208,12 @@ function svc_mergeAnalyticsRows_(usageRows, costRows, report) {
     report.completionTokens += item.completionTokens;
   }
   report.products = Object.keys(products).sort();
+
+  var dayList = Object.keys(days).sort();
+  report.bucketDays = dayList.length;
+  report.firstBucket = dayList.length > 0 ? dayList[0] : '';
+  report.lastBucket = dayList.length > 0 ? dayList[dayList.length - 1] : '';
+
   return rows;
 }
 
