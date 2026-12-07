@@ -92,6 +92,10 @@ var SUBSCRIPTIONS = [
     hasCustomLimit: true,
     // `한도` 칸의 숫자가 **좌석 요금**인지. true면 사람별 한도로 읽지 않는다.
     limitIsSeatPrice: false,
+    // 사용량 탭의 금액이 **개인 사용 수준**을 뜻하는지 (설정한도와 비교할 수 있는 값인지).
+    usageSpendIsPersonal: false,
+    // `API연동`의 `limitItem`이 **좌석 비용**인지. true면 개인 한도 폴백에 쓰지 않는다.
+    apiLimitItemIsSeatPrice: false,
     detailAxes: DETAIL_AXES.FULL,
   },
   {
@@ -113,6 +117,10 @@ var SUBSCRIPTIONS = [
     hasCustomLimit: false,
     // `한도` 칸의 숫자가 **좌석 요금**인지. true면 사람별 한도로 읽지 않는다.
     limitIsSeatPrice: true,
+    // 사용량 탭의 금액이 **개인 사용 수준**을 뜻하는지 (설정한도와 비교할 수 있는 값인지).
+    usageSpendIsPersonal: false,
+    // `API연동`의 `limitItem`이 **좌석 비용**인지. true면 개인 한도 폴백에 쓰지 않는다.
+    apiLimitItemIsSeatPrice: false,
     detailAxes: DETAIL_AXES.FULL,
   },
   {
@@ -134,6 +142,10 @@ var SUBSCRIPTIONS = [
     hasCustomLimit: false,
     // `한도` 칸의 숫자가 **좌석 요금**인지. true면 사람별 한도로 읽지 않는다.
     limitIsSeatPrice: true,
+    // 사용량 탭의 금액이 **개인 사용 수준**을 뜻하는지 (설정한도와 비교할 수 있는 값인지).
+    usageSpendIsPersonal: false,
+    // `API연동`의 `limitItem`이 **좌석 비용**인지. true면 개인 한도 폴백에 쓰지 않는다.
+    apiLimitItemIsSeatPrice: false,
     detailAxes: DETAIL_AXES.FULL,
   },
   {
@@ -155,6 +167,10 @@ var SUBSCRIPTIONS = [
     hasCustomLimit: false,
     // `한도` 칸의 숫자가 **좌석 요금**인지. true면 사람별 한도로 읽지 않는다.
     limitIsSeatPrice: true,
+    // 사용량 탭의 금액이 **개인 사용 수준**을 뜻하는지 (설정한도와 비교할 수 있는 값인지).
+    usageSpendIsPersonal: false,
+    // `API연동`의 `limitItem`이 **좌석 비용**인지. true면 개인 한도 폴백에 쓰지 않는다.
+    apiLimitItemIsSeatPrice: false,
     detailAxes: DETAIL_AXES.FULL,
   },
   {
@@ -176,6 +192,10 @@ var SUBSCRIPTIONS = [
     hasCustomLimit: false,
     // `한도` 칸의 숫자가 **좌석 요금**인지. true면 사람별 한도로 읽지 않는다.
     limitIsSeatPrice: true,
+    // 사용량 탭의 금액이 **개인 사용 수준**을 뜻하는지 (설정한도와 비교할 수 있는 값인지).
+    usageSpendIsPersonal: false,
+    // `API연동`의 `limitItem`이 **좌석 비용**인지. true면 개인 한도 폴백에 쓰지 않는다.
+    apiLimitItemIsSeatPrice: false,
     detailAxes: DETAIL_AXES.FULL,
   },
   {
@@ -199,6 +219,10 @@ var SUBSCRIPTIONS = [
     hasCustomLimit: false,
     // `한도` 칸의 숫자가 **좌석 요금**인지. true면 사람별 한도로 읽지 않는다.
     limitIsSeatPrice: false,
+    // 사용량 탭의 금액이 **개인 사용 수준**을 뜻하는지 (설정한도와 비교할 수 있는 값인지).
+    usageSpendIsPersonal: true,
+    // `API연동`의 `limitItem`이 **좌석 비용**인지. true면 개인 한도 폴백에 쓰지 않는다.
+    apiLimitItemIsSeatPrice: true,
     // OpenAI 내보내기가 계정별 금액만 준다 (Q-25). 2026-12-04 실측으로 확인.
     detailAxes: DETAIL_AXES.SPEND_ONLY,
   },
@@ -221,6 +245,10 @@ var SUBSCRIPTIONS = [
     hasCustomLimit: false,
     // `한도` 칸의 숫자가 **좌석 요금**인지. true면 사람별 한도로 읽지 않는다.
     limitIsSeatPrice: true,
+    // 사용량 탭의 금액이 **개인 사용 수준**을 뜻하는지 (설정한도와 비교할 수 있는 값인지).
+    usageSpendIsPersonal: false,
+    // `API연동`의 `limitItem`이 **좌석 비용**인지. true면 개인 한도 폴백에 쓰지 않는다.
+    apiLimitItemIsSeatPrice: false,
     // 2026-12-07 실측: Business도 Enterprise와 **같은 OpenAI 내보내기 모양**이다
     // (`월 / Email / Credits / Estimated costs / Tokens / Lines of code`). 제품·모델·요청수가 없다.
     detailAxes: DETAIL_AXES.SPEND_ONLY,
@@ -244,6 +272,10 @@ var SUBSCRIPTIONS = [
     hasCustomLimit: false,
     // `한도` 칸의 숫자가 **좌석 요금**인지. true면 사람별 한도로 읽지 않는다.
     limitIsSeatPrice: true,
+    // 사용량 탭의 금액이 **개인 사용 수준**을 뜻하는지 (설정한도와 비교할 수 있는 값인지).
+    usageSpendIsPersonal: false,
+    // `API연동`의 `limitItem`이 **좌석 비용**인지. true면 개인 한도 폴백에 쓰지 않는다.
+    apiLimitItemIsSeatPrice: false,
     // Business 프리미엄과 같은 탭을 쓴다. 같은 이유로 금액만 있다.
     detailAxes: DETAIL_AXES.SPEND_ONLY,
   },
@@ -519,6 +551,53 @@ function config_limitIsSeatPrice(subscriptionKey) {
   for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
     if (SUBSCRIPTIONS[i].groupKey === subscriptionKey) {
       return SUBSCRIPTIONS[i].limitIsSeatPrice === true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 그 구독의 사용량 탭 금액이 **개인 사용 수준**을 뜻하는지 알려준다.
+ *
+ * ChatGPT Enterprise가 그렇다: 사람마다 크레딧 한도($77)가 있고, 내보내기의
+ * `Estimated costs`는 그 한도에 대한 **소진량**이다. 개인 화면에서 좌석 요금을
+ * 보여주면 전원이 같은 숫자라 **한도를 얼마나 썼는지를 볼 수 없다.**
+ *
+ * ⚠️ 비용(`_집계_월별`·대시보드)은 여전히 **좌석 요금**이다 (Q-24).
+ * 실제로 나가는 돈은 시트당 정액이고, 추정치를 비용 칸에 넣으면
+ * **지불하지 않은 돈이 오르내린다.** 그래서 개인 집계에서만 이 값을 쓴다.
+ * @param {string} subscriptionKey 구독 키 또는 그룹 키
+ * @returns {boolean} 개인 사용 수준이면 true
+ */
+function config_usageSpendIsPersonal(subscriptionKey) {
+  var sub = config_findSubscription(subscriptionKey);
+  if (sub) return sub.usageSpendIsPersonal === true;
+
+  for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
+    if (SUBSCRIPTIONS[i].groupKey === subscriptionKey) {
+      return SUBSCRIPTIONS[i].usageSpendIsPersonal === true;
+    }
+  }
+  return false;
+}
+
+/**
+ * `API연동`의 1인당 한도 항목이 사실은 **좌석 비용**인지 알려준다.
+ *
+ * ChatGPT Enterprise의 `엔터프라이즈_시트당비용_USD`가 그렇다. 좌석 요금 계산에는
+ * 맞는 값이지만 **개인 설정한도가 아니다** — 한도는 사람마다 다르고($77) 명부에 있다.
+ * 명부가 비었다고 이 값으로 폴백하면 화면에 **$33이 설정한도로 찍히고**,
+ * 사람은 그게 실제 설정값인 줄 알게 된다. 비워 두면 `미상`으로 드러난다.
+ * @param {string} subscriptionKey 구독 키 또는 그룹 키
+ * @returns {boolean} 좌석 비용이면 true
+ */
+function config_apiLimitItemIsSeatPrice(subscriptionKey) {
+  var sub = config_findSubscription(subscriptionKey);
+  if (sub) return sub.apiLimitItemIsSeatPrice === true;
+
+  for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
+    if (SUBSCRIPTIONS[i].groupKey === subscriptionKey) {
+      return SUBSCRIPTIONS[i].apiLimitItemIsSeatPrice === true;
     }
   }
   return false;

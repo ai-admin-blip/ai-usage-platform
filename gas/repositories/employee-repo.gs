@@ -151,15 +151,26 @@ function repo_buildSeats_(row, grouped, fallbackEmail) {
       ),
     );
 
-    if (limit.kind === 'unassigned' && licenseState === 'none') continue;
-
     var accountEmail = fallbackEmail;
+    var hasAccountEmail = false;
     if (sub.hasAccountEmailColumn) {
       var emailCol =
         group['그룹계정 이메일'] !== undefined ? group['그룹계정 이메일'] : group['계정이메일'];
       var raw = lib_normalizeEmail(io_cell(row, emailCol));
-      if (raw !== '') accountEmail = raw;
+      if (raw !== '') {
+        accountEmail = raw;
+        hasAccountEmail = true;
+      }
     }
+
+    /*
+      빈 칸을 건너뛰되 **계정이메일도 근거로 쓴다** (2026-12-07).
+      전에는 한도·라이선스가 둘 다 비면 좌석을 만들지 않았는데, 그러면
+      **그룹계정 이메일만 적혀 있는 행이 통째로 버려진다.** 그 계정으로 들어오는
+      사용량은 주인을 찾지 못해 전부 `(명부 없음)`으로 뜨고 어느 본부에도 안 붙는다.
+      계정을 적어 둔 것 자체가 "이 사람이 이 구독을 쓴다"는 기록이다.
+    */
+    if (limit.kind === 'unassigned' && licenseState === 'none' && !hasAccountEmail) continue;
 
     seats.push({
       subscriptionKey: sub.key,

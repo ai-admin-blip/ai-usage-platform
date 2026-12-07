@@ -67,8 +67,18 @@ function svc_buildPersonRollup(month) {
           productRequests: {},
         };
       }
-      // 선결제는 사용량의 금액을 비용으로 쓰지 않는다 (월별 집계와 같은 규칙).
-      var personSpendUsd = svc_isPrepaidKey(identity.subscriptionKey) ? 0 : row.spendUsd;
+      /*
+        선결제는 사용량의 금액을 비용으로 쓰지 않는다 (월별 집계와 같은 규칙).
+        단 그 금액이 **개인 사용 수준**을 뜻하는 구독은 예외다 — ChatGPT
+        Enterprise는 사람마다 크레딧 한도($77)가 있고 내보내기 금액이 그 소진량이다.
+        좌석 요금을 보여주면 전원이 같은 숫자라 **누가 한도를 썼는지 보이지 않는다.**
+        비용(대시보드)은 그대로 좌석 요금이다 (Q-24).
+      */
+      var personSpendUsd =
+        svc_isPrepaidKey(identity.subscriptionKey) &&
+        !config_usageSpendIsPersonal(identity.subscriptionKey)
+          ? 0
+          : row.spendUsd;
       people[key].spendUsd += personSpendUsd;
       people[key].requests += row.requests;
 
@@ -85,8 +95,17 @@ function svc_buildPersonRollup(month) {
     }
   }
 
+  /*
+    좌석 요금 행을 더하되, 사용금액을 로우데이터에서 읽는 구독은 **빼다.**
+    둘 다 더하면 한 사람의 행에 사용액과 좌석 요금이 겹쳐 두 번 세진다.
+  */
   var prepaidPerson = svc_buildPrepaidSeats(targetMonth, context, repo_readSummary());
-  var prepaidSeatCount = svc_addPrepaidSeatPeople(people, prepaidPerson.seats);
+  var personalSeats = [];
+  for (var ps = 0; ps < prepaidPerson.seats.length; ps++) {
+    if (config_usageSpendIsPersonal(prepaidPerson.seats[ps].subscriptionKey)) continue;
+    personalSeats.push(prepaidPerson.seats[ps]);
+  }
+  var prepaidSeatCount = svc_addPrepaidSeatPeople(people, personalSeats);
 
   var now = new Date();
   var rows2 = [];
@@ -181,6 +200,13 @@ function svc_resolvePersonLimitUsd_(employee, subscriptionKey, apiConfig) {
       if (limit.kind === 'unlimited') return null;
     }
   }
+  /*
+    `API연동`의 항목이 **좌석 비용**이면 폴백하지 않는다. ChatGPT Enterprise가
+    그렇다 — 시트당 $33은 좌석 요금이고 개인 설정한도($77)와 다른 값이다.
+    폴백하면 화면에 $33이 설정한도로 찍혀 **실제 설정값인 줄 알게 된다.**
+  */
+  if (config_apiLimitItemIsSeatPrice(subscriptionKey)) return null;
+
   // 그룹 키(등급 미해결)는 레지스트리에 없어 `config_findSubscription`이 null을 돌려주고,
   // 그 경우 이 함수도 null이 된다. 등급을 모르면 프리미엄·스탠다드 중 어느 한도인지 알 수 없으므로
   // **임의로 한쪽을 고르지 않고 비워 두는 것**이 맞다.
