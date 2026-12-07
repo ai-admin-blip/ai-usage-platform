@@ -235,7 +235,7 @@ export interface UsageProvider {
 | V-3 | **한도 변경(쓰기) API** 제공 여부                                   | 미제공 시 "증액/감액"은 작업 목록 생성 + 콘솔 수동 반영으로 대체              | ⬜   |
 | V-4 | ChatGPT **Enterprise** 사용량 API 실제 경로·응답                    | 기존 GAS 구현은 추측이라 신뢰 불가                                            | ⬜   |
 | V-5 | ChatGPT **Business** 플랜의 API 지원 여부                           | 미지원 가능성 높음 → CSV 전제                                                 | ⬜   |
-| V-6 | **아티팩트 종류별** 지표 제공 여부                                  | 미제공 시 최소 단위는 `product`. 화면 문구도 그에 맞게 조정                   | ⬜   |
+| V-6 | **아티팩트 종류별** 지표 제공 여부                                  | ❌ **없다** (2026-12-07 확정). 최소 단위는 `product` — 아래 참고              | ✅   |
 | V-7 | ChatGPT 크레딧 → USD 환산 근거                                      | 기존 설정값(1100크레딧=$77)이 코드에서 미사용이었음. 실제 계약 기준 확인 필요 | ⬜   |
 
 ### 2026-12-04 공식 문서 확인 결과
@@ -393,3 +393,52 @@ Claude Enterprise 키 하나로 멤버·한도 **둘 다 읽혔다.** 403은 없
 
 > 기존 GAS의 "사용 인원" KPI는 내부적으로 **좌석 수로 덮어써져** 활성 사용자와 혼용됐다.
 > 신규에서는 `좌석 배정 수`와 `활성 사용자 수`를 **항상 별도 지표로 표기**한다.
+
+---
+
+## 5-3. 아티팩트 종류별 집계는 API에 없다 (V-6 확정, 2026-12-07)
+
+**HTML·문서·PPT·엑셀·이미지·동영상 같은 "무엇을 만들었나"를 주는 축은 Anthropic API에
+존재하지 않는다.** 사용량·비용 API의 `group_by`, 응답 필드, Claude Code 분석 지표 어디에도
+artifact·attachment·file·mime·output type에 해당하는 것이 없다.
+
+가장 가까운 축은 **`product`** — "무엇으로 만들었나"다.
+
+| `products[]` 값                                                          | 뜻                        |
+| ------------------------------------------------------------------------ | ------------------------- |
+| `chat` · `claude_code` · `cowork` · `chat_cowork_unified`                | 작업 표면                 |
+| **`office_agent`**                                                       | Office 문서 계열로 보인다 |
+| **`claude_design`**                                                      | 디자인 계열로 보인다      |
+| `claude_in_chrome` · `claude_tag` · `claude_console` · `messages_api` 등 | 그 외 표면                |
+
+> ⚠️ `office_agent`·`claude_design`이 **무엇을 산출하는지는 문서가 말하지 않는다.**
+> 이름으로 "PPT·엑셀"이라고 단정하면 추측 구현이 된다 (§7). 둘을 쓰려면 실제 응답에서
+> 확인해야 한다.
+
+**그래서 I열에 아티팩트 종류를 넣으려면 수기 입력뿐이다.** API가 채울 수 없다.
+
+## 5-4. 🆕 Analytics API 발견 — 로우데이터 자동 수집의 길 (2026-12-07)
+
+V-6을 조사하다 **기존에 몰랐던 API**를 찾았다. `docs`가 권장하는 신규 엔드포인트다.
+
+| 항목       | 내용                                                                             |
+| ---------- | -------------------------------------------------------------------------------- |
+| 엔드포인트 | `GET /v1/organizations/analytics/usage` · `GET /v1/organizations/analytics/cost` |
+| 베타 헤더  | `anthropic-beta: analytics-usage-cost-2026-08-24` (필수)                         |
+| `group_by` | 최대 5개 — **`actor` `model` `product`** `session_id` `rbac_group_id` 등 20종    |
+| 버킷       | `1m` · `1h` · `1d`, 생략 시 전체 합계                                            |
+| 제약       | 한 요청 **최대 31일**, `starting_at`은 2026-01-01 이후이고 **최근 365일 이내**   |
+| 지연       | 약 4시간마다 갱신(최대 24시간), **월말 후 7일간 수정될 수 있다**                 |
+| 응답       | `uncached_input_tokens` `output_tokens` `cache_*` `total_tokens` `requests`      |
+
+**이게 왜 중요한가**: `group_by=[actor, model, product]` + `1d` 버킷이면 사용량 탭의
+`user_email / model / product / 토큰 / 요청수`를 **그대로** 만들 수 있다. §9.6의
+「로우데이터 자동 수집」이 막혀 있던 이유가 "엔드포인트 미확인"이었는데, 그게 풀렸다.
+
+> ⬜ **남은 확인**: 이 API가 **Claude Team 플랜에도** 적용되는지 문서가 말하지 않는다.
+> 레거시 `usage_report/messages`는 "Console organizations only"이고 Claude Code 분석은
+> "구독 사용량 미포함"이라고 명시한다. Team 2개 구독의 키를 속성에 넣고
+> 실호출로 확인해야 한다 (§7 — 추측하지 않는다).
+>
+> ⚠️ **월말 후 7일간 수치가 바뀐다.** 월초에 지난달을 확정해 버리면 나중에 어긋난다.
+> 수집 트리거를 짤 때 그 달을 **다시 덮어쓰는** 구조여야 한다.
