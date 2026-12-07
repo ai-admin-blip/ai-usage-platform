@@ -24,7 +24,9 @@
  */
 function debug_verifyAnalyticsApi(month) {
   var target = lib_normalizeMonth(month) || svc_previousMonth_(lib_normalizeMonth(new Date()));
-  Logger.log('=== Analytics API 탐침 ===');
+  // 버전을 먼저 찍는다. GAS는 **붙여넣기 ≠ 배포**라, 이 줄이 없으면
+  // "새 번들이 안 붙은 것"과 "드롭다운이 옛 함수를 잡은 것"이 **같은 로그**로 보인다.
+  Logger.log('=== Analytics API 탐침 (v' + APP_VERSION + ') ===');
   Logger.log('대상 월: ' + target + ' · 아무것도 바꾸지 않습니다.');
   Logger.log('');
 
@@ -47,8 +49,11 @@ function debug_verifyAnalyticsApi(month) {
     Logger.log('');
   }
 
-  Logger.log('— 끝 —');
-  Logger.log('`actor`가 이메일을 주는지, `product`에 어떤 값이 오는지가 핵심입니다.');
+  // 금액까지 **이어서** 돌린다. 둘을 나눠 두면 편집기 드롭다운에서
+  // 한쪽만 골라 돌리게 되고, 그러면 두 로그가 거의 같아 무엇을 돌렸는지 헷갈린다.
+  // 둘 다 읽기 전용이라 한 번에 도는 데 위험이 없다.
+  Logger.log('');
+  debug_verifyAnalyticsCost(target);
 }
 
 /**
