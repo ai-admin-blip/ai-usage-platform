@@ -267,7 +267,66 @@ function debug_probeCostCombo_(groupKey, range, groupBy) {
     }
   }
   Logger.log('     값 칸: ' + valueKeys.join(' · '));
+
+  debug_describeCostUnit_(result.rows);
   return true;
+}
+
+/**
+ * 금액의 **단위**를 판정해 찍는다. 추가 호출 없이 받아둔 행만 쓴다.
+ *
+ * 단위를 모르고 수집기를 짜면 **100배 틀린 금액**이 사용량 탭에 들어가고,
+ * Claude Enterprise는 후결제라 그게 그대로 비용이 된다 (Q-20).
+ * 한도 API가 `"50000"`으로 $500을 뜻하는 전례가 있어 (Q-33) 이름만으로는
+ * 알 수 없다.
+ *
+ * **합계로 판정하는 이유**: 시트에 적힌 2026-11 실사용액은 약 $18,298이다
+ * (§9.5 — ChatGPT 포함이라 Claude는 그보다 작다). 합계가 만 단위면 달러,
+ * 백만 단위면 센트다 — 두 자릿수가 섮일 일이 없어 판정이 붙는다.
+ * @param {Object[]} rows 금액 응답 행
+ * @returns {void}
+ */
+function debug_describeCostUnit_(rows) {
+  var currencies = {};
+  var sumAmount = 0;
+  var sumList = 0;
+  var sumRequests = 0;
+  var nonNumeric = 0;
+
+  for (var i = 0; i < rows.length; i++) {
+    var cost = rows[i].cost;
+    if (!cost) continue;
+
+    currencies[lib_cleanText(cost.currency, '(없음)')] = true;
+    var amount = Number(cost.amount);
+    if (isNaN(amount)) nonNumeric++;
+    else sumAmount += amount;
+    sumList += Number(cost.list_amount) || 0;
+    sumRequests += Number(cost.requests) || 0;
+  }
+
+  Logger.log('     통화: ' + Object.keys(currencies).join(' / '));
+  Logger.log(
+    '     합계 amount=' +
+      sumAmount.toFixed(2) +
+      ' · list_amount=' +
+      sumList.toFixed(2) +
+      ' · requests=' +
+      sumRequests,
+  );
+  if (nonNumeric > 0) Logger.log('     ⚠ 숫자가 아닌 amount ' + nonNumeric + '건');
+
+  // 샘플은 숫자뿐이라 로그에 남겨도 안전하다 (§5.7 — 개인 정보 아님).
+  Logger.log('     샘플: ' + JSON.stringify(rows[0].cost));
+
+  // **판정을 코드가 말한다.** 사람이 자릿수를 세게 하면 세다 틀린다.
+  var verdict =
+    sumAmount >= 1000 && sumAmount <= 100000
+      ? '달러(만 단위) — 그대로 쓴다'
+      : sumAmount > 100000
+        ? '센트로 보인다 — 100으로 나눠야 한다'
+        : '판정 불가 — 합계가 너무 작다. 다른 달로 다시 본다';
+  Logger.log('     → 단위 판정: ' + verdict + ' (시트 11월 실사용액 약 $18,298 기준)');
 }
 
 /**
