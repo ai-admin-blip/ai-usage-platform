@@ -257,3 +257,86 @@ function debug_inspectApiConfig() {
     );
   }
 }
+
+/**
+ * 사용량 탭의 **열 구조와 값 분포**를 찍는다. **편집기에서 직접 부른다.**
+ *
+ * 왜 필요한가 (2026-12-07): ChatGPT 탭이 OpenAI 내보내기 그대로라 `Credits`·`Tokens`·
+ * `Lines of code` 같은 열이 들어 있는데, **헤더 이름만으로는 무엇인지 알 수 없다.**
+ * 특히 `ChatGPT_비즈니스`에는 `Tokens`가 **두 번** 나와 어느 쪽이 입력인지 모른다.
+ * 추측해서 이으면 단위가 다른 숫자가 토큰·금액 칸에 들어간다 (CLAUDE.md §7).
+ *
+ * 그래서 값의 **크기와 채움률**을 보여준다. 입력 토큰은 보통 출력보다 두세 자릿수 크고,
+ * 크레딧과 달러는 자릿수가 다르다 — 숫자를 보면 사람이 가릴 수 있다.
+ *
+ * 이메일이 든 칸은 마스킹한다 (§5.7 — 실행 로그에 명부가 남는다).
+ * @param {string} [sheetName] 탭 이름. 생략하면 ChatGPT 두 탭을 본다
+ * @returns {void}
+ */
+function debug_inspectUsageColumns(sheetName) {
+  var targets = sheetName ? [sheetName] : ['ChatGPT_엔터프라이즈', 'ChatGPT_비즈니스'];
+
+  for (var t = 0; t < targets.length; t++) {
+    Logger.log('=== ' + targets[t] + ' ===');
+    try {
+      debug_describeColumns_(targets[t]);
+    } catch (error) {
+      Logger.log('❌ ' + error.message);
+    }
+    Logger.log('');
+  }
+
+  Logger.log('— 끝 —');
+  Logger.log('열마다 `채움 N행 · 최소~최대 · 예시`를 보고 무엇인지 정해주세요.');
+}
+
+/**
+ * 탭 하나의 열별 통계를 찍는다.
+ * @param {string} sheetName 탭 이름
+ * @returns {void}
+ * @throws {Error} 탭이 없는 경우
+ */
+function debug_describeColumns_(sheetName) {
+  var values = io_readAll(sheetName);
+  if (values.length < 2) {
+    Logger.log('(헤더만 있거나 비어 있습니다 — ' + values.length + '행)');
+    return;
+  }
+
+  var header = values[0];
+  Logger.log('본문 ' + (values.length - 1) + '행 · 열 ' + header.length + '개');
+
+  for (var col = 0; col < header.length; col++) {
+    var name = lib_cleanText(header[col]);
+    if (name === '') continue;
+
+    var filled = 0;
+    var min = null;
+    var max = null;
+    var numeric = 0;
+    var samples = [];
+
+    for (var row = 1; row < values.length; row++) {
+      var raw = io_cell(values[row], col);
+      if (raw === '' || raw === null) continue;
+      filled++;
+
+      var text = String(raw);
+      // 이메일은 도메인만 남긴다. 값의 **모양**만 알면 되고 누구인지는 필요 없다.
+      if (text.indexOf('@') > -1) text = '***' + text.substring(text.indexOf('@'));
+      if (samples.length < 3) samples.push(text);
+
+      var parsed = Number(String(raw).replace(/,/g, '').trim());
+      if (!isNaN(parsed) && String(raw).trim() !== '') {
+        numeric++;
+        if (min === null || parsed < min) min = parsed;
+        if (max === null || parsed > max) max = parsed;
+      }
+    }
+
+    var range = numeric > 0 ? ' · ' + min + ' ~ ' + max : ' · (숫자 아님)';
+    // 열 번호를 함께 찍는다 — 같은 이름이 두 번 나오면 이름으로는 못 가린다.
+    Logger.log('  [' + (col + 1) + '] ' + name + ' — 채움 ' + filled + '행' + range);
+    Logger.log('      예시: ' + samples.join(' | '));
+  }
+}

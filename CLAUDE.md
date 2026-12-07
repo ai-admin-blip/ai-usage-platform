@@ -644,7 +644,7 @@ npm run gas:bundle     # gas/*.gs 44개 → dist/gas-bundle.gs (편집기에 붙
 
 > ⚠️ **GAS는 "붙여넣기 ≠ 배포"다.** 코드를 고칠 때마다 `APP_VERSION`을 올리고 `ping`의
 > version으로 배포본 세대를 확인한다. 이걸 빠뜨려 "비밀번호가 틀렸다"·"서버 응답이
-> 기대한 형태가 아닙니다"로 보이는 증상으로 두 번 돌았다. 현재 코드는 **0.23.0**.
+> 기대한 형태가 아닙니다"로 보이는 증상으로 두 번 돌았다. 현재 코드는 **0.24.0**.
 
 ### 9.3 🙋 다음 작업 — 사용자
 
@@ -685,7 +685,7 @@ npm run gas:bundle     # gas/*.gs 44개 → dist/gas-bundle.gs (편집기에 붙
 
 #### (2) 번들 교체 + 재배포 후 편집기에서
 
-`dist/gas-bundle.gs` (**11,098줄 · `APP_VERSION 0.23.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
+`dist/gas-bundle.gs` (**11,181줄 · `APP_VERSION 0.24.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
 
 | 순서 | 함수                                     | 목적                                                                     |
 | ---- | ---------------------------------------- | ------------------------------------------------------------------------ |
@@ -938,7 +938,7 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
 API 연동 6개, 집계 4개, 환율 2개. 전부 **편집기 `debug_*`가 대신 부르고 있다.**
 → 한도 관리 화면은 **백엔드가 이미 있고 화면만 없다.** 서버부터 쓰지 말 것.
 
-### 10.2 편집기에서 사람이 직접 부르는 진입점 (`debug_*` 40개)
+### 10.2 편집기에서 사람이 직접 부르는 진입점 (`debug_*` 41개)
 
 `npm run gas:bundle` 결과를 붙여넣고 **재배포한 뒤** 편집기 드롭다운에서 고른다.
 
@@ -953,7 +953,7 @@ API 연동 6개, 집계 4개, 환율 2개. 전부 **편집기 `debug_*`가 대�
 | `gas/debug-limit-sync.gs` | `debug_previewLimitSync` (쓰지 않음) · `debug_syncLimits` · `debug_installLimitSyncTrigger`                                                                                                    |
 | `gas/debug-license.gs`    | `debug_previewSeatSync` · `debug_syncSeats` · `debug_inspectResignedLicenses` · 🔴 **`debug_revokeResignedLicenses`**                                                                          |
 | `gas/debug-exchange.gs`   | `debug_verifyExchangeApi` `debug_backfillExchangeRates` `debug_installExchangeTrigger` `debug_inspectExchangeRates`                                                                            |
-| `gas/debug-inspect.gs`    | `debug_checkOrgMapping` `debug_inspectOrgMapping` `debug_inspectMembers` `debug_inspectUsage` `debug_inspectApiConfig`                                                                         |
+| `gas/debug-inspect.gs`    | `debug_checkOrgMapping` `debug_inspectOrgMapping` `debug_inspectMembers` `debug_inspectUsage` `debug_inspectApiConfig` **`debug_inspectUsageColumns`**                                         |
 
 > ⚠️ `debug_upgradeHeaders()`는 **헤더가 바뀐 탭의 본문을 비운다.** 그래야 중간에 열이
 > 끼어들었을 때 모든 행이 한 칸씩 밀리는 사고를 막는다. 비운 뒤에는 반드시
