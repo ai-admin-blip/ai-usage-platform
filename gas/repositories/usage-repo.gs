@@ -17,6 +17,49 @@ var USAGE_HEADERS = {
   SPEND_USD: 'total_net_spend_usd',
 };
 
+/**
+ * 제공사가 쓰는 다른 헤더 이름 (2026-12-07 실측, Q-49).
+ *
+ * OpenAI 콘솔에서 받은 내보내기를 **그대로** 붙여 넣으면 헤더가 우리 이름과 다르다:
+ * `월 / Email / Credits / Estimated costs / Tokens / Lines of code`.
+ * 그래서 `user_email`을 못 찾아 그 탭이 통째로 빠졌다.
+ *
+ * 시트를 고치라고 하지 않고 **코드가 받아들이는** 이유: 매달 받는 내보내기를 사람이
+ * 매번 손으로 고쳐야 하고, 한 번만 빠뜨려도 그 달 ChatGPT가 통째로 사라진다.
+ * 제공사가 주는 그대로 두는 편이 스텝 5(자동 수집)에도 맞는다.
+ *
+ * ⚠️ `Estimated costs`는 **청구액이 아니라 크레딧 소진 추정치**다 (Q-24).
+ * 여기서는 "금액 칸"으로만 잇고, 그 금액을 비용으로 쓸지는 `billingMode`가 정한다 —
+ * ChatGPT 2종은 선결제라 이 값이 0으로 접히고 좌석 요금이 비용이 된다.
+ *
+ * `Credits`·`Lines of code`는 잇지 않는다. 대응하는 우리 칸이 없고, 억지로 이으면
+ * 단위가 다른 숫자가 금액·토큰 칸에 들어간다.
+ * `Tokens`도 잇지 않는다 — `ChatGPT_비즈니스`에는 같은 이름이 **두 번** 나와
+ * 어느 쪽인지 알 수 없다 (`io_buildHeaderIndex`는 먼저 나온 쪽을 쓴다).
+ */
+var USAGE_HEADER_ALIASES = {
+  user_email: ['Email'],
+  total_net_spend_usd: ['Estimated costs'],
+};
+
+/**
+ * 헤더 색인에서 열 번호를 찾는다. 정식 이름이 없으면 **별칭도 본다.**
+ * @param {Object} index `io_buildHeaderIndex()` 결과
+ * @param {string} header 정식 헤더 이름
+ * @returns {number|undefined} 열 인덱스. 못 찾으면 undefined
+ */
+function repo_usageColumn_(index, header) {
+  if (index[header] !== undefined) return index[header];
+
+  var aliases = USAGE_HEADER_ALIASES[header];
+  if (!aliases) return undefined;
+
+  for (var i = 0; i < aliases.length; i++) {
+    if (index[aliases[i]] !== undefined) return index[aliases[i]];
+  }
+  return undefined;
+}
+
 /** 제품 분류. 목록에 없는 값은 `기타`로 모은다. */
 var KNOWN_PRODUCTS = ['Chat', 'Claude Code', 'Claude Design', 'Cowork'];
 
@@ -34,7 +77,7 @@ function repo_readUsageSheet(sheetName, month) {
   if (values.length < 2) return [];
 
   var index = io_buildHeaderIndex(values[0]);
-  if (index[USAGE_HEADERS.EMAIL] === undefined) {
+  if (repo_usageColumn_(index, USAGE_HEADERS.EMAIL) === undefined) {
     /*
       **지금 있는 헤더를 함께 돌려준다** (2026-12-07).
       전에는 "`user_email`을 못 찾았다"만 말해서, 사람이 시트를 열어보기 전까지
@@ -60,22 +103,32 @@ function repo_readUsageSheet(sheetName, month) {
   var rows = [];
   for (var row = 1; row < values.length; row++) {
     var current = values[row];
-    var rowMonth = lib_normalizeMonth(io_cell(current, index[USAGE_HEADERS.MONTH]));
+    var rowMonth = lib_normalizeMonth(
+      io_cell(current, repo_usageColumn_(index, USAGE_HEADERS.MONTH)),
+    );
     if (month && rowMonth !== month) continue;
 
-    var email = lib_normalizeEmail(io_cell(current, index[USAGE_HEADERS.EMAIL]));
+    var email = lib_normalizeEmail(io_cell(current, repo_usageColumn_(index, USAGE_HEADERS.EMAIL)));
     if (email === '') continue;
 
     rows.push({
       month: rowMonth,
       sheetName: sheetName,
       accountEmail: email,
-      product: repo_categorizeProduct_(io_cell(current, index[USAGE_HEADERS.PRODUCT])),
-      model: lib_cleanText(io_cell(current, index[USAGE_HEADERS.MODEL]), '미상'),
-      requests: lib_parseNumber(io_cell(current, index[USAGE_HEADERS.REQUESTS])),
-      promptTokens: lib_parseNumber(io_cell(current, index[USAGE_HEADERS.PROMPT_TOKENS])),
-      completionTokens: lib_parseNumber(io_cell(current, index[USAGE_HEADERS.COMPLETION_TOKENS])),
-      spendUsd: lib_parseNumber(io_cell(current, index[USAGE_HEADERS.SPEND_USD])),
+      product: repo_categorizeProduct_(
+        io_cell(current, repo_usageColumn_(index, USAGE_HEADERS.PRODUCT)),
+      ),
+      model: lib_cleanText(io_cell(current, repo_usageColumn_(index, USAGE_HEADERS.MODEL)), '미상'),
+      requests: lib_parseNumber(io_cell(current, repo_usageColumn_(index, USAGE_HEADERS.REQUESTS))),
+      promptTokens: lib_parseNumber(
+        io_cell(current, repo_usageColumn_(index, USAGE_HEADERS.PROMPT_TOKENS)),
+      ),
+      completionTokens: lib_parseNumber(
+        io_cell(current, repo_usageColumn_(index, USAGE_HEADERS.COMPLETION_TOKENS)),
+      ),
+      spendUsd: lib_parseNumber(
+        io_cell(current, repo_usageColumn_(index, USAGE_HEADERS.SPEND_USD)),
+      ),
     });
   }
   return rows;
@@ -104,7 +157,7 @@ function repo_listUsageMonths() {
     if (values.length < 2) continue;
 
     var index = io_buildHeaderIndex(values[0]);
-    var monthCol = index[USAGE_HEADERS.MONTH];
+    var monthCol = repo_usageColumn_(index, USAGE_HEADERS.MONTH);
     if (monthCol === undefined) continue;
 
     for (var row = 1; row < values.length; row++) {

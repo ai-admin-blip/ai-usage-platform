@@ -207,7 +207,9 @@ var SUBSCRIPTIONS = [
     isSharedAccount: true,
     billingMode: BILLING_MODE.PREPAID,
     hasCustomLimit: false,
-    detailAxes: DETAIL_AXES.FULL,
+    // 2026-12-07 실측: Business도 Enterprise와 **같은 OpenAI 내보내기 모양**이다
+    // (`월 / Email / Credits / Estimated costs / Tokens / Lines of code`). 제품·모델·요청수가 없다.
+    detailAxes: DETAIL_AXES.SPEND_ONLY,
   },
   {
     key: 'chatgpt-biz-standard',
@@ -226,7 +228,8 @@ var SUBSCRIPTIONS = [
     isSharedAccount: true,
     billingMode: BILLING_MODE.PREPAID,
     hasCustomLimit: false,
-    detailAxes: DETAIL_AXES.FULL,
+    // Business 프리미엄과 같은 탭을 쓴다. 같은 이유로 금액만 있다.
+    detailAxes: DETAIL_AXES.SPEND_ONLY,
   },
 ];
 
