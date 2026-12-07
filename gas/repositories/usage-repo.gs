@@ -214,3 +214,105 @@ function repo_listUsageMonths() {
 
   return Object.keys(seen).sort();
 }
+
+/**
+ * 한 달치 사용량 행을 **지우고 새로 쓴다.**
+ *
+ * 탭 전체를 비우지 않고 **그 달만** 건드리는 이유: 사용량 탭에는 수집이 안 되는 달이
+ * 함께 들어 있다 (ChatGPT는 아직 수기이고, Claude도 API 조회 범위가 365일이다).
+ * 통째로 비우면 수집할 수 없는 과거가 사라지고, 그 달 금액이 조용히 $0이 된다.
+ *
+ * 쓰기 전에 지우는 이유: 같은 달을 두 번 수집하면 행이 **두 배로 쌓여 금액도 두 배**가
+ * 된다. 월말 뒤 7일간 수치가 바뀌어 재수집이 정상 동작이므로, 덮어쓰기가 기본이어야 한다.
+ *
+ * 열은 **이름으로 찾는다.** 탭마다 열 순서가 다르고(Q-50), 위치로 쓰면 내보내기 형식이
+ * 바뀔 때 조용히 어긋난다.
+ * @param {string} sheetName 사용량 탭 이름
+ * @param {string} month `YYYY-MM`
+ * @param {Object[]} rows `{accountEmail, product, model, requests, promptTokens, completionTokens, spendUsd}` 배열
+ * @returns {{deleted: number, written: number}} 지운 행 수와 쓴 행 수
+ * @throws {Error} 탭이 없거나 필수 헤더를 찾지 못한 경우
+ */
+function repo_replaceUsageMonth(sheetName, month, rows) {
+  var sheet = ss_getSheet(sheetName);
+  var values = io_readAll(sheetName);
+  if (values.length < 1) throw new Error(sheetName + ': 헤더 행이 없습니다.');
+
+  var index = io_buildHeaderIndex(values[0]);
+  var monthCol = repo_usageColumn_(index, USAGE_HEADERS.MONTH);
+  if (monthCol === undefined) {
+    throw new Error(sheetName + ': `' + USAGE_HEADERS.MONTH + '` 헤더를 찾을 수 없습니다.');
+  }
+
+  // 지울 행을 **먼저 모은다.** 지우면서 찾으면 행 번호가 밀린다 (`io_deleteRows` 참고).
+  var doomed = [];
+  for (var row = 1; row < values.length; row++) {
+    if (lib_normalizeMonth(io_cell(values[row], monthCol)) === month) doomed.push(row + 1);
+  }
+  var deleted = io_deleteRows(sheetName, doomed).deleted;
+
+  if (rows.length === 0) return { deleted: deleted, written: 0 };
+
+  var width = Math.max(sheet.getLastColumn(), values[0].length);
+  var body = [];
+  for (var r = 0; r < rows.length; r++) {
+    var line = [];
+    for (var c = 0; c < width; c++) line.push('');
+    repo_setUsageCell_(line, index, USAGE_HEADERS.MONTH, month);
+    repo_setUsageCell_(line, index, USAGE_HEADERS.EMAIL, rows[r].accountEmail);
+    repo_setUsageCell_(line, index, USAGE_HEADERS.PRODUCT, rows[r].product);
+    repo_setUsageCell_(line, index, USAGE_HEADERS.MODEL, rows[r].model);
+    repo_setUsageCell_(line, index, USAGE_HEADERS.REQUESTS, rows[r].requests);
+    repo_setUsageCell_(line, index, USAGE_HEADERS.PROMPT_TOKENS, rows[r].promptTokens);
+    repo_setUsageCell_(line, index, USAGE_HEADERS.COMPLETION_TOKENS, rows[r].completionTokens);
+    repo_setUsageCell_(line, index, USAGE_HEADERS.SPEND_USD, rows[r].spendUsd);
+    body.push(line);
+  }
+
+  sheet.getRange(sheet.getLastRow() + 1, 1, body.length, width).setValues(body);
+  // 숫자 칸에 날짜 서식이 걸려 있으면 다시 읽을 때 NaN이 된다 (2026-12-07 사고).
+  repo_forceNumericFormat(sheetName, [
+    USAGE_HEADERS.REQUESTS,
+    USAGE_HEADERS.PROMPT_TOKENS,
+    USAGE_HEADERS.COMPLETION_TOKENS,
+    USAGE_HEADERS.SPEND_USD,
+  ]);
+
+  return { deleted: deleted, written: body.length };
+}
+
+/**
+ * 헤더 이름으로 칸을 채운다. **없는 헤더는 조용히 건너뛴다.**
+ *
+ * 던지지 않는 이유: 탭마다 가진 열이 다르다. 필수 열(`월`)은 호출 전에 이미 확인했고,
+ * 나머지는 없으면 그 값만 안 적히면 된다 — 한 칸 때문에 그 달 전체를 못 쓰게 두지 않는다.
+ * @param {Array} line 기록할 행 배열
+ * @param {Object} index 헤더 색인
+ * @param {string} header 정식 헤더 이름
+ * @param {*} value 넣을 값
+ * @returns {void}
+ */
+function repo_setUsageCell_(line, index, header, value) {
+  var col = repo_usageColumn_(index, header);
+  if (col !== undefined && col < line.length) line[col] = value;
+}
+
+/**
+ * 한 달치가 탭에 몇 행 있는지 센다. **미리보기 전용 — 아무것도 바꾸지 않는다.**
+ * @param {string} sheetName 사용량 탭 이름
+ * @param {string} month `YYYY-MM`
+ * @returns {number} 그 달의 행 수
+ */
+function repo_countUsageMonth(sheetName, month) {
+  var values = io_readAll(sheetName);
+  if (values.length < 2) return 0;
+
+  var monthCol = repo_usageColumn_(io_buildHeaderIndex(values[0]), USAGE_HEADERS.MONTH);
+  if (monthCol === undefined) return 0;
+
+  var count = 0;
+  for (var row = 1; row < values.length; row++) {
+    if (lib_normalizeMonth(io_cell(values[row], monthCol)) === month) count++;
+  }
+  return count;
+}

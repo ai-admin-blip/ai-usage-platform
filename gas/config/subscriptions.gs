@@ -469,3 +469,18 @@ function config_subscriptionLabel(key) {
   }
   return key;
 }
+
+/**
+ * 구독 그룹에 연결된 사용량 탭 이름을 돌려준다.
+ *
+ * 그룹 하나에 등급이 둘 있어도 **탭은 하나**다 (예: Team Premium·Standard →
+ * `Claude_팀프리미엄`). 그래서 먼저 찾은 것을 쓴다.
+ * @param {string} groupKey 구독 그룹 키
+ * @returns {string} 사용량 탭 이름. 없으면 `''`
+ */
+function config_usageSheetForGroup(groupKey) {
+  for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
+    if (SUBSCRIPTIONS[i].groupKey === groupKey) return SUBSCRIPTIONS[i].usageSheet;
+  }
+  return '';
+}
