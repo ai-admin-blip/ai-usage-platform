@@ -101,7 +101,7 @@ function debug_printCollectReport_(report) {
       report.firstBucket +
       ' ~ ' +
       report.lastBucket +
-      ') — 그 달 날짜 수와 다르면 범위가 잘린 것입니다',
+      ', UTC 기준)',
   );
   if (report.refreshedAt !== '') Logger.log('     갱신 시각: ' + report.refreshedAt);
 

@@ -49,7 +49,7 @@ function svc_collectClaudeUsage(groupKey, month, options) {
     return report;
   }
 
-  var ranges = svc_kstMonthRanges_(month);
+  var ranges = svc_utcMonthRanges_(month);
   var usage = svc_fetchAnalyticsRanges_(groupKey, ranges, 'usage');
   if (!usage.ok) {
     report.reason = '사용량 조회 실패 — ' + usage.reason;
@@ -213,8 +213,33 @@ function svc_mergeAnalyticsRows_(usageRows, costRows, report) {
   report.bucketDays = dayList.length;
   report.firstBucket = dayList.length > 0 ? dayList[0] : '';
   report.lastBucket = dayList.length > 0 ? dayList[dayList.length - 1] : '';
+  svc_checkDayCoverage_(report);
 
   return rows;
+}
+
+/**
+ * 들어온 날짜가 그 달을 다 덮는지 보고 **아니면 경고한다.**
+ *
+ * 이 검사가 있는 이유: KST로 범위를 잡았다가 **하루를 통째로 잃었고**
+ * (10/31을 얻고 11/30을 잃어 $912 적게 잡혔다), 숫자를 눈으로 비교하기 전까지
+ * 아무도 못 알아채다. 다음에 같은 일이 생기면 **사람이 아니라 코드가** 먼저
+ * 말해야 한다. 당월은 아직 지나지 않았으므로 부족한 것이 정상이라 빼다.
+ * @param {Object} report 보고서 (수정된다)
+ * @returns {void}
+ */
+function svc_checkDayCoverage_(report) {
+  var expected = svc_daysInMonth_(report.month);
+  var isCurrentMonth = report.month === lib_normalizeMonth(new Date());
+  if (isCurrentMonth || report.bucketDays === 0 || report.bucketDays >= expected) return;
+
+  report.warnings.push(
+    '날짜가 ' +
+      report.bucketDays +
+      '일뿐입니다 (그 달은 ' +
+      expected +
+      '일). 범위가 잘렸거나 빈 날이 있습니다 — 그만큼 금액이 적게 잡힙니다.',
+  );
 }
 
 /**
@@ -313,27 +338,33 @@ function svc_sumTokenValue_(value) {
 }
 
 /**
- * `YYYY-MM`을 **KST 월 경계**의 RFC3339 범위로 바꾼다.
+ * `YYYY-MM`을 **UTC 월 경계**의 RFC3339 범위로 바꾼다. 31일인 달은 둘로 나눈다.
  *
- * UTC 자정을 그대로 쓰지 않는 이유: `2026-11-01T00:00:00Z`는 KST로 11월 1일
- * **오전 9시**다. 그대로 모으면 11월 1일 새벽 9시간이 빠지고 12월 1일 9시간이
- * 들어와, 우리 월(KST)과 어긋난 금액이 탭에 들어간다.
- * API가 자정이 아닌 시각을 받는 것은 2026-12-07에 확인했다.
+ * **KST로 맞추려다 되돌렸다** (2026-12-07 실측). 처음엔 우리 월이 KST니
+ * `2026-10-31T15:00Z`부터 불렀는데, 돌아온 버킷은 `2026-10-31 ~ 2026-11-29`였다.
+ * 하루 버킷이 **UTC 통날로** 떨어져 9시간 이동이 아니라 **하루 이동**이 됐고,
+ * 10월 31일을 얻고 11월 30일을 잃어 그 달 금액이 **$912 적게** 잡혔다.
+ *
+ * 시간대를 맞추려면 시간 단위 버킷이 필요한데, 그러면 행이 24배로 늘어
+ * 한도와 6분 제한에 모두 걸린다. 그래서 **UTC 월로 모으고 그렇다고 밝힌다** —
+ * KST와의 차이는 1% 미만이고, 달마다 같은 규칙이라 **어느 날도 두 번 세거나
+ * 빠지지 않는다.** 못 맞추는 것보다 못 맞추는 줄 모르는 쪽이 나쁜다.
+ *
+ * 끝은 **배타적**이다 — `11-01 ~ 12-01`이 11월 1일부터 30일까지를 돌려줬다.
+ * 그래서 둘로 나눠도 경계일이 중복되지 않는다.
  * @param {string} month `YYYY-MM`
  * @returns {Object[]} `{startIso, endIso}` 배열 (1개 또는 2개)
  */
-function svc_kstMonthRanges_(month) {
+function svc_utcMonthRanges_(month) {
   var year = Number(month.substring(0, 4));
   var monthNumber = Number(month.substring(5, 7));
-  var start = Date.UTC(year, monthNumber - 1, 1) - 9 * 3600000;
-  var end = Date.UTC(year, monthNumber, 1) - 9 * 3600000;
+  var start = Date.UTC(year, monthNumber - 1, 1);
+  var end = Date.UTC(year, monthNumber, 1);
 
   /*
     한 요청은 **31일까지**다. 31일인 달은 정확히 31일이라 경계에 걸린다 —
     상한이 미만이면 **그 달이 통째로 안 들어온다.** 문서가 포함인지 미만인지
     말해주지 않아 확인할 방법이 실행뿐인데, 그때는 12월이 이미 비어 있다.
-    두 토막으로 나누면 그 질문 자체가 없어진다. 행은 어차피 키로 묶어
-    더해 올리므로 나눠 받아도 결과가 같다.
   */
   var days = Math.round((end - start) / 86400000);
   if (days <= 30) {
@@ -345,6 +376,19 @@ function svc_kstMonthRanges_(month) {
     { startIso: svc_toRfc3339_(start), endIso: svc_toRfc3339_(middle) },
     { startIso: svc_toRfc3339_(middle), endIso: svc_toRfc3339_(end) },
   ];
+}
+
+/**
+ * 그 달의 날짜 수를 돌려준다. 커버리지 판정에 쓴다.
+ * @param {string} month `YYYY-MM`
+ * @returns {number} 날짜 수
+ */
+function svc_daysInMonth_(month) {
+  var year = Number(month.substring(0, 4));
+  var monthNumber = Number(month.substring(5, 7));
+  return Math.round(
+    (Date.UTC(year, monthNumber, 1) - Date.UTC(year, monthNumber - 1, 1)) / 86400000,
+  );
 }
 
 /**
