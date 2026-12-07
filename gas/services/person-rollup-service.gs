@@ -32,7 +32,14 @@ function svc_buildPersonRollup(month) {
 
   var sheets = config_listUsageSheets();
   for (var s = 0; s < sheets.length; s++) {
-    var rows = repo_readUsageSheet(sheets[s], targetMonth);
+    // 월별 집계와 같은 이유로 건너뛴다 (Q-48). 사유는 월별 보고서가 찍는다 —
+    // 같은 탭을 두 번 읽으므로 여기서 또 찍으면 로그가 중복된다.
+    var rows;
+    try {
+      rows = repo_readUsageSheet(sheets[s], targetMonth);
+    } catch (error) {
+      continue;
+    }
 
     for (var r = 0; r < rows.length; r++) {
       var row = rows[r];

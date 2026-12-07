@@ -40,12 +40,27 @@ function svc_buildMonthlyRollup(month) {
     unknownEmails: {},
     unresolvedTierUsd: 0,
     activeUserCount: 0,
+    // 읽지 못한 사용량 탭. 비어 있어야 정상이다 (Q-48).
+    unreadableSheets: [],
   };
   var activeUsers = {};
 
   var sheets = config_listUsageSheets();
   for (var s = 0; s < sheets.length; s++) {
-    var rows = repo_readUsageSheet(sheets[s], targetMonth);
+    /*
+      **탭 하나가 전체 집계를 멈추지 않게 한다** (2026-12-07 사고, Q-48).
+      `ChatGPT_엔터프라이즈`의 헤더가 깨졌다는 이유로 `debug_rebuildAllRollups()`가
+      통째로 죽어 **멀정한 4개 구독도 집계가 안 됐다.** 사람이 시트를 고칠 때까지
+      대시보드 전체가 올 숫자로 멈추는 것은 과하다.
+      대신 **조용히 넘기지 않고** 보고서에 담아 진단이 크게 찍어 준다.
+    */
+    var rows;
+    try {
+      rows = repo_readUsageSheet(sheets[s], targetMonth);
+    } catch (error) {
+      report.unreadableSheets.push({ sheetName: sheets[s], reason: error.message });
+      continue;
+    }
 
     for (var r = 0; r < rows.length; r++) {
       var row = rows[r];
@@ -335,6 +350,8 @@ function svc_rebuildRollupsForMonths(months, budgetMs) {
       overLimitCount: result.person.overLimitCount,
       unresolvedTierUsd: result.monthly.unresolvedTierUsd,
       unknownEmailCount: result.monthly.unknownEmails.length,
+      // 탭이 깨졌어도 집계는 계속된다 (Q-48). 어느 탭이 빠졌는지를 위로 올린다.
+      unreadableSheets: result.monthly.unreadableSheets,
     });
   }
 

@@ -35,7 +35,26 @@ function repo_readUsageSheet(sheetName, month) {
 
   var index = io_buildHeaderIndex(values[0]);
   if (index[USAGE_HEADERS.EMAIL] === undefined) {
-    throw new Error(sheetName + ': `user_email` 헤더를 찾을 수 없습니다.');
+    /*
+      **지금 있는 헤더를 함께 돌려준다** (2026-12-07).
+      전에는 "`user_email`을 못 찾았다"만 말해서, 사람이 시트를 열어보기 전까지
+      이름이 바뀜 건지·헤더 행이 밀린 건지·탭이 통째로 바뀜 건지 알 수 없었다.
+      개인 정보가 아닌 **헤더 이름**이라 로그에 남겨도 안전하다.
+    */
+    var found = [];
+    for (var h = 0; h < values[0].length; h++) {
+      var name = lib_cleanText(values[0][h]);
+      if (name !== '') found.push(name);
+    }
+    throw new Error(
+      sheetName +
+        ': `user_email` 헤더를 찾을 수 없습니다. ' +
+        '1행에 있는 헤더: ' +
+        (found.length > 0 ? found.join(' / ') : '(비어 있음)') +
+        ' — 총 ' +
+        values.length +
+        '행',
+    );
   }
 
   var rows = [];

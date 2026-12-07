@@ -90,6 +90,19 @@ function debug_rebuildRollups(month) {
     Logger.log('  한도 초과자    : ' + result.person.overLimitCount + '명');
     Logger.log('');
 
+    // 읽지 못한 탭을 **가장 먼저** 찍는다. 그 탭의 금액은 통째로 빠져 있다 (Q-48).
+    if (result.monthly.unreadableSheets.length > 0) {
+      Logger.log(
+        '❌ 읽지 못한 사용량 탭 ' +
+          result.monthly.unreadableSheets.length +
+          '개 — 이 탭의 금액은 빠졌습니다:',
+      );
+      for (var u = 0; u < result.monthly.unreadableSheets.length; u++) {
+        Logger.log('   · ' + result.monthly.unreadableSheets[u].reason);
+      }
+      Logger.log('');
+    }
+
     // 조용히 틀린 분류가 생기지 않도록, 가리지 못한 것들을 금액과 함께 드러낸다.
     if (result.monthly.unresolvedTierUsd > 0) {
       Logger.log('⚠️ 등급을 가리지 못한 사용액: $' + result.monthly.unresolvedTierUsd.toFixed(2));
@@ -145,9 +158,14 @@ function debug_rebuildAllRollups() {
     Logger.log('');
 
     var totalUnresolvedUsd = 0;
+    var unreadable = {};
     for (var i = 0; i < result.done.length; i++) {
       var entry = result.done[i];
       totalUnresolvedUsd += entry.unresolvedTierUsd;
+      // 달마다 같은 탭이 반복되므로 사유로 묶어 한 번만 찍는다.
+      for (var v = 0; v < entry.unreadableSheets.length; v++) {
+        unreadable[entry.unreadableSheets[v].reason] = true;
+      }
       Logger.log(
         '  ✅ ' +
           entry.month +
@@ -161,6 +179,16 @@ function debug_rebuildAllRollups() {
           entry.overLimitCount +
           '명',
       );
+    }
+
+    var unreadableKeys = Object.keys(unreadable);
+    if (unreadableKeys.length > 0) {
+      Logger.log('');
+      Logger.log('❌ 읽지 못한 사용량 탭이 있습니다 — **그 탭의 금액은 모든 달에서 빠졌습니다**:');
+      for (var k = 0; k < unreadableKeys.length; k++) {
+        Logger.log('   · ' + unreadableKeys[k]);
+      }
+      Logger.log('   → 시트 헤더를 고친 뒤 이 함수를 다시 돌리세요.');
     }
 
     if (result.remaining.length > 0) {
