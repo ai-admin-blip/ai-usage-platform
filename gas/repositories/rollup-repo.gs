@@ -43,6 +43,11 @@ var ROLLUP_PERSON_HEADERS = {
   PRODUCT_DESIGN: '제품_ClaudeDesign_USD',
   PRODUCT_COWORK: '제품_Cowork_USD',
   PRODUCT_OTHER: '제품_기타_USD',
+  REQUESTS_CHAT: '요청_Chat',
+  REQUESTS_CODE: '요청_ClaudeCode',
+  REQUESTS_DESIGN: '요청_ClaudeDesign',
+  REQUESTS_COWORK: '요청_Cowork',
+  REQUESTS_OTHER: '요청_기타',
 };
 
 /**
@@ -150,6 +155,20 @@ function repo_readPersonRollup(filter) {
         ),
         Cowork: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.PRODUCT_COWORK])),
         Other: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.PRODUCT_OTHER])),
+      },
+      /*
+        제품별 요청수. 선결제 구독은 제품별 금액이 전부 0이라 (Q-20)
+        금액으로는 비중을 만들 수 없다. 화면은 금액이 전부 0일 때 이 값으로
+        비중을 재다 (Q-22가 차트에 쓴 규칙과 같다).
+      */
+      productRequests: {
+        Chat: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.REQUESTS_CHAT])),
+        ClaudeCode: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.REQUESTS_CODE])),
+        ClaudeDesign: lib_parseNumber(
+          io_cell(current, index[ROLLUP_PERSON_HEADERS.REQUESTS_DESIGN]),
+        ),
+        Cowork: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.REQUESTS_COWORK])),
+        Other: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.REQUESTS_OTHER])),
       },
     });
   }

@@ -180,16 +180,54 @@ export const PRODUCT_COLUMN_DEFS = PRODUCT_COLUMNS;
  * 제품 분류에 없는 값이 생기면 `기타`로 가지만, 집계 시점이 다르면 총액과 미세하게
  * 달라질 수 있다. 비중의 합이 100%가 되는 쪽을 택한다.
  * @param products 제품별 금액
+ * @param requests 제품별 요청수. 금액이 전부 0일 때만 쓴다
  * @returns 열 순서대로의 비중. 합이 0이면 전부 null
  */
-export function calculateProductShares(products: ProductSpend): ProductShare[] {
-  const total = PRODUCT_COLUMNS.reduce((sum, column) => sum + products[column.key], 0);
+export function calculateProductShares(
+  products: ProductSpend,
+  requests?: ProductSpend,
+): ProductShare[] {
+  const spendTotal = PRODUCT_COLUMNS.reduce((sum, column) => sum + products[column.key], 0);
+
+  /*
+    금액 비중이 전부 0이면 **요청수로 재다** (Q-22가 차트에 쓴 규칙).
+    선결제 구독은 좌석 요금이 곧 비용이라 제품별 금액이 전부 0이고 (Q-20),
+    금액만 보면 비중 칸이 **통째로 `—`가 된다** — 쓴 기록은 분명히 있는데도.
+    요청수로 재면 제품 편중은 그대로 읽힌다.
+
+    비율대로 금액을 배분하지 **않는다** — 그러면 청구서에 없는 숫자가 생긴다.
+    기준을 바로 전환하지 않고 금액을 먼저 보는 이유는, 후결제 구독에서는 금액이
+    더 직접적인 지표이기 때문이다.
+  */
+  const basis = spendTotal > 0 || requests === undefined ? products : requests;
+  const total = PRODUCT_COLUMNS.reduce((sum, column) => sum + basis[column.key], 0);
 
   return PRODUCT_COLUMNS.map((column) => ({
     key: column.key,
     label: column.label,
-    share: total > 0 ? products[column.key] / total : null,
+    share: total > 0 ? basis[column.key] / total : null,
   }));
+}
+
+/**
+ * 제품 비중을 **무엇으로** 재고 있는지 알려준다.
+ *
+ * 화면이 기준을 밝혀야 하는 이유: 같은 표에서 어떤 행은 금액 비율이고 어떤
+ * 행은 요청수 비율이면, 밝히지 않을 때 두 숫자를 같은 뜻으로 읽게 된다.
+ * @param products 제품별 금액
+ * @param requests 제품별 요청수
+ * @returns `spend` 또는 `requests`. 둘 다 0이면 `none`
+ */
+export function resolveShareBasis(
+  products: ProductSpend,
+  requests?: ProductSpend,
+): 'spend' | 'requests' | 'none' {
+  const spendTotal = PRODUCT_COLUMNS.reduce((sum, column) => sum + products[column.key], 0);
+  if (spendTotal > 0) return 'spend';
+  if (requests === undefined) return 'none';
+
+  const requestTotal = PRODUCT_COLUMNS.reduce((sum, column) => sum + requests[column.key], 0);
+  return requestTotal > 0 ? 'requests' : 'none';
 }
 
 /**

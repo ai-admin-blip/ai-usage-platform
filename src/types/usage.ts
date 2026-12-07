@@ -228,6 +228,14 @@ export const personUsageSchema = z.object({
   requests: z.number(),
   products: productSpendSchema,
   /**
+   * 제품별 요청수.
+   *
+   * 금액과 따로 두는 이유: 선결제 구독은 제품별 금액이 전부 0이라 (Q-20)
+   * 금액으로는 비중을 만들 수 없다. 한 칸에 두 단위를 섮으면 나중에 금액으로
+   * 더했을 때 조용히 틀린다 (§4.4 — 금액 변수에는 단위를 이름에 박는다).
+   */
+  productRequests: productSpendSchema.optional(),
+  /**
    * 그 달에 **좌석은 있었으나 사용 기록이 없는** 행인지. 드릴다운 조회에만 담긴다.
    *
    * 선결제 구독은 좌석 요금이 금액으로 들어가 요청수 0인 행이 정상적으로 생긴다(Q-21).

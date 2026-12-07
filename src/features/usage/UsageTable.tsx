@@ -1,6 +1,7 @@
 import {
   calculateProductShares,
   PRODUCT_COLUMN_DEFS,
+  resolveShareBasis,
   summarizePeople,
 } from '../../lib/person-filter';
 import { formatChange, formatCount, formatPercent, NOT_AVAILABLE } from '../../lib/format';
@@ -86,6 +87,14 @@ export function UsageTable({
 }: UsageTableProps) {
   const { formatMoney } = useCurrency();
   const totals = summarizePeople(people);
+  /*
+    요청수로 재는 행이 하나라도 있으면 **표 밑에 기준을 적는다.**
+    칸에 붙은 점만 보고는 그게 무슨 뜻인지 알 수 없고, 기호를 설명 없이 두면
+    해석을 사람에게 떠넘기는 셋이 된다.
+  */
+  const hasRequestBasis = people.some(
+    (person) => resolveShareBasis(person.products, person.productRequests) === 'requests',
+  );
   // 합계 행의 colSpan은 열을 숨기면 같이 줄어야 한다. 안 줄이면 합계가 한 칸씩 밀린다.
   const noteSpan = showLimit ? 3 : 2;
   const tailSpan = 1 + PRODUCT_COLUMN_DEFS.length;
@@ -152,7 +161,10 @@ export function UsageTable({
             const usage = calculateLimitUsage(person.spendUsd, toSpendLimit(person.limitUsd));
             const change = comparePeriods(person.spendUsd, person.previousSpendUsd ?? 0);
             const changeDisplay = formatChange(change.changeRatio);
-            const shares = calculateProductShares(person.products);
+            const shares = calculateProductShares(person.products, person.productRequests);
+            // 같은 표에서 어떤 행은 금액 비율, 어떤 행은 요청수 비율이다.
+            // 밝히지 않으면 두 숫자를 같은 뜻으로 읽게 된다.
+            const basis = resolveShareBasis(person.products, person.productRequests);
 
             return (
               <tr key={`${person.subscriptionKey}:${person.email}`}>
@@ -200,8 +212,26 @@ export function UsageTable({
                   {changeDisplay.text}
                 </td>
                 {shares.map((slice) => (
-                  <td className="usage-table__num" key={slice.key} style={toHeatStyle(slice.share)}>
+                  <td
+                    className="usage-table__num"
+                    key={slice.key}
+                    style={toHeatStyle(slice.share)}
+                    title={
+                      basis === 'requests'
+                        ? `${slice.label} · 요청수 기준 (선결제라 제품별 금액이 없습니다)`
+                        : `${slice.label} · 금액 기준`
+                    }
+                  >
+                    {/*
+                      요청수로 재었으면 점을 찍는다. 툴팁에만 두면 마우스를 올린 사람만
+                      알게 되고, 인쇄하면 기준이 통째로 사라진다.
+                    */}
                     {slice.share === null ? NOT_AVAILABLE : formatPercent(slice.share, 0)}
+                    {basis === 'requests' && slice.share !== null && (
+                      <span className="usage-table__basis" aria-hidden="true">
+                        ·
+                      </span>
+                    )}
                   </td>
                 ))}
               </tr>
@@ -228,6 +258,14 @@ export function UsageTable({
           </tr>
         </tfoot>
       </table>
+
+      {hasRequestBasis && (
+        <p className="usage-table__legend" role="note">
+          <span aria-hidden="true">· </span>
+          점이 붙은 비중은 요청수 기준입니다. 선결제 구독은 좌석 요금이 곧 비용이라 제품별 금액이
+          없습니다 — 금액을 비율대로 나누면 청구서에 없는 숫자가 생깁니다.
+        </p>
+      )}
     </div>
   );
 }

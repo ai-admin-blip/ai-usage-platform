@@ -376,6 +376,8 @@ function svc_addPrepaidSeatPeople(people, seats) {
         spendUsd: 0,
         requests: 0,
         productUsd: {},
+        // 좌석 행만 있는 사람도 이 칸이 있어야 한다. 없으면 쓸 때 터진다.
+        productRequests: {},
       };
     }
     people[key].spendUsd += seat.seatUsd;

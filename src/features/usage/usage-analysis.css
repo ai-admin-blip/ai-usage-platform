@@ -391,3 +391,21 @@
     max-width: 8rem;
   }
 }
+
+/*
+  제품 비중을 요청수로 잰 칸에 붙는 점.
+  색이나 농도로 구분하지 않는 이유: 그 칸은 이미 비중 농도를 쓰고 있어,
+  기준까지 색으로 알리면 두 가지가 같은 채널에서 싸운다.
+*/
+.usage-table__basis {
+  margin-left: 2px;
+  color: var(--color-text-muted, #6b7280);
+}
+
+/* 비중 기준을 밝히는 한 줄. 표 밖에 두어 가로 스크롤에 끌려가지 않게 한다. */
+.usage-table__legend {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-muted, #6b7280);
+}

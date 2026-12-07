@@ -64,6 +64,7 @@ function svc_buildPersonRollup(month) {
           spendUsd: 0,
           requests: 0,
           productUsd: {},
+          productRequests: {},
         };
       }
       // 선결제는 사용량의 금액을 비용으로 쓰지 않는다 (월별 집계와 같은 규칙).
@@ -74,6 +75,13 @@ function svc_buildPersonRollup(month) {
       // 제품별로 쪼개 담는다. 합산해버리면 1인당 제품 비중을 복원할 수 없다.
       var product = row.product;
       people[key].productUsd[product] = (people[key].productUsd[product] || 0) + personSpendUsd;
+      /*
+        요청수도 제품별로 담는다. 선결제는 위 금액이 항상 0이라 (Q-20)
+        금액만 둘 사용량 분석의 제품 비중 칸이 **그 4개 탭에서 통째로 비었다.**
+        요청수로 재면 제품 편중은 그대로 읽힌다 (Q-22가 차트에 쓴 규칙).
+      */
+      people[key].productRequests[product] =
+        (people[key].productRequests[product] || 0) + row.requests;
     }
   }
 
@@ -133,6 +141,11 @@ function svc_buildPersonRollup(month) {
       person.productUsd['Claude Design'] || 0,
       person.productUsd['Cowork'] || 0,
       person.productUsd['기타'] || 0,
+      person.productRequests['Chat'] || 0,
+      person.productRequests['Claude Code'] || 0,
+      person.productRequests['Claude Design'] || 0,
+      person.productRequests['Cowork'] || 0,
+      person.productRequests['기타'] || 0,
       now,
     ]);
   }

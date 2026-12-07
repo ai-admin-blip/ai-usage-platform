@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   calculateProductShares,
   countResigned,
+  resolveShareBasis,
   EMPTY_PERSON_FILTER,
   filterPeople,
   listDepartments,
@@ -287,5 +288,48 @@ describe('calculateProductShares', () => {
     });
     expect(shares.find((slice) => slice.label === 'Code')?.share).toBe(1);
     expect(shares.find((slice) => slice.label === 'Chat')?.share).toBe(0);
+  });
+});
+
+describe('제품 비중의 기준', () => {
+  const ZERO_SPEND = { Chat: 0, ClaudeCode: 0, ClaudeDesign: 0, Cowork: 0, Other: 0 };
+
+  it('금액이 있으면 금액으로 재다', () => {
+    const shares = calculateProductShares(
+      { Chat: 75, ClaudeCode: 25, ClaudeDesign: 0, Cowork: 0, Other: 0 },
+      { Chat: 1, ClaudeCode: 99, ClaudeDesign: 0, Cowork: 0, Other: 0 },
+    );
+
+    expect(shares[0]?.share).toBeCloseTo(0.75);
+  });
+
+  it('금액이 전부 0이면 요청수로 재다', () => {
+    // 선결제는 제품별 금액이 없다 (Q-20). 금액만 보면 비중 칸이 통째로 비어
+    // 쓴 기록이 분명히 있는데도 "안 썼다"처럼 보인다 (Q-22).
+    const shares = calculateProductShares(ZERO_SPEND, {
+      Chat: 20,
+      ClaudeCode: 80,
+      ClaudeDesign: 0,
+      Cowork: 0,
+      Other: 0,
+    });
+
+    // 열 순서는 Chat · Cowork · Code · Design · 기타라 Code는 세 번째다.
+    expect(shares[2]?.share).toBeCloseTo(0.8);
+    expect(resolveShareBasis(ZERO_SPEND, { ...ZERO_SPEND, ClaudeCode: 80 })).toBe('requests');
+  });
+
+  it('둘 다 0이면 비워 둔다', () => {
+    // 0%로 찍으면 "안 썼다"와 "모른다"가 같아 보인다.
+    const shares = calculateProductShares(ZERO_SPEND, ZERO_SPEND);
+
+    expect(shares.every((slice) => slice.share === null)).toBe(true);
+    expect(resolveShareBasis(ZERO_SPEND, ZERO_SPEND)).toBe('none');
+  });
+
+  it('요청수가 없는 응답은 전처럼 금액만 본다', () => {
+    // 옥 집계 행에는 제품별 요청수 칸이 없다. 없는 것을 0으로 읽어
+    // 기준을 바꾸면 이전 화면과 숫자가 달라진다.
+    expect(resolveShareBasis(ZERO_SPEND)).toBe('none');
   });
 });
