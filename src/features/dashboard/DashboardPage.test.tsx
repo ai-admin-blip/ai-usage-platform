@@ -58,6 +58,7 @@ const SUMMARY: UsageSummary = {
   spendUsd: 18297.71,
   previousSpendUsd: 0,
   requests: 179441,
+  tokens: 9_804_000_000,
   activeUserCount: 333,
   seatTotal: 564,
   // 배정 좌석 합계 — claude-ent가 420→407이라 13석 적다.
@@ -180,6 +181,26 @@ describe('DashboardPage', () => {
 
       await screen.findByText('도입률 60.4%');
       expect(screen.queryByText('한도 초과자')).not.toBeInTheDocument();
+    });
+
+    it('요청수를 주지 않는 구독은 토큰을 대신 보여준다', async () => {
+      // ChatGPT 2종은 제공사가 요청수를 주지 않는다 (Q-25). `요청 0건`은 "안 썼다"가
+      // 아니라 "모른다"이므로, 아는 숫자인 토큰으로 바꿔 센다.
+      vi.mocked(fetchUsageSummary).mockResolvedValue({
+        ...SUMMARY,
+        requests: 0,
+        tokens: 1_259_065_288,
+      });
+      renderWithProviders(<DashboardPage />);
+
+      expect(await screen.findByText(/토큰 1,259,065,288/)).toBeInTheDocument();
+      expect(screen.queryByText('요청 0건')).not.toBeInTheDocument();
+    });
+
+    it('요청수가 있으면 그대로 요청수를 보여준다', async () => {
+      renderWithProviders(<DashboardPage />);
+
+      expect(await screen.findByText(/요청 179,441건/)).toBeInTheDocument();
     });
 
     it('전월이 0이면 증감을 `신규`로 표시한다', async () => {

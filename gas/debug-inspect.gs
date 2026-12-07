@@ -287,7 +287,7 @@ function debug_inspectUsageColumns(sheetName) {
   }
 
   Logger.log('— 끝 —');
-  Logger.log('열마다 `채움 N행 · 최소~최대 · 예시`를 보고 무엇인지 정해주세요.');
+  Logger.log('❌가 있으면 헤더와 값이 어긋나 있는 것입니다 — 그 열 이름을 고쳐야 합니다.');
 }
 
 /**
@@ -335,8 +335,56 @@ function debug_describeColumns_(sheetName) {
     }
 
     var range = numeric > 0 ? ' · ' + min + ' ~ ' + max : ' · (숫자 아님)';
+
+    /*
+      **이름과 값의 종류가 맞는지 판정한다** (2026-12-07).
+      `Tokens` 칸에 `USD`가 들어 있는 사고를 이미 겉었다 — 통화 열에 헤더가 없어
+      그 뒤 이름이 한 칸씩 밀렸기 때문이다. 사람이 숫자를 눈으로 비교하지 않아도
+      코드가 먼저 말해주어야 한다.
+    */
+    var verdict = debug_headerVerdict_(name, numeric, filled);
+    if (verdict !== '') Logger.log('      ' + verdict);
     // 열 번호를 함께 찍는다 — 같은 이름이 두 번 나오면 이름으로는 못 가린다.
     Logger.log('  [' + (col + 1) + '] ' + name + ' — 채움 ' + filled + '행' + range);
     Logger.log('      예시: ' + samples.join(' | '));
   }
+}
+
+/** 숫자여야 하는 헤더. 값이 문자열이면 열이 밀린 것이다. */
+var NUMERIC_USAGE_HEADERS = [
+  'Credits',
+  'Estimated costs',
+  'Tokens',
+  'Lines of code',
+  'total_requests',
+  'total_prompt_tokens',
+  'total_completion_tokens',
+  'total_net_spend_usd',
+];
+
+/** 문자열이어야 하는 헤더. 값이 숫자면 열이 밀린 것이다. */
+var TEXT_USAGE_HEADERS = ['Email', 'user_email', 'Currency', 'product', 'model'];
+
+/**
+ * 헤더 이름과 값의 종류가 맞는지 한 줄로 판정한다.
+ *
+ * `월`을 보지 않는 이유: 날짜 셀로도 문자열로도 들어오고 둘 다 정상이다.
+ * @param {string} name 헤더 이름
+ * @param {number} numeric 숫자로 읽힌 셀 수
+ * @param {number} filled 비어 있지 않은 셀 수
+ * @returns {string} 판정 문구. 볼 것이 없으면 빈 문자열
+ */
+function debug_headerVerdict_(name, numeric, filled) {
+  if (filled === 0) return '';
+
+  if (NUMERIC_USAGE_HEADERS.indexOf(name) > -1 && numeric === 0) {
+    return '❌ 숫자여야 하는데 전부 문자열입니다 — 열이 밀렸습니다.';
+  }
+  if (TEXT_USAGE_HEADERS.indexOf(name) > -1 && numeric === filled) {
+    return '❌ 문자열이어야 하는데 전부 숫자입니다 — 열이 밀렸습니다.';
+  }
+  if (NUMERIC_USAGE_HEADERS.indexOf(name) > -1 || TEXT_USAGE_HEADERS.indexOf(name) > -1) {
+    return '✅ 이름과 값의 종류가 맞습니다.';
+  }
+  return '';
 }

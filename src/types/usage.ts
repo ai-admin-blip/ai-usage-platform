@@ -135,6 +135,13 @@ export const usageSummarySchema = z.object({
   /** 전월 금액. 0이면 증감률이 `null`(신규)이 된다 */
   previousSpendUsd: z.number(),
   requests: z.number(),
+  /**
+   * 총 토큰 (입력 + 출력).
+   *
+   * 요청수를 주지 않는 구독(Q-25 — ChatGPT 2종)은 이 숫자가 **유일한 사용 강도
+   * 지표**다. 좌석 요금은 써도 안 써도 같아서(Q-20) 비용으로는 활용도를 못 본다.
+   */
+  tokens: z.number(),
   activeUserCount: z.number(),
   /** 계약 좌석 합계 (우리가 돈을 내는 좌석) */
   seatTotal: z.number(),

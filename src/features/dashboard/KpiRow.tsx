@@ -58,7 +58,16 @@ export function KpiRow({ summary }: KpiRowProps) {
       <StatTile
         label="활성 사용자"
         value={formatCount(summary.activeUserCount, '명')}
-        secondary={`요청 ${formatCount(summary.requests)}건`}
+        /*
+          요청수가 0이고 토큰이 있으면 **토큰을 보여준다** (Q-25·Q-50).
+          ChatGPT 2종은 제공사가 요청수를 주지 않아 `요청 0건`이 뜨는데,
+          그것은 "안 썼다"가 아니라 "모른다"이다. 토큰은 주므로 그걸 대신 센다.
+        */
+        secondary={
+          summary.requests === 0 && summary.tokens > 0
+            ? `토큰 ${formatCount(summary.tokens)}`
+            : `요청 ${formatCount(summary.requests)}건`
+        }
         hint="해당 월에 실제 사용 기록이 있는 인원"
       />
 

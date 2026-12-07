@@ -127,6 +127,8 @@ function svc_getUsageSummary(payload) {
     spendUsd: totals.spendUsd,
     previousSpendUsd: svc_sumRows_(previousRows).spendUsd,
     requests: totals.requests,
+    // 요청수를 주지 않는 구독(Q-25)은 이 숫자가 유일한 사용 강도 지표다.
+    tokens: totals.tokens,
     activeUserCount: svc_countKeys_(activeEmails),
     seatTotal: seatTotal,
     // KPI 도입률의 분모. 계약 좌석이 아니라 **배정된 좌석**이다 — 아직 아무에게도 주지
@@ -216,11 +218,15 @@ function svc_groupedResponse_(payload, field) {
 function svc_sumRows_(rows) {
   var spendUsd = 0;
   var requests = 0;
+  var tokens = 0;
   for (var i = 0; i < rows.length; i++) {
     spendUsd += rows[i].spendUsd;
     requests += rows[i].requests;
+    // 입력+출력을 더해 **총토큰**으로 준다. ChatGPT는 합계만 주어 입력 칸에 들어있고,
+    // Claude는 둘로 나뉘어 있다. 더하면 양쪽 모두 맞는 숫자가 된다.
+    tokens += rows[i].promptTokens + rows[i].completionTokens;
   }
-  return { spendUsd: spendUsd, requests: requests };
+  return { spendUsd: spendUsd, requests: requests, tokens: tokens };
 }
 
 /**

@@ -40,6 +40,13 @@ var USAGE_HEADERS = {
 var USAGE_HEADER_ALIASES = {
   user_email: ['Email'],
   total_net_spend_usd: ['Estimated costs'],
+  /*
+    ChatGPT는 토큰을 **합계 한 칸**으로 준다. 입력/출력을 나누지 않는다.
+    입력 칸에 넣고 출력은 0으로 두는 이유: **합계는 맞고**, 지금 어느 화면도
+    입력/출력을 나눔서 보여주지 않는다. 나중에 그 차트를 만든다면 ChatGPT가
+    100% 입력으로 보일 테니, 그때는 나누지 않는다는 것을 화면이 밝혀야 한다.
+  */
+  total_prompt_tokens: ['Tokens'],
 };
 
 /**
