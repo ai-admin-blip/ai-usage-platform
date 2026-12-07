@@ -387,6 +387,12 @@ function svc_getDrilldown(payload) {
     people[p].previousSpendUsd = previousSpend[personKey] || 0;
     people[p].isResigned = svc_isResignedEmail(resignedLookup, activeByEmail, people[p].email);
     /*
+      명부에서 못 찾은 행. 화면이 가리고 개수만 말해준다.
+      문자열 판정을 **서버에서** 하는 이유: 센티넬 문구를 프론트에 박아두면
+      여기서 문구를 고칠 때 화면이 조용히 거르기를 멈춘다.
+    */
+    people[p].isUnmatched = people[p].name === UNKNOWN_PERSON_NAME;
+    /*
       "좌석은 있는데 그 달에 안 썼다"를 **서버가 판정한다.** 선결제 구독은 좌석 요금이
       금액으로 들어가므로 요청수가 0인 행이 정상적으로 생긴다 (Q-21).
 

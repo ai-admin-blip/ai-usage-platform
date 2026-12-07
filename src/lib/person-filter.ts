@@ -76,6 +76,12 @@ export function filterPeople(people: readonly PersonUsage[], filter: PersonFilte
       값이 없으면 가리지 않는다 — **판정하지 못한 것과 퇴사가 같아지면 안 된다.**
     */
     if (person.isResigned === true) return false;
+    /*
+      명부에서 못 찾은 행도 가린다. 이름이 없으면 누구의 사용인지 알 수 없어
+      관리자가 할 수 있는 일이 없다. 가린 수는 화면이 따로 말해준다(`countUnmatched`) —
+      명부를 채워야 한다는 신호가 사라지면 영영 안 채워진다.
+    */
+    if (person.isUnmatched === true) return false;
     if (filter.division !== '' && person.division !== filter.division) return false;
     if (filter.department !== '' && person.department !== filter.department) return false;
     // `isUnused`는 서버가 판정한다. 없으면(옛 응답·요청수 미제공 구독) 숨기지 않는다 —
@@ -256,4 +262,13 @@ export function isReviewTarget(person: PersonUsage): boolean {
  */
 export function countResigned(people: readonly PersonUsage[]): number {
   return people.filter((person) => person.isResigned === true).length;
+}
+
+/**
+ * 명부에서 못 찾아 가려진 행의 수를 센다.
+ * @param people 서버가 준 전체 행
+ * @returns 미매칭 행 수
+ */
+export function countUnmatched(people: readonly PersonUsage[]): number {
+  return people.filter((person) => person.isUnmatched === true).length;
 }

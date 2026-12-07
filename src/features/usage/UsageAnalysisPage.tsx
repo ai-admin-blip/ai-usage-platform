@@ -9,6 +9,7 @@ import { useCurrency } from '../currency/use-currency';
 import {
   EMPTY_PERSON_FILTER,
   countResigned,
+  countUnmatched,
   filterPeople,
   isReviewTarget,
   listDepartments,
@@ -90,6 +91,7 @@ export function UsageAnalysisPage() {
     왜 안 맞는지 모르는 쪽이 나쁜다.
   */
   const resignedCount = useMemo(() => countResigned(people), [people]);
+  const unmatchedCount = useMemo(() => countUnmatched(people), [people]);
 
   /*
     숨긴 열로 정렬된 채 남지 않게 기준을 되돌린다.
@@ -193,7 +195,7 @@ export function UsageAnalysisPage() {
           totals.totalSpendUsd,
         )}${reviewCount > 0 ? ` · 검토 필요 ${formatCount(reviewCount, '명')}` : ''}${
           resignedCount > 0 ? ` · 퇴사자 ${formatCount(resignedCount, '명')} 제외` : ''
-        }`}
+        }${unmatchedCount > 0 ? ` · 명부 미매칭 ${formatCount(unmatchedCount)}행 제외` : ''}`}
       >
         <UsageFilters
           filter={filter}

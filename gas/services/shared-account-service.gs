@@ -105,6 +105,9 @@ function svc_describeSharedAccount_(accountEmail, owners, employees, dictionary)
   return {
     email: SHARED_ACCOUNT_PREFIX + accountEmail,
     isShared: true,
+    // 몇 명이 쓰는지. 화면이 `공용 (3명)`으로 보여줘 `(명부 없음)`과 구분한다 —
+    // 둘은 전혀 다른 상태인데 같은 칸에 찍히면 매칭이 깨진 줄 안다.
+    ownerCount: owners.length,
     company: isSameOrg ? company : SHARED_ACCOUNT_ORG,
     division: isSameOrg ? division : SHARED_ACCOUNT_ORG,
     department: isSameOrg ? department : SHARED_ACCOUNT_ORG,

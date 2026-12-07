@@ -10,6 +10,9 @@
  * 두 집계가 함께 쓰므로 `rollup-service.gs`에 남겨 두었다.
  */
 
+/** 명부에서 못 찾은 사람의 이름. 화면이 이 값으로 행을 가린다. */
+var UNKNOWN_PERSON_NAME = '(명부 없음)';
+
 /**
  * 개인별 월 사전 집계를 만들어 `_집계_개인월별`에 기록한다.
  *
@@ -146,7 +149,7 @@ function svc_buildPersonRollup(month) {
       targetMonth,
       person.subscriptionKey,
       person.email,
-      employee ? employee.name : '(명부 없음)',
+      svc_personDisplayName_(person, employee, context),
       employee ? employee.position : '-',
       person.company,
       person.division,
@@ -211,4 +214,31 @@ function svc_resolvePersonLimitUsd_(employee, subscriptionKey, apiConfig) {
   // 그 경우 이 함수도 null이 된다. 등급을 모르면 프리미엄·스탠다드 중 어느 한도인지 알 수 없으므로
   // **임의로 한쪽을 고르지 않고 비워 두는 것**이 맞다.
   return repo_getSubscriptionLimitUsd(subscriptionKey, apiConfig);
+}
+
+/**
+ * 집계 행에 적을 이름을 정한다.
+ *
+ * 공유 계정을 `(명부 없음)`으로 두지 않는 이유: 그건 **매칭이 깨진 게 아니라
+ * 의도한 결과**다 (Q-1). 한 계정을 여럿이 쓰면 누가 얼마를 썼는지가 데이터에
+ * 없어 사람에게 배분하지 않는다. 둘을 같은 칸에 찍으면 관리자는 명부가 틀렸다고
+ * 보고 **고칠 수 없는 것을 고치려 한다.**
+ * @param {Object} person 집계 중인 사람
+ * @param {Object|null} employee 명부에서 찾은 레코드
+ * @param {Object} context 집계 컨텍스트
+ * @returns {string} 표시할 이름
+ */
+function svc_personDisplayName_(person, employee, context) {
+  if (employee) return employee.name;
+
+  if (person.email.indexOf(SHARED_ACCOUNT_PREFIX) === 0) {
+    var account = person.email.substring(SHARED_ACCOUNT_PREFIX.length);
+    var entry = context.accountIndex[account];
+    var count = entry && entry.ownerCount ? entry.ownerCount : 0;
+    // 계정 아이디를 함께 두어 어느 계정인지 구분된다 — 공유 계정이 48개다.
+    var local = account.indexOf('@') > 0 ? account.substring(0, account.indexOf('@')) : account;
+    return count > 0 ? '공용 ' + local + ' (' + count + '명)' : '공용 ' + local;
+  }
+
+  return UNKNOWN_PERSON_NAME;
 }

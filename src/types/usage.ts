@@ -250,6 +250,13 @@ export const personUsageSchema = z.object({
    */
   isResigned: z.boolean().optional(),
   /**
+   * 명부에서 못 찾은 행인지. 서버가 판정한다.
+   *
+   * 공유 계정(`공용 …`)은 여기 해당하지 **않는다** — 매칭이 깨진 게 아니라
+   * 여럿이 한 계정을 써서 사람에게 배분하지 않은 의도한 결과이다 (Q-1).
+   */
+  isUnmatched: z.boolean().optional(),
+  /**
    * 전월 같은 구독의 사용액. 드릴다운 조회에만 담긴다.
    *
    * 0이면 증감률이 `null`(신규)이 된다. 프론트가 그 판정을 하려면 **전월 금액 자체**가

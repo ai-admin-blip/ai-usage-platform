@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   calculateProductShares,
   countResigned,
+  countUnmatched,
   resolveShareBasis,
   EMPTY_PERSON_FILTER,
   filterPeople,
@@ -56,6 +57,23 @@ const PEOPLE: PersonUsage[] = [
 describe('filterPeople', () => {
   it('빈 필터는 전부 돌려준다', () => {
     expect(filterPeople(PEOPLE, EMPTY_PERSON_FILTER)).toHaveLength(3);
+  });
+
+  describe('명부 미매칭', () => {
+    it('명부에서 못 찾은 행은 가린다', () => {
+      const rows = [...PEOPLE, person({ email: 'who@other.com', isUnmatched: true })];
+
+      expect(filterPeople(rows, EMPTY_PERSON_FILTER)).toHaveLength(3);
+      expect(countUnmatched(rows)).toBe(1);
+    });
+
+    it('공유 계정은 가리지 않는다', () => {
+      // Q-1: 매칭이 깨진 게 아니라 여럿이 한 계정을 써서 배분하지 않은 것이다.
+      // 가리면 ChatGPT Enterprise 금액이 통째로 사라진다.
+      const rows = [person({ email: '공용:team01@thesmc.co.kr', name: '공용 team01 (3명)' })];
+
+      expect(filterPeople(rows, EMPTY_PERSON_FILTER)).toHaveLength(1);
+    });
   });
 
   describe('퇴사자', () => {
