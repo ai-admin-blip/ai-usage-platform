@@ -90,6 +90,8 @@ var SUBSCRIPTIONS = [
     isSharedAccount: false,
     billingMode: BILLING_MODE.POSTPAID,
     hasCustomLimit: true,
+    // `한도` 칸의 숫자가 **좌석 요금**인지. true면 사람별 한도로 읽지 않는다.
+    limitIsSeatPrice: false,
     detailAxes: DETAIL_AXES.FULL,
   },
   {
@@ -109,6 +111,8 @@ var SUBSCRIPTIONS = [
     isSharedAccount: false,
     billingMode: BILLING_MODE.PREPAID,
     hasCustomLimit: false,
+    // `한도` 칸의 숫자가 **좌석 요금**인지. true면 사람별 한도로 읽지 않는다.
+    limitIsSeatPrice: true,
     detailAxes: DETAIL_AXES.FULL,
   },
   {
@@ -128,6 +132,8 @@ var SUBSCRIPTIONS = [
     isSharedAccount: false,
     billingMode: BILLING_MODE.PREPAID,
     hasCustomLimit: false,
+    // `한도` 칸의 숫자가 **좌석 요금**인지. true면 사람별 한도로 읽지 않는다.
+    limitIsSeatPrice: true,
     detailAxes: DETAIL_AXES.FULL,
   },
   {
@@ -147,6 +153,8 @@ var SUBSCRIPTIONS = [
     isSharedAccount: false,
     billingMode: BILLING_MODE.PREPAID,
     hasCustomLimit: false,
+    // `한도` 칸의 숫자가 **좌석 요금**인지. true면 사람별 한도로 읽지 않는다.
+    limitIsSeatPrice: true,
     detailAxes: DETAIL_AXES.FULL,
   },
   {
@@ -166,6 +174,8 @@ var SUBSCRIPTIONS = [
     isSharedAccount: false,
     billingMode: BILLING_MODE.PREPAID,
     hasCustomLimit: false,
+    // `한도` 칸의 숫자가 **좌석 요금**인지. true면 사람별 한도로 읽지 않는다.
+    limitIsSeatPrice: true,
     detailAxes: DETAIL_AXES.FULL,
   },
   {
@@ -187,6 +197,8 @@ var SUBSCRIPTIONS = [
     // 실제로는 시트당 $33을 내므로 비용은 좌석 요금에서 나온다.
     billingMode: BILLING_MODE.PREPAID,
     hasCustomLimit: false,
+    // `한도` 칸의 숫자가 **좌석 요금**인지. true면 사람별 한도로 읽지 않는다.
+    limitIsSeatPrice: false,
     // OpenAI 내보내기가 계정별 금액만 준다 (Q-25). 2026-12-04 실측으로 확인.
     detailAxes: DETAIL_AXES.SPEND_ONLY,
   },
@@ -207,6 +219,8 @@ var SUBSCRIPTIONS = [
     isSharedAccount: true,
     billingMode: BILLING_MODE.PREPAID,
     hasCustomLimit: false,
+    // `한도` 칸의 숫자가 **좌석 요금**인지. true면 사람별 한도로 읽지 않는다.
+    limitIsSeatPrice: true,
     // 2026-12-07 실측: Business도 Enterprise와 **같은 OpenAI 내보내기 모양**이다
     // (`월 / Email / Credits / Estimated costs / Tokens / Lines of code`). 제품·모델·요청수가 없다.
     detailAxes: DETAIL_AXES.SPEND_ONLY,
@@ -228,6 +242,8 @@ var SUBSCRIPTIONS = [
     isSharedAccount: true,
     billingMode: BILLING_MODE.PREPAID,
     hasCustomLimit: false,
+    // `한도` 칸의 숫자가 **좌석 요금**인지. true면 사람별 한도로 읽지 않는다.
+    limitIsSeatPrice: true,
     // Business 프리미엄과 같은 탭을 쓴다. 같은 이유로 금액만 있다.
     detailAxes: DETAIL_AXES.SPEND_ONLY,
   },
@@ -483,4 +499,27 @@ function config_usageSheetForGroup(groupKey) {
     if (SUBSCRIPTIONS[i].groupKey === groupKey) return SUBSCRIPTIONS[i].usageSheet;
   }
   return '';
+}
+
+/**
+ * 그 구독의 `한도` 칸이 **좌석 요금인지** 알려준다.
+ *
+ * 결제 방식(`billingMode`)과 나누는 이유: 둘은 같은 질문이 아니다. ChatGPT Enterprise는
+ * 선결제지만 사람마다 **설정한도**가 따로 있고, Claude Team은 선결제이면서 그 칸이
+ * 좌석 요금($125)이다. 하나로 묶으면 ChatGPT Enterprise의 설정한도가 화면에서
+ * **설정된 적 없는 것처럼** 사라진다.
+ * @param {string} subscriptionKey 구독 키 또는 그룹 키
+ * @returns {boolean} 좌석 요금이면 true
+ */
+function config_limitIsSeatPrice(subscriptionKey) {
+  var sub = config_findSubscription(subscriptionKey);
+  if (sub) return sub.limitIsSeatPrice === true;
+
+  // 등급을 가리지 못한 사용량은 **그룹 키**로 들어온다. 그룹 안의 구독으로 판정한다.
+  for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
+    if (SUBSCRIPTIONS[i].groupKey === subscriptionKey) {
+      return SUBSCRIPTIONS[i].limitIsSeatPrice === true;
+    }
+  }
+  return false;
 }

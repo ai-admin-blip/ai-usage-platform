@@ -165,7 +165,7 @@ export function DashboardPage() {
           실청구는 **집계와 나란히 두지 않는다** (Q-9·Q-44). 같은 막대에 섞으면 둘 중
           어느 쪽이 계산에 쓰이는지 구분되지 않는다. 실청구는 표시 전용이다.
         */}
-        <Panel title="실청구 (수기 입력)" description="`_청구` 탭 · 어떤 계산에도 쓰지 않는다">
+        <Panel title="실청구">
           <DataState
             isLoading={data.summary.isLoading}
             error={data.summary.error}

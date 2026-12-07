@@ -34,7 +34,12 @@ export function KpiRow({ summary }: KpiRowProps) {
     도입률이 낮을 때 어느 쪽을 손봐야 하는지 알 수 없다.
   */
   const adoptionRate = calculateAdoptionRate(summary.activeUserCount, summary.seatAssignedTotal);
-  const hasSpareSeats = summary.seatTotal > summary.seatAssignedTotal;
+  /*
+    잔여석 = 계약 − 배정. **돈은 나가는데 아무에게도 안 준 좌석**이라
+    줄일지 더 나눠줄지를 정하는 자리다. 음수가 나올 수 있다 — 배정이 계약을
+    넘으면(초과 배정) 그것도 알아야 할 사실이라 0으로 접지 않는다.
+  */
+  const spareSeats = summary.seatTotal - summary.seatAssignedTotal;
 
   return (
     <div className="kpi-row">
@@ -71,15 +76,18 @@ export function KpiRow({ summary }: KpiRowProps) {
         hint="해당 월에 실제 사용 기록이 있는 인원"
       />
 
+      {/*
+        계약 좌석 대비 **배정** 좌석을 보여준다. 전에는 `사용 인원 / 배정`이었는데,
+        그러면 **계약한 좌석이 화면 어디에도 안 보였다** — 돈은 계약 좌석만큼 나간다.
+        사용 인원은 왼쪽 `활성 사용자` 카드가 이미 말해주고, 구독별 도입률은
+        아래 좌석 현황 표에 남아 있다. 세 숫자를 한 칸에 몰면 어느 것도 안 읽힌다.
+        잔여석을 **작게 밑에** 두는 이유는 그것이 주 지표가 아니라 조치 대상이기 때문이다.
+      */}
       <StatTile
         label="좌석 현황"
-        value={`${formatCount(summary.activeUserCount)} / ${formatCount(summary.seatAssignedTotal)}`}
-        secondary={`도입률 ${formatPercent(adoptionRate)}`}
-        hint={
-          hasSpareSeats
-            ? `배정 좌석 대비 사용 인원 · 계약 ${formatCount(summary.seatTotal, '석')} 중 ${formatCount(summary.seatTotal - summary.seatAssignedTotal, '석')} 미배정`
-            : '배정 좌석 대비 실제 사용 인원'
-        }
+        value={`${formatCount(summary.seatAssignedTotal)} / ${formatCount(summary.seatTotal)}`}
+        secondary={`잔여 ${formatCount(spareSeats, '석')}`}
+        hint={`계약 좌석 대비 배정 좌석 · 도입률 ${formatPercent(adoptionRate)}`}
       />
     </div>
   );

@@ -138,12 +138,18 @@ describe('UsageAnalysisPage', () => {
   });
 
   describe('한도 대비', () => {
-    it('한도를 넘으면 초과로 표시한다', async () => {
+    it('한도를 넘으면 금액 칸에 초과 표시를 단다', async () => {
+      // 비율 열은 없앤지만 기호는 남긴다 — 없으면 `검토 필요` 필터가 골라낸 행에
+      // 왜 골렸는지 흔적이 사라진다 (Q-43).
       renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('소현진');
 
-      // 3471.68 / 50 = 6943%
-      expect(screen.getByText(/6,943%/)).toBeInTheDocument();
+      // 기호가 같은 칸 안에 들어 있어 텍스트로 찾지 않는다. 그 사람의 행에서 금액 칸을 집는다.
+      const row = screen.getByText('소현진').closest('tr');
+      expect(row).not.toBeNull();
+      const spend = (row as HTMLElement).querySelector('.usage-table__spend');
+      expect(spend?.className).toContain('usage-table__limit--over');
+      expect(spend?.textContent).toContain('▲');
     });
 
     it('한도를 알 수 없으면 미상으로 두고 비율은 비운다', async () => {
@@ -208,28 +214,32 @@ describe('UsageAnalysisPage', () => {
     });
   });
 
-  describe('맞춤한도 열', () => {
-    it('Claude Enterprise에서는 맞춤한도·한도대비를 보여준다', async () => {
+  describe('설정한도 열', () => {
+    it('한도가 적혀 있으면 설정한도를 보여주고 비율 열은 없다', async () => {
       renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('소현진');
 
-      expect(screen.getByRole('columnheader', { name: /맞춤한도/ })).toBeInTheDocument();
-      expect(screen.getByRole('columnheader', { name: /한도대비/ })).toBeInTheDocument();
+      expect(screen.getByRole('columnheader', { name: /설정한도/ })).toBeInTheDocument();
+      expect(screen.queryByRole('columnheader', { name: /한도대비/ })).not.toBeInTheDocument();
     });
 
-    it('선결제 구독 탭에서는 두 열을 그리지 않는다', async () => {
-      // 선결제는 좌석 요금이 곧 금액이라 한도가 없다. 열을 남기면 전 행이 `—`가 된다.
+    it('한도가 적힐 줄이 없는 탭에서는 열을 그리지 않는다', async () => {
+      // 좌석 요금을 한도로 읽지 않는 구독은 전 행이 `—`가 돼 자리만 차지한다.
       const user = userEvent.setup();
       renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('소현진');
 
+      // 좌석 요금을 한도로 읽지 않는 구독은 서버가 한도를 **비워서** 보낸다.
+      vi.mocked(fetchDrilldown).mockResolvedValue({
+        ...RESULT,
+        people: PEOPLE.map((item) => ({ ...item, limitUsd: null })),
+      });
       await user.click(screen.getByRole('tab', { name: 'Claude Team' }));
 
       await waitFor(() => {
-        expect(screen.queryByRole('columnheader', { name: /맞춤한도/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('columnheader', { name: /설정한도/ })).not.toBeInTheDocument();
       });
-      expect(screen.queryByRole('columnheader', { name: /한도대비/ })).not.toBeInTheDocument();
-      // 금액 열은 남아 있어야 한다 — 숨기는 것은 한도 두 열뿐이다.
+      // 금액 열은 남아 있어야 한다 — 숨기는 것은 한도 열뿐이다.
       expect(screen.getByRole('columnheader', { name: /사용금액/ })).toBeInTheDocument();
     });
 
@@ -238,7 +248,7 @@ describe('UsageAnalysisPage', () => {
       renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('소현진');
 
-      await user.click(screen.getByRole('columnheader', { name: /맞춤한도/ }));
+      await user.click(screen.getByRole('columnheader', { name: /설정한도/ }));
       await user.click(screen.getByRole('tab', { name: 'Claude Team' }));
 
       // 기본 정렬(사용금액 내림차순)로 되돌아간다.
@@ -383,7 +393,7 @@ describe('UsageAnalysisPage', () => {
       renderWithProviders(<UsageAnalysisPage />);
       await screen.findByText('소현진');
 
-      await user.click(screen.getByRole('button', { name: /맞춤한도/ }));
+      await user.click(screen.getByRole('button', { name: /설정한도/ }));
 
       // 정렬 불가 열(제품 비중)은 aria-sort 속성 자체가 없어 null이다.
       // 'none'과 비교하면 그 열들까지 걸려 든다.
@@ -393,7 +403,7 @@ describe('UsageAnalysisPage', () => {
         return value === 'ascending' || value === 'descending';
       });
       expect(sorted).toHaveLength(1);
-      expect(sorted[0]?.textContent).toContain('맞춤한도');
+      expect(sorted[0]?.textContent).toContain('설정한도');
     });
 
     it('정렬해도 서버를 다시 때리지 않는다', async () => {

@@ -75,6 +75,15 @@ export function UsageAnalysisPage() {
   }, [drilldown.data, groupKey]);
 
   /*
+    `설정한도` 열은 **데이터로** 결정한다. 레지스트리 플래그(`hasCustomLimit`)로
+    가르면 ChatGPT Enterprise처럼 **선결제이면서 설정한도가 있는** 구독의 값이
+    화면에서 통째로 사라진다. 한도가 적혀 있는 행이 하나라도 있으면 그린다.
+    `hasCustomLimit`은 여전히 `검토 필요` 필터·한도 정렬을 가르는 데만 쓴다 —
+    둘은 같은 질문이 아니다.
+  */
+  const showLimit = useMemo(() => people.some((person) => person.limitUsd !== null), [people]);
+
+  /*
     숨긴 열로 정렬된 채 남지 않게 기준을 되돌린다.
     상태를 effect로 고치지 않고 **파생값으로 계산**하는 이유: effect로 setState를 하면
     한 프레임 동안 "안 보이는 열로 정렬된 표"가 그려지고, 탭을 되돌렸을 때 사용자가
@@ -200,7 +209,7 @@ export function UsageAnalysisPage() {
             subscriptionLabels={subscriptionLabels}
             sort={effectiveSort}
             onSort={(key: SortKey) => setSort((current) => toggleSort(current, key))}
-            hasCustomLimit={hasCustomLimit}
+            showLimit={showLimit}
           />
         </DataState>
       </Panel>

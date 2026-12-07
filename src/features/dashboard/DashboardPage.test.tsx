@@ -161,7 +161,9 @@ describe('DashboardPage', () => {
 
       expect(await screen.findByText('$18,298')).toBeInTheDocument();
       // 분모는 **배정** 좌석(551)이다. 계약 564석으로 나누면 미배정 13석이 분모에 섞인다.
-      expect(screen.getByText('333 / 551')).toBeInTheDocument();
+      expect(screen.getByText('551 / 564')).toBeInTheDocument();
+      // 잔여석은 줄일지 더 나눠줄지를 정하는 조치 대상이라 작게 함께 둔다.
+      expect(screen.getByText('잔여 13석')).toBeInTheDocument();
       // `333명`은 좌석 현황 표에도 나오므로 KPI 카드 안으로 좁혀 본다.
       const activeCard = screen.getByText('활성 사용자').closest('div');
       expect(activeCard).not.toBeNull();
@@ -172,14 +174,14 @@ describe('DashboardPage', () => {
       renderWithProviders(<DashboardPage />);
 
       // 333/551 = 60.4% — 분모가 계약(564)이 아니라 배정 좌석이다.
-      expect(await screen.findByText('도입률 60.4%')).toBeInTheDocument();
+      expect(await screen.findByText(/도입률 60\.4%/)).toBeInTheDocument();
     });
 
     it('한도 초과자 카드를 띄우지 않는다', async () => {
       // 선결제 구독에는 한도가 없어 전 구독 합산 초과자는 뜻이 없다.
       renderWithProviders(<DashboardPage />);
 
-      await screen.findByText('도입률 60.4%');
+      await screen.findByText(/도입률 60\.4%/);
       expect(screen.queryByText('한도 초과자')).not.toBeInTheDocument();
     });
 
@@ -334,7 +336,8 @@ describe('DashboardPage', () => {
       renderWithProviders(<DashboardPage />);
       await screen.findByText('$18,298');
 
-      expect(screen.getByText(/어떤 계산에도 쓰지 않는다/)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: '실청구' })).toBeInTheDocument();
+      expect(screen.queryByText(/수기 입력/)).not.toBeInTheDocument();
     });
   });
 

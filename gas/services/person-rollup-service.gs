@@ -82,11 +82,15 @@ function svc_buildPersonRollup(month) {
     var person = people[personKeys[p]];
     var employee = context.employees[person.email];
     /*
-      선결제 구독은 한도 칸을 **비운다.** 명부의 숫자는 한도가 아니라 좌석 요금이고,
-      그걸 한도 칸에 넣으면 사용액 = 한도가 되어 전원이 정확히 100%로 찍힌다.
-      "한도를 꽉 채워 쓴 사람"과 구분되지 않는다.
+      한도 칸을 비우는 기준은 "선결제인가"가 아니라
+      **그 숫자가 좌석 요금인가**다 (2026-12-07 수정).
+      Claude Team·ChatGPT Business는 명부의 숫자가 좌석 요금($125·$25)이라
+      한도 칸에 넣으면 사용액 = 한도가 돼 **전원이 정확히 100%**로 찍힌다.
+      반면 ChatGPT Enterprise는 사람마다 설정한도가 따로 있어(명부 블록),
+      비워 두면 화면에서 **설정된 값이 없는 것처럼** 보인다.
+      결제 방식과 한도의 유무는 같은 질문이 아니라 레지스트리가 따로 말해야 한다.
     */
-    var limitUsd = svc_isPrepaidKey(person.subscriptionKey)
+    var limitUsd = config_limitIsSeatPrice(person.subscriptionKey)
       ? null
       : svc_resolvePersonLimitUsd_(employee, person.subscriptionKey, apiConfig);
 

@@ -22,12 +22,13 @@ type UsageTableProps = {
   /** 머리글을 눌렀을 때 호출 */
   readonly onSort: (key: SortKey) => void;
   /**
-   * 맞춤한도를 쓰는 구독인지.
+   * `설정한도` 열을 그릴지.
    *
-   * `false`면 `맞춤한도`·`한도대비` 두 열을 **아예 그리지 않는다.** 선결제 구독은 좌석
-   * 요금이 곧 금액이라 한도가 없고, 열을 남기면 전 행이 `—`로 채워져 자리만 차지한다.
+   * 레지스트리 플래그가 아니라 **데이터로** 정한다 — 한도가 적혀 있는 행이
+   * 하나라도 있으면 그린다. 구독을 코드에 박아두면 새 구독이 한도를 갖게 됐을 때
+   * 화면만 조용히 비어 보인다.
    */
-  readonly hasCustomLimit: boolean;
+  readonly showLimit: boolean;
 };
 
 /**
@@ -73,7 +74,7 @@ function toHeatStyle(share: number | null): { backgroundColor?: string } {
  * @param props.subscriptionLabels 구독키 → 표시 이름
  * @param props.sort 현재 정렬 상태
  * @param props.onSort 머리글 클릭 콜백
- * @param props.hasCustomLimit 맞춤한도 열을 그릴지
+ * @param props.showLimit `설정한도` 열을 그릴지
  * @returns 표 엘리먼트
  */
 export function UsageTable({
@@ -81,13 +82,13 @@ export function UsageTable({
   subscriptionLabels,
   sort,
   onSort,
-  hasCustomLimit,
+  showLimit,
 }: UsageTableProps) {
   const { formatMoney } = useCurrency();
   const totals = summarizePeople(people);
   // 합계 행의 colSpan은 열을 숨기면 같이 줄어야 한다. 안 줄이면 합계가 한 칸씩 밀린다.
-  const noteSpan = hasCustomLimit ? 3 : 2;
-  const tailSpan = (hasCustomLimit ? 2 : 1) + PRODUCT_COLUMN_DEFS.length;
+  const noteSpan = showLimit ? 3 : 2;
+  const tailSpan = 1 + PRODUCT_COLUMN_DEFS.length;
 
   return (
     <div className="usage-table__scroll">
@@ -113,12 +114,12 @@ export function UsageTable({
             />
             <SortableHeader sortKey="position" sort={sort} onSort={onSort} label="직급" />
             <SortableHeader sortKey="subscriptionKey" sort={sort} onSort={onSort} label="사용 AI" />
-            {hasCustomLimit && (
+            {showLimit && (
               <SortableHeader
                 sortKey="limitUsd"
                 sort={sort}
                 onSort={onSort}
-                label="맞춤한도"
+                label="설정한도"
                 isNumeric
               />
             )}
@@ -129,15 +130,6 @@ export function UsageTable({
               label="사용금액"
               isNumeric
             />
-            {hasCustomLimit && (
-              <SortableHeader
-                sortKey="limitRatio"
-                sort={sort}
-                onSort={onSort}
-                label="한도대비"
-                isNumeric
-              />
-            )}
             <SortableHeader
               sortKey="changeRatio"
               sort={sort}
@@ -184,26 +176,26 @@ export function UsageTable({
                     </span>
                   )}
                 </td>
-                {hasCustomLimit && (
+                {showLimit && (
                   <td className="usage-table__num">
                     {usage.state === 'unassigned' ? '미상' : formatMoney(usage.limitUsd)}
                   </td>
                 )}
-                <td className="usage-table__num usage-table__spend">
+                {/*
+                  한도 대비 비율 열은 없앤지만 **기호는 남긴다.** 그렇지 않으면
+                  `검토 필요` 필터가 골라낸 행이 **왜 골랐는지 화면에 아무 흔적도 없다** (Q-43).
+                  금액 칸에 붙이는 이유: 판정의 대상이 그 사람의 사용금액이기 때문이다.
+                  색만으로 알리지 않는다 — 색각 이상·흑백 인쇄에서도 읽히게 기호를 함께 둔다.
+                  초과(▲)와 검토 필요(△)를 다른 기호로 둔 이유: 초과는 이미 넘은 것이고
+                  검토 필요는 아직 안 넘었다 — 급한 쪽을 골라낼 수 있어야 한다.
+                */}
+                <td
+                  className={`usage-table__num usage-table__spend usage-table__limit--${usage.state}`}
+                >
+                  {usage.state === 'over' && <span aria-hidden="true">▲ </span>}
+                  {usage.state === 'review' && <span aria-hidden="true">△ </span>}
                   {formatMoney(person.spendUsd)}
                 </td>
-                {hasCustomLimit && (
-                  <td className={`usage-table__num usage-table__limit--${usage.state}`}>
-                    {/*
-                      색만으로 알리지 않는다. 기호를 함께 둔다 (색각 이상·흑백 인쇄).
-                      초과(▲)와 검토 필요(△)를 **다른 기호**로 둔 이유: 둘은 해야 할 일이
-                      다르다. 초과는 이미 넘은 것이고, 검토 필요는 아직 안 넘었다 (Q-43).
-                    */}
-                    {usage.state === 'over' && <span aria-hidden="true">▲ </span>}
-                    {usage.state === 'review' && <span aria-hidden="true">△ </span>}
-                    {usage.ratio === null ? NOT_AVAILABLE : formatPercent(usage.ratio, 0)}
-                  </td>
-                )}
                 <td className={`usage-table__num usage-table__change--${changeDisplay.direction}`}>
                   {changeDisplay.text}
                 </td>
