@@ -35,7 +35,63 @@ function debug_inspectRollupCoverage(month) {
   }
 
   debug_printTabCoverage_(person);
+  Logger.log('');
+  debug_printMonthCoverage_();
   Logger.log('— 끝 —');
+}
+
+/**
+ * **탭별로 어느 달이 비는지** 찍는다.
+ *
+ * 한 달만 보면 못 찾는 것이 있다: 그 달은 멀정한데 **다른 달이 통째로 비어
+ * 있는** 경우다. 화면에서는 월을 바꾸지 않는 한 드러나지 않아,
+ * "월별로 집계가 안 된다"는 말의 정체가 여기일 수 있다.
+ *
+ * 사용량 탭의 월과 개인 집계의 월을 **나란히** 둔다 — 로우데이터가 없는
+ * 달과 로우데이터는 있는데 집계가 안 된 달은 할 일이 전혀 다르다.
+ * @returns {void}
+ */
+function debug_printMonthCoverage_() {
+  Logger.log('■ 달별 커버리지 (로우 → 개인 집계)');
+
+  var months = repo_listUsageMonths();
+  if (months.length === 0) {
+    Logger.log('  사용량 탭에 월이 하나도 없습니다.');
+    return;
+  }
+
+  var groups = config_listGroups();
+  var sheets = config_listUsageSheets();
+
+  for (var g = 0; g < groups.length; g++) {
+    var keys = {};
+    var list = config_keysForGroup(groups[g].groupKey);
+    for (var k = 0; k < list.length; k++) keys[list[k]] = true;
+
+    var sheetName = config_usageSheetForGroup(groups[g].groupKey);
+    var parts = [];
+
+    for (var m = 0; m < months.length; m++) {
+      var rawCount = 0;
+      try {
+        rawCount = repo_readUsageSheet(sheetName, months[m]).length;
+      } catch (error) {
+        rawCount = -1; // 못 읽음. 0과 구분한다 — 둘은 할 일이 다르다.
+      }
+      var rollupCount = debug_countByKey_(repo_readPersonRollup({ month: months[m] }), keys);
+      parts.push(
+        months[m].substring(5) + ':' + (rawCount < 0 ? 'X' : rawCount) + '→' + rollupCount,
+      );
+    }
+
+    Logger.log('  ' + groups[g].label);
+    Logger.log('     ' + parts.join('  '));
+  }
+
+  Logger.log('  (월:로우→개인 · `X`는 탭을 못 읽은 것)');
+  if (sheets.length !== groups.length) {
+    Logger.log('  ※ 구독 그룹 ' + groups.length + '개 / 사용량 탭 ' + sheets.length + '개');
+  }
 }
 
 /**
