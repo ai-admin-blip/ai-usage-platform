@@ -12,7 +12,7 @@ Claude Code가 이 저장소에서 작업할 때 **항상 먼저 읽는 규칙 �
 npm ci                 # 의존성 (node 24 · npm 11)
 npm run verify         # lint + format:check + typecheck + test + gas:check  ← 커밋 전 필수
 npm run dev            # 로컬 개발 서버
-npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙여넣을 한 덩어리)
+npm run gas:bundle     # gas/*.gs 44개 → dist/gas-bundle.gs (편집기에 붙여넣을 한 덩어리)
 ```
 
 | 알아야 할 것       | 어디서 확인                                                                                                 |
@@ -56,13 +56,13 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
 
 ### 관리 대상 구독 (4종 + 자회사 1)
 
-| 키                     | 구독                                 | 좌석 | 1인 한도   | 수집           |
-| ---------------------- | ------------------------------------ | ---- | ---------- | -------------- |
-| `claude-ent`           | Claude Enterprise                    | 420  | $50        | API            |
-| `claude-team`          | Claude Team Premium                  | 20   | $125       | API(검증 필요) |
-| `claude-team-teammint` | Claude Team Premium (팀민트, 자회사) | -    | $125       | 키 미발급      |
-| `chatgpt-ent`          | ChatGPT Enterprise                   | 50   | 시트당 $33 | 미검증         |
-| `chatgpt-biz`          | ChatGPT Business                     | 30   | 시트당 $25 | 미검증         |
+| 키                     | 구독                                 | 좌석 | 1인 한도   | 수집                                             |
+| ---------------------- | ------------------------------------ | ---- | ---------- | ------------------------------------------------ |
+| `claude-ent`           | Claude Enterprise                    | 420  | $50        | ✅ **API 실호출 검증** (멤버·한도·좌석·라이선스) |
+| `claude-team`          | Claude Team Premium                  | 20   | $125       | ⬜ 키 미등록 (속성만 넣으면 동작)                |
+| `claude-team-teammint` | Claude Team Premium (팀민트, 자회사) | -    | $125       | ⬜ 키 미등록                                     |
+| `chatgpt-ent`          | ChatGPT Enterprise                   | 50   | 시트당 $33 | ⬜ 엔드포인트 미확인 (Q-36)                      |
+| `chatgpt-biz`          | ChatGPT Business                     | 30   | 시트당 $25 | ⬜ 엔드포인트 미확인 (Q-36)                      |
 
 > 좌석/한도 수치는 `API연동` 탭 기준이며 변동된다. **코드에 하드코딩하지 않는다.**
 
@@ -127,7 +127,7 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
 │  ├─ services/              # 유스케이스
 │  └─ lib/                   # 공용 유틸
 └─ src/                      # React SPA
-   ├─ features/              # auth, shell, dashboard, usage, currency (구현) / limits, licenses, exports, me (예정)
+   ├─ features/              # auth shell dashboard usage currency licenses accounts audit (구현) / limits exports me (예정)
    ├─ components/            # 도메인 지식 없는 범용 UI
    ├─ hooks/
    ├─ api/                   # GAS 호출 래퍼
@@ -262,18 +262,18 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
 
 ## 8. 진행 상태
 
-| 스텝 | 내용                                               | 상태                              |
-| ---- | -------------------------------------------------- | --------------------------------- |
-| 1    | 설계 (아키텍처·시트 구조·로드맵)                   | ✅ 완료                           |
-| 2    | 저장소 골격 + 툴체인 (Vite·clasp·CI)               | ✅ 완료 (Pages 배포 검증까지)     |
-| 3    | 시트 접근 계층 + 스키마 정리                       | ✅ 완료 (실행 검증까지)           |
-| 4    | 인증·권한 (자체 로그인, 세션, RBAC)                | ✅ 완료 (실행 검증까지)           |
-| 5    | 수집 파이프라인 (Provider 어댑터 + 트리거)         | ⏸ 보류 (환율만 연동 완료)         |
-| 6    | 집계 엔진 + 사전 집계 탭                           | 🟢 코드 완료 (요약 탭 자동기록 X) |
-| 7    | 관리자 대시보드 UI (차트·드릴다운)                 | 🟢 대시보드·사용량 분석 완료      |
-| 8    | 관리자 액션 (한도 증감, 권한 부여/해제, 감사 로그) | ⬜                                |
-| 9    | 내보내기 (CSV / PDF / 시트)                        | ⬜                                |
-| 10   | 임직원 포털 + 문서·배포·운영 런북                  | ⬜                                |
+| 스텝 | 내용                                               | 상태                                   |
+| ---- | -------------------------------------------------- | -------------------------------------- |
+| 1    | 설계 (아키텍처·시트 구조·로드맵)                   | ✅ 완료                                |
+| 2    | 저장소 골격 + 툴체인 (Vite·clasp·CI)               | ✅ 완료 (Pages 배포 검증까지)          |
+| 3    | 시트 접근 계층 + 스키마 정리                       | ✅ 완료 (실행 검증까지)                |
+| 4    | 인증·권한 (자체 로그인, 세션, RBAC)                | ✅ 완료 (실행 검증까지)                |
+| 5    | 수집 파이프라인 (Provider 어댑터 + 트리거)         | 🟢 Claude Ent 연동 완료, 로우데이터 ⬜ |
+| 6    | 집계 엔진 + 사전 집계 탭                           | 🟢 코드 완료 (요약 탭 자동기록 X)      |
+| 7    | 관리자 대시보드 UI (차트·드릴다운)                 | ✅ 완료                                |
+| 8    | 관리자 액션 (한도 증감, 권한 부여/해제, 감사 로그) | 🟢 라이선스·계정·감사 로그 완료        |
+| 9    | 내보내기 (CSV / PDF / 시트)                        | ⬜                                     |
+| 10   | 임직원 포털 + 문서·배포·운영 런북                  | ⬜                                     |
 
 ### 확정된 결정
 
@@ -598,13 +598,13 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
 
 ### 9.2 배포 상태
 
-| 레이어        | 상태                                                               |
-| ------------- | ------------------------------------------------------------------ |
-| GitHub 저장소 | `ai-admin-blip/ai-usage-platform` (public, 커밋 작성자 `ai-admin`) |
-| GitHub Pages  | ✅ https://ai-admin-blip.github.io/ai-usage-platform/              |
-| GAS 웹앱      | 액세스 **모든 사용자** · 실행 **나** · 페퍼 설정 완료              |
-| 스크립트 속성 | `PASSWORD_PEPPER` ✅ · `KOREAEXIM_API_KEY` ✅                      |
-| 환율 API      | ✅ **검증 완료** — USD 1,333.7 수신 (`oapi.koreaexim.go.kr`)       |
+| 레이어        | 상태                                                                                                              |
+| ------------- | ----------------------------------------------------------------------------------------------------------------- |
+| GitHub 저장소 | `ai-admin-blip/ai-usage-platform` (public, 커밋 작성자 `ai-admin`)                                                |
+| GitHub Pages  | ✅ https://ai-admin-blip.github.io/ai-usage-platform/                                                             |
+| GAS 웹앱      | 액세스 **모든 사용자** · 실행 **나** · 페퍼 설정 완료                                                             |
+| 스크립트 속성 | `PASSWORD_PEPPER` ✅ · `KOREAEXIM_API_KEY` ✅ · `CLAUDE_ENT_ADMIN_KEY` ✅ · `CHAT_ENT_ADMIN_KEY` ✅ (Team 2개 ⬜) |
+| 환율 API      | ✅ **검증 완료** — USD 1,333.7 수신 (`oapi.koreaexim.go.kr`)                                                      |
 
 > ⚠️ **GAS는 "붙여넣기 ≠ 배포"다.** 코드를 고칠 때마다 `APP_VERSION`을 올리고 `ping`의
 > version으로 배포본 세대를 확인한다. 이걸 빠뜨려 "비밀번호가 틀렸다"·"서버 응답이
@@ -661,7 +661,7 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
 | 6    | `debug_verifyAdminApi()`                 | ✅ 2026-12-04 — 멤버·한도 둘 다 조회됨 (399건, 403 없음)                 |
 | 7    | **`debug_previewLimitSync()`**           | 한도 동기화가 **무엇을 바꿀지** (쓰지 않는다)                            |
 | 8    | `debug_syncLimits()`                     | 7번을 보고 나서. 명부 342칸을 채운다 · 감사 로그에 남는다                |
-| 9    | `debug_installLimitSyncTrigger()`        | 매일 05:00 자동 동기화                                                   |
+| 9    | `debug_installLimitSyncTrigger()`        | 매일 **09:00** 자동 동기화 (Q-42)                                        |
 | 10   | **`debug_previewSeatSync()`**            | 할당 좌석 = 멤버 + 대기 초대. **도입률의 분모**다 (Q-38)                 |
 | 11   | `debug_syncSeats()`                      | `API연동`의 `할당시트수`를 고친다                                        |
 | 12   | **`debug_inspectResignedLicenses()`**    | 퇴사자 중 라이선스가 살아 있는 사람 (읽기 전용)                          |
@@ -687,29 +687,28 @@ npm run gas:bundle     # gas/*.gs 31개 → dist/gas-bundle.gs (편집기에 붙
 > `API연동`의 수기 셀만 읽었다. 그 셀이 비어 `(없음)`으로 찍혔을 뿐, 화면 환율은 멀쩡했을
 > 수 있다. 0.9.2에서 두 경로를 합쳤으므로 **재배포 후 로그가 출처까지 말해준다.**
 
-#### (3) 🔴 보안 — API 키가 다시 시트 셀에 들어왔다 (2026-12-04 2차)
+#### (3) ✅ 보안 — 키를 속성으로 옮겼다 (2026-12-04 해소)
 
-키를 재발급해 `API연동` 7행(B·D·F·H·J)에 넣었다. **§5.1 위반이다.** 같은 이유로
-12-04 오전에 비웠던 자리이고, 이번은 **Admin 키**라 더 위험하다 — 라이선스 부여·해제와
-한도 변경 권한을 가진다. 시트는 총무팀이 돌려 보고, 공유 설정이 한 번만
-"링크가 있는 모든 사용자"로 바뀌면 그 키로 전사 구독을 조작할 수 있다.
+12-04에 키를 재발급해 `API연동` 7행에 넣었던 것을 **스크립트 속성으로 옮기고 셀을 비웠다.**
+코드는 그 셀을 읽지 않으므로(키는 속성에서만 읽는다 — §5.1) 기능 영향은 없다.
 
-**할 일**
+| 구독 그룹            | 속성 이름                        | 상태                         |
+| -------------------- | -------------------------------- | ---------------------------- |
+| Claude Enterprise    | `CLAUDE_ENT_ADMIN_KEY`           | ✅ 등록 (재발급본)           |
+| ChatGPT Enterprise   | `CHAT_ENT_ADMIN_KEY`             | ✅ 등록 — **폐기하지 말 것** |
+| Claude Team          | `CLAUDE_TEAM_ADMIN_KEY`          | ⬜ 미등록                    |
+| Claude Team (팀민트) | `CLAUDE_TEAM_TEAMMINT_ADMIN_KEY` | ⬜ 미등록                    |
 
-1. 아래 이름으로 **스크립트 속성**에 넣는다 (프로젝트 설정 → 스크립트 속성)
+> **`CHAT_ENT_ADMIN_KEY`를 남겨 둔 이유** (Q-36으로 정정): Q-32에서 "ChatGPT는 API로
+> 할 수 있는 게 없다"고 적었던 것이 **너무 단정했다.** 워크스페이스 범위 Admin 키로
+> 좌석·역할·멤버십을 바꿀 수 있다고 릴리스 노트에 적혀 있다. 엔드포인트 레퍼런스를
+> 못 찾아 구현만 보류한 상태다 (V-15).
 
-   | 구독 그룹            | 속성 이름                          | `API연동` 셀 |
-   | -------------------- | ---------------------------------- | ------------ |
-   | Claude Enterprise    | `CLAUDE_ENT_ADMIN_KEY`             | B7           |
-   | Claude Team          | `CLAUDE_TEAM_ADMIN_KEY`            | D7           |
-   | Claude Team (팀민트) | `CLAUDE_TEAM_TEAMMINT_ADMIN_KEY`   | F7           |
-   | ChatGPT 2종          | — (Q-32: API로 할 수 있는 게 없다) | H7·J7        |
+⚠️ **셀을 지워도 시트 버전 기록에는 남는다.** Claude Ent 키는 재발급했으므로 괜찮지만,
+`CHAT_ENT_ADMIN_KEY`가 셀에 들어갔던 적이 있다면 쓰기 전에 재발급하는 편이 안전하다.
 
-2. **셀을 비운다.** 코드는 이 셀을 읽지 않으므로 기능 영향이 없다.
-3. **재발급을 권한다.** 셀을 지워도 **시트 버전 기록에 남는다.**
-
-> ChatGPT 키 2개는 둘 자리가 없다 — Q-32대로 좌석 관리 API가 없어 코드가 쓸 데가 없다.
-> 보관할 이유가 없으면 **폐기**하는 쪽이 노출면을 줄인다.
+Claude Team 2개는 속성만 넣으면 **코드 변경 없이** 바로 동작한다 —
+`debug_verifyAdminApi()`가 지금은 "속성이 없습니다"로 건너뛴다.
 
 #### (4) ⚠️ 계약 좌석수와 명부 좌석이 어긋난다 (2026-12-04 실측)
 
@@ -809,13 +808,13 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
 
 ### 9.7 자동화 현황
 
-| 트리거                        | 주기           | 하는 일                                          |
-| ----------------------------- | -------------- | ------------------------------------------------ |
-| `trigger_refreshRollups`      | 매일 04:00 KST | 빠진 달 메우기 + 당월·전월 재집계                |
-| `trigger_collectExchangeRate` | 매달 1일 10:00 | 그 달 환율 수집 (주말이면 직전 영업일 역산)      |
-| `trigger_syncClaudeEntLimits` | 매일 05:00 KST | Claude Ent 1인 한도를 API에서 명부로 반영 (Q-37) |
+| 트리거                        | 주기           | 하는 일                                                       |
+| ----------------------------- | -------------- | ------------------------------------------------------------- |
+| `trigger_refreshRollups`      | 매일 04:00 KST | 빠진 달 메우기 + 당월·전월 재집계                             |
+| `trigger_collectExchangeRate` | 매달 1일 10:00 | 그 달 환율 수집 (주말이면 직전 영업일 역산)                   |
+| `trigger_syncClaudeEntLimits` | 매일 09:00 KST | Claude Ent 한도·라이선스 칸을 API에서 명부로 반영 (Q-37·Q-42) |
 
-둘 다 **실패를 `_감사로그`에 남긴다.** 트리거는 아무도 보고 있지 않아 그 기록이 유일한
+셋 다 **실패를 `_감사로그`에 남긴다.** 트리거는 아무도 보고 있지 않아 그 기록이 유일한
 단서다. 업무 시간이 아니라 새벽에 도는 이유는 6분짜리 실행이 조회와 겹치면 느려지기 때문.
 
 **수기 데이터를 즉시 반영하려면** 사용량 분석 화면의 **`재집계` 버튼**을 쓴다. 선택한
@@ -883,26 +882,27 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
 
 ## 10. 구현 지도 (2026-12-04 현재 — **있는 것을 다시 만들지 않기 위한 절**)
 
-### 10.1 서버 액션 43개 (`gas/main.gs`의 `ROUTES`)
+### 10.1 서버 액션 42개 (`gas/main.gs`의 `ROUTES`)
 
 라우트에 `access`를 안 적으면 **기본이 관리자 전용**이다. 아래 구분이 그 결과다.
 
-| 범위                 | 액션                                                                                                                               |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| 공개                 | `ping` `login`                                                                                                                     |
-| 로그인한 모든 사용자 | `logout` `me` `changePassword` `myUsage`                                                                                           |
-| 관리자 — 점검·설정   | `verifySheets` `setupAutoSheets` `checkOrgMapping` `listOrgMapping` `recentAudit` **`resignedInActive`** **`cleanupActiveRoster`** |
-| 관리자 — 계정        | `listAccounts` `createAccount` `resetPassword` `setAccountRole` `unlockAccount` `provisionEmployeeAccounts`                        |
-| 관리자 — 조회        | `usageSummary` `spendByDivision` `spendBySubscription` `spendByModel` `spendByProduct` `spendTrend` `drilldown`                    |
-| 관리자 — 집계        | `rebuildRollups` `refreshMonth` `repairRollups` `rollupGaps` `rebuildAllRollups`                                                   |
-| 관리자 — 환율        | `exchangeRate` `collectExchangeRate` `backfillExchangeRates`                                                                       |
-| 관리자 — API 연동    | `syncClaudeEntLimits` `syncClaudeEntSeats` `resignedWithLicense` 🔴 `revokeResignedLicenses` 🔴 `revokeLicense` `grantLicense`     |
+| 범위                 | 액션                                                                                                                                                                           |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 공개                 | `ping` `login`                                                                                                                                                                 |
+| 로그인한 모든 사용자 | `logout` `me` `changePassword` `myUsage`                                                                                                                                       |
+| 관리자 — 점검·설정   | `verifySheets` `setupAutoSheets` `checkOrgMapping` `listOrgMapping` `recentAudit` **`resignedInActive`** **`cleanupActiveRoster`**                                             |
+| 관리자 — 계정        | `listAccounts` `createAccount` `resetPassword` `setAccountRole` `unlockAccount` `provisionEmployeeAccounts`                                                                    |
+| 관리자 — 조회        | `usageSummary` `spendByDivision` `spendBySubscription` `spendByModel` `spendByProduct` `spendTrend` `drilldown`                                                                |
+| 관리자 — 집계        | `rebuildRollups` `refreshMonth` `repairRollups` `rollupGaps` `rebuildAllRollups`                                                                                               |
+| 관리자 — 환율        | `exchangeRate` `collectExchangeRate` `backfillExchangeRates`                                                                                                                   |
+| 관리자 — API 연동    | `syncClaudeEntLimits` `syncClaudeEntSeats` `resignedWithLicense` `licenseCandidates` 🔴 `applyLicenseChanges` 🔴 `revokeResignedLicenses` 🔴 `revokeLicense` 🔴 `grantLicense` |
 
-**화면이 아직 안 쓰는 액션**: `listAccounts` `createAccount` `resetPassword` `setAccountRole`
-`unlockAccount` `provisionEmployeeAccounts` `listOrgMapping` `recentAudit` `myUsage`
-→ **스텝 8·10은 백엔드가 이미 있고 화면만 없다.** 서버부터 쓰지 말고 라우트를 먼저 확인할 것.
+**화면이 아직 안 쓰는 액션 19개** (2026-12-07 실측): 점검·설정 5개(`verifySheets`
+`setupAutoSheets` `checkOrgMapping` `listOrgMapping` `provisionEmployeeAccounts`), 명부 정리 2개,
+API 연동 6개, 집계 4개, 환율 2개. 전부 **편집기 `debug_*`가 대신 부르고 있다.**
+→ 조직 매핑·한도 관리 화면은 **백엔드가 이미 있고 화면만 없다.** 서버부터 쓰지 말 것.
 
-### 10.2 편집기에서 사람이 직접 부르는 진입점 (`debug_*` 38개)
+### 10.2 편집기에서 사람이 직접 부르는 진입점 (`debug_*` 40개)
 
 `npm run gas:bundle` 결과를 붙여넣고 **재배포한 뒤** 편집기 드롭다운에서 고른다.
 
@@ -928,7 +928,7 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
 | 화면            | 파일                      | 상태                                |
 | --------------- | ------------------------- | ----------------------------------- |
 | 로그인·강제변경 | `src/features/auth/`      | ✅ 실제 로그인까지 검증             |
-| 대시보드        | `src/features/dashboard/` | ✅ KPI·추이·구성·구독 미터          |
+| 대시보드        | `src/features/dashboard/` | ✅ KPI·추이·구성·좌석·실청구        |
 | 사용량 분석     | `src/features/usage/`     | ✅ 필터·정렬·재집계                 |
 | 통화 토글       | `src/features/currency/`  | ✅ USD/KRW 전환 (상단 고정)         |
 | 셸·좌측 네비    | `src/features/shell/`     | ✅ 검정 네비, 메뉴는 `nav-items.ts` |
