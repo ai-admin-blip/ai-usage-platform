@@ -53,6 +53,9 @@ function debug_verifyAnalyticsApi(month) {
   // 한쪽만 골라 돌리게 되고, 그러면 두 로그가 거의 같아 무엇을 돌렸는지 헷갈린다.
   // 둘 다 읽기 전용이라 한 번에 도는 데 위험이 없다.
   Logger.log('');
+  // 사용량 조회가 방금 여러 페이지를 끌어왔다. 바로 금액을 부르면
+  // **우리가 우리 한도를 때린다** — 직전 실행에서 429가 난 자리다.
+  Utilities.sleep(3000);
   debug_verifyAnalyticsCost(target);
 }
 
@@ -208,12 +211,16 @@ function debug_verifyAnalyticsCost(month) {
       continue;
     }
 
-    // 넓은 조합부터 간다. 좁은 것이 되면 넓은 것은 당연히 되므로,
-    // **가장 좁은 것 중 성공한 것**이 수집기가 쓸 조합이다.
-    debug_probeCostCombo_(groupKey, range, ['actor', 'product', 'model']);
-    debug_probeCostCombo_(groupKey, range, ['actor', 'product']);
-    debug_probeCostCombo_(groupKey, range, ['actor']);
-    debug_probeCostCombo_(groupKey, range, []);
+    /*
+      **가장 잘게 쪼개는 조합부터** 두드리고, 되면 거기서 멈춘다.
+      사용량 탭의 한 행이 `이메일 × product × model`이라 그게 되면
+      더 볼 것이 없다. 네 개를 항상 다 부르면 **한도를 스스로 때린다** —
+      직전 실행에서 429가 난 자리다.
+    */
+    var combos = [['actor', 'product', 'model'], ['actor', 'product'], ['actor'], []];
+    for (var c = 0; c < combos.length; c++) {
+      if (debug_probeCostCombo_(groupKey, range, combos[c])) break;
+    }
     Logger.log('');
   }
 
@@ -227,7 +234,7 @@ function debug_verifyAnalyticsCost(month) {
  * @param {string} groupKey 구독 그룹 키
  * @param {{startIso: string, endIso: string}} range 조회 범위
  * @param {string[]} groupBy 묶음 축
- * @returns {void}
+ * @returns {boolean} 더 이상 시도할 필요가 없으면 true
  */
 function debug_probeCostCombo_(groupKey, range, groupBy) {
   var label = groupBy.length === 0 ? '(묶음 없음)' : groupBy.join(' + ');
@@ -241,11 +248,13 @@ function debug_probeCostCombo_(groupKey, range, groupBy) {
 
   if (!result.ok) {
     Logger.log('  ❌ ' + label + ' — ' + result.reason);
-    return;
+    // 400만 "이 축은 안 된다"는 뜻이다. 429·403은 축과 무관하므로
+    // 더 좁은 조합으로 내려가는 것이 의미가 없다 — 거기서 멈춘다.
+    return result.status !== 400;
   }
 
   Logger.log('  ✅ ' + label + ' — ' + result.rows.length + '행');
-  if (result.rows.length === 0) return;
+  if (result.rows.length === 0) return true;
 
   // 금액 칸의 **이름과 단위**가 핵심이다. 센트인지 달러인지 틀리면 100배 어긋난다
   // (한도 API가 최소 단위 문자열을 쓴다 — Q-33).
@@ -258,6 +267,7 @@ function debug_probeCostCombo_(groupKey, range, groupBy) {
     }
   }
   Logger.log('     값 칸: ' + valueKeys.join(' · '));
+  return true;
 }
 
 /**
@@ -315,8 +325,14 @@ function debug_probeKstBoundary_(month) {
   Logger.log('  범위: ' + kstStart + ' ~ ' + kstEnd);
   if (result.ok) {
     Logger.log('  ✅ 받습니다 — ' + result.rows.length + '행. KST 월 경계로 모을 수 있습니다.');
-  } else {
+  } else if (result.status === 400) {
     Logger.log('  ❌ 거부 — ' + result.reason);
     Logger.log('     → 버킷이 UTC 자정에만 맞습니다. 집계가 "UTC 기준"임을 밝혀야 합니다.');
+  } else {
+    // **429·403으로는 결론을 내지 않는다.** 직전 실행에서 429를 받고도
+    // "UTC 자정에만 맞는다"고 단정해 **거짓 실패 신호**를 만들었다 (§9.8).
+    // 모르는 것을 모른다고 말해야 다시 돌려보게 된다.
+    Logger.log('  ⚠ 판정 불가 — ' + result.reason);
+    Logger.log('     → 축의 문제가 아니라 호출 자체가 막혔습니다. 다시 돌려야 알 수 있습니다.');
   }
 }

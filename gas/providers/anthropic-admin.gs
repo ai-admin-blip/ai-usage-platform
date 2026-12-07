@@ -474,9 +474,7 @@ function provider_callAnalyticsOnce_(groupKey, query, useBracket) {
 
   while (pages < 20) {
     var path = base + (page === '' ? '' : '&page=' + encodeURIComponent(page));
-    var result = provider_callAnthropicAdmin_(groupKey, 'get', path, null, {
-      'anthropic-beta': ANTHROPIC_ANALYTICS_BETA,
-    });
+    var result = provider_retryOn429_(groupKey, path);
     pages++;
     if (!result.ok) {
       return {
@@ -508,4 +506,38 @@ function provider_callAnalyticsOnce_(groupKey, query, useBracket) {
   }
 
   return { ok: true, rows: rows, reason: '', status: 200, refreshedAt: refreshedAt };
+}
+
+/** 429를 만났을 때 기다리는 시간(밀리초). 뒤로 갈수록 길어진다. */
+var ANALYTICS_RETRY_WAITS_MS = [2000, 5000, 12000];
+
+/**
+ * Analytics를 호출하되 **429면 기다렸다 다시 건다.**
+ *
+ * 이 API는 한 달치가 여러 페이지로 오고(2026-11 기준 5,218행 · 6페이지), 묶음 축을
+ * 바꿔 가며 몇 번 더 부르면 **스스로 한도를 때린다.** 그때 429를 그냥 실패로 돌리면
+ * "권한이 없다"·"엔드포인트가 없다"와 구분되지 않아 **없는 결론을 내리게 된다.**
+ *
+ * 기다리는 시간을 늘려 가는 이유: 같은 간격으로 다시 걸면 한도가 풀리기 전에
+ * 재시도를 다 써 버린다. 총 19초라 6분 제한 안에서 안전하다.
+ * @param {string} groupKey 구독 그룹 키
+ * @param {string} path 호출 경로
+ * @returns {Object} `provider_callAnthropicAdmin_` 결과
+ */
+function provider_retryOn429_(groupKey, path) {
+  var result = null;
+
+  for (var attempt = 0; attempt <= ANALYTICS_RETRY_WAITS_MS.length; attempt++) {
+    result = provider_callAnthropicAdmin_(groupKey, 'get', path, null, {
+      'anthropic-beta': ANTHROPIC_ANALYTICS_BETA,
+    });
+    if (result.status !== 429) return result;
+    if (attempt < ANALYTICS_RETRY_WAITS_MS.length) {
+      Utilities.sleep(ANALYTICS_RETRY_WAITS_MS[attempt]);
+    }
+  }
+
+  // 다 기다려도 429면 **그렇게 말한다.** 다른 이유로 바꿔 적지 않는다.
+  result.reason = result.reason + ' (재시도 ' + ANALYTICS_RETRY_WAITS_MS.length + '회 후에도 한도)';
+  return result;
 }
