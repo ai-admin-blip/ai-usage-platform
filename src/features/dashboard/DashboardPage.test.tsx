@@ -160,7 +160,7 @@ describe('DashboardPage', () => {
       renderWithProviders(<DashboardPage />);
 
       expect(await screen.findByText('$18,298')).toBeInTheDocument();
-      // 분모는 **배정** 좌석(551)이다. 계약 564석으로 나누면 미배정 13석이 분모에 섮인다.
+      // 분모는 **배정** 좌석(551)이다. 계약 564석으로 나누면 미배정 13석이 분모에 섞인다.
       expect(screen.getByText('333 / 551')).toBeInTheDocument();
       // `333명`은 좌석 현황 표에도 나오므로 KPI 카드 안으로 좁혀 본다.
       const activeCard = screen.getByText('활성 사용자').closest('div');
@@ -328,8 +328,8 @@ describe('DashboardPage', () => {
       expect(await screen.findByText('환산')).toBeInTheDocument();
     });
 
-    it('실청구는 사용액 막대에 섮지 않는다', async () => {
-      // Q-9: 표시 전용이다. 같은 막대에 섮으면 어느 쪽이 계산에 쓰이는지 모른다.
+    it('실청구는 사용액 막대에 섞지 않는다', async () => {
+      // Q-9: 표시 전용이다. 같은 막대에 섞으면 어느 쪽이 계산에 쓰이는지 모른다.
       vi.mocked(fetchUsageSummary).mockResolvedValue(WITH_BILLING);
       renderWithProviders(<DashboardPage />);
       await screen.findByText('$18,298');

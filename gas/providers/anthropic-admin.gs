@@ -71,10 +71,11 @@ function provider_requireAnthropicKey_(groupKey) {
  * @param {string} method HTTP 메서드
  * @param {string} path `/v1/...`로 시작하는 경로 (쿼리 포함)
  * @param {Object} [body] 요청 본문. 있으면 JSON으로 보낸다
+ * @param {Object} [extraHeaders] 엔드포인트별 추가 헤더 (예: `anthropic-beta`)
  * @returns {{ok: boolean, status: number, json: (Object|null), rawSample: string, reason: string}} 호출 결과
  * @throws {Error} 스크립트 속성에 키가 없는 경우
  */
-function provider_callAnthropicAdmin_(groupKey, method, path, body) {
+function provider_callAnthropicAdmin_(groupKey, method, path, body, extraHeaders) {
   var options = {
     method: method,
     muteHttpExceptions: true,
@@ -86,6 +87,13 @@ function provider_callAnthropicAdmin_(groupKey, method, path, body) {
       'anthropic-version': ANTHROPIC_VERSION,
     },
   };
+
+  // 베타 헤더처럼 **엔드포인트마다 다른** 헤더를 받는다.
+  // 기본 헤더에 섞어 박아두면 필요 없는 호출에도 베타가 걸려 응답 모양이 바뀔 수 있다.
+  if (extraHeaders) {
+    var names = Object.keys(extraHeaders);
+    for (var h = 0; h < names.length; h++) options.headers[names[h]] = extraHeaders[names[h]];
+  }
   if (body !== undefined && body !== null) {
     options.contentType = 'application/json';
     options.payload = JSON.stringify(body);
@@ -381,4 +389,117 @@ function provider_inviteAnthropicUser(groupKey, email) {
     reason: result.reason,
     inviteId: result.ok && result.json ? lib_cleanText(result.json.id) : '',
   };
+}
+
+/**
+ * ===================================================================
+ * Analytics API — 사용량 로우데이터 (2026-12-07 확인, V-6 조사 중 발견)
+ * ===================================================================
+ *
+ * `GET /v1/organizations/analytics/usage`
+ * `group_by=[actor, model, product]` + `1d` 버킷이면 사용량 탭을 그대로 만들 수 있다.
+ *
+ * ⚠️ 제약 (문서 기준):
+ *  - 베타 헤더가 **필수**다 (`anthropic-beta`)
+ *  - 한 요청 **최대 31일**, `starting_at`은 2026-01-01 이후이고 최근 365일 이내
+ *  - 약 4시간마다 갱신되고 **월말 후 7일간 수치가 바뀐다** → 수집은 그 달을 덮어써야 한다
+ *  - `group_by`는 최대 5개
+ */
+
+/** Analytics API 베타 헤더 값. 빠뜨리면 400이 난다. */
+var ANTHROPIC_ANALYTICS_BETA = 'analytics-usage-cost-2026-08-24';
+
+/**
+ * 사용량 분석을 조회한다. **던지지 않고 결과를 담아 돌려준다.**
+ *
+ * 배열 파라미터 표기를 **두 가지로 시도**하는 이유: 같은 계열 API가 `user_ids[]=` 꼴을
+ * 쓴다고 문서에 적혀 있지만 이 엔드포인트는 명시가 없다. 한 번에 단정하면 400을 받고
+ * "권한 문제인가 표기 문제인가"로 헤매게 된다 — 코드가 둘 다 해 보고 **무엇이 통했는지
+ * 알려준다.**
+ * @param {string} groupKey 구독 그룹 키
+ * @param {{startIso: string, endIso: string, groupBy: string[], bucket: string}} query 조회 조건
+ * @returns {{ok: boolean, rows: Object[], reason: string, status: number, usedBracket: boolean, refreshedAt: string}} 조회 결과
+ */
+function provider_fetchAnthropicAnalytics(groupKey, query) {
+  var attempts = [true, false];
+  var last = null;
+
+  for (var a = 0; a < attempts.length; a++) {
+    var result = provider_callAnalyticsOnce_(groupKey, query, attempts[a]);
+    if (result.ok) {
+      result.usedBracket = attempts[a];
+      return result;
+    }
+    last = result;
+    // 400이 아니면 표기 문제가 아니다 (401·403은 다시 시도해도 같다).
+    if (result.status !== 400) break;
+  }
+
+  last.usedBracket = false;
+  return last;
+}
+
+/**
+ * Analytics API를 한 번 호출한다. 페이지를 끝까지 따라간다.
+ * @param {string} groupKey 구독 그룹 키
+ * @param {Object} query 조회 조건
+ * @param {boolean} useBracket 배열 파라미터에 `[]`를 붙일지
+ * @returns {{ok: boolean, rows: Object[], reason: string, status: number, refreshedAt: string}} 조회 결과
+ */
+function provider_callAnalyticsOnce_(groupKey, query, useBracket) {
+  var suffix = useBracket ? '[]' : '';
+  var base =
+    '/v1/organizations/analytics/usage?starting_at=' +
+    encodeURIComponent(query.startIso) +
+    '&ending_at=' +
+    encodeURIComponent(query.endIso) +
+    '&time_bucket_width=' +
+    encodeURIComponent(query.bucket) +
+    '&limit=1000';
+
+  for (var g = 0; g < query.groupBy.length; g++) {
+    base += '&group_by' + suffix + '=' + encodeURIComponent(query.groupBy[g]);
+  }
+
+  var rows = [];
+  var page = '';
+  var refreshedAt = '';
+  var pages = 0;
+
+  while (pages < 20) {
+    var path = base + (page === '' ? '' : '&page=' + encodeURIComponent(page));
+    var result = provider_callAnthropicAdmin_(groupKey, 'get', path, null, {
+      'anthropic-beta': ANTHROPIC_ANALYTICS_BETA,
+    });
+    pages++;
+    if (!result.ok) {
+      return {
+        ok: false,
+        rows: rows,
+        reason: result.reason,
+        status: result.status,
+        refreshedAt: '',
+      };
+    }
+
+    var data = result.json && result.json.data;
+    if (!(data instanceof Array)) {
+      return {
+        ok: false,
+        rows: rows,
+        reason: '`data` 배열이 없습니다. 응답: ' + result.rawSample,
+        status: result.status,
+        refreshedAt: '',
+      };
+    }
+
+    for (var i = 0; i < data.length; i++) rows.push(data[i]);
+    refreshedAt = lib_cleanText(result.json.data_refreshed_at, '');
+
+    if (!result.json.has_more) break;
+    page = lib_cleanText(result.json.next_page);
+    if (page === '') break;
+  }
+
+  return { ok: true, rows: rows, reason: '', status: 200, refreshedAt: refreshedAt };
 }
