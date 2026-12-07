@@ -1,0 +1,321 @@
+/*
+  조직 매핑 화면.
+
+  맨 위가 "지금 몇 명이 미지정으로 떨어지고 있나"이고 그 아래가 바로 고치는 자리다.
+  목록과 편집을 따로 두면 값을 손으로 옮겨 적다 틀려 "추가했는데 여전히 미지정"이 된다.
+*/
+
+.org-mapping {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.org-mapping__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.org-mapping__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+}
+
+.org-mapping__subtitle,
+.org-mapping__hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.org-mapping__hint {
+  margin-top: var(--space-2);
+}
+
+.org-mapping__message,
+.org-mapping__notice,
+.org-mapping__conflicts {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+}
+
+/* 재집계 안내는 경고색 테두리로 둔다 — 안 하면 대시보드가 옛 배분을 보여준다. */
+.org-mapping__notice {
+  border: 2px solid var(--viz-warning);
+}
+
+.org-mapping__conflicts {
+  margin-top: var(--space-3);
+  border: 2px solid var(--viz-critical);
+}
+
+.org-mapping__conflicts ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+}
+
+/* ── 점검 요약 ───────────────────────────────── */
+
+.org-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.org-stats dt {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.org-stats dd {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.org-stats__sub {
+  margin-left: var(--space-2);
+  font-size: var(--font-size-sm);
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+/* 미지정이 0이 아니면 돈이 미지정으로 흐르고 있다는 뜻이다. */
+.org-stats--alert dd {
+  color: var(--viz-critical);
+}
+
+/* ── 미매핑 표 ───────────────────────────────── */
+
+.org-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.org-table th,
+.org-table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.org-table thead th {
+  color: var(--color-text-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.org-table__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.org-table__assign {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.org-table__assign select,
+.org-table__assign button,
+.org-mapping__form input,
+.org-mapping__form button,
+.org-mapping__header button {
+  min-height: var(--touch-target-min);
+  padding: 0 var(--space-2);
+}
+
+/* ── 사전 목록 ───────────────────────────────── */
+
+.org-mapping__form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-end;
+  margin-bottom: var(--space-3);
+}
+
+.org-mapping__field {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.org-dict {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.org-dict__item {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.org-dict__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.org-dict__name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  font-size: var(--font-size-base);
+}
+
+.org-dict__count {
+  font-size: var(--font-size-sm);
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+/* 내보내기 누락은 색이 아니라 **글자**로 알린다. */
+.org-dict__warn {
+  padding: 0 var(--space-2);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--viz-warning);
+  border: 1px solid var(--viz-warning);
+  border-radius: 999px;
+}
+
+.org-dict__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: baseline;
+  margin-top: var(--space-2);
+}
+
+.org-dict__label,
+.org-dict__empty {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.org-dict__label {
+  min-width: 3rem;
+}
+
+.org-dict__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.org-dict__chip {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding: 0.125rem var(--space-2);
+  font-size: var(--font-size-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+/* 칩 안의 제거 버튼은 작지만 터치 영역을 확보한다. */
+.org-dict__chip button {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  padding: 0;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+/* 경고색은 **지우는 버튼에만** 쓴다. 전부 빨가면 경고가 배경이 된다. */
+.org-dict__danger {
+  min-height: var(--touch-target-min);
+  padding: 0 var(--space-3);
+  font-weight: 600;
+  color: var(--viz-warning);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--viz-warning);
+  border-radius: var(--radius-sm);
+}
+
+.org-dict__danger:disabled,
+.org-mapping__form button:disabled,
+.org-table__assign button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ── 확인 단계 ───────────────────────────────── */
+
+.org-mapping__confirm {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: rgb(0 0 0 / 55%);
+  z-index: 100;
+}
+
+.org-mapping__confirm-box {
+  width: min(28rem, 100%);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.org-mapping__confirm-box h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-lg);
+}
+
+.org-mapping__confirm-box p {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.org-mapping__confirm-actions {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+.org-mapping__confirm-actions button {
+  min-height: var(--touch-target-min);
+  padding: 0 var(--space-4);
+}
+
+@media (min-width: 768px) {
+  .org-mapping__header {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+
+  .org-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

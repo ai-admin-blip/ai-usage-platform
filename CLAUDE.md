@@ -271,7 +271,7 @@ npm run gas:bundle     # gas/*.gs 44개 → dist/gas-bundle.gs (편집기에 붙
 | 5    | 수집 파이프라인 (Provider 어댑터 + 트리거)         | 🟢 Claude Ent 연동 완료, 로우데이터 ⬜ |
 | 6    | 집계 엔진 + 사전 집계 탭                           | 🟢 코드 완료 (요약 탭 자동기록 X)      |
 | 7    | 관리자 대시보드 UI (차트·드릴다운)                 | ✅ 완료                                |
-| 8    | 관리자 액션 (한도 증감, 권한 부여/해제, 감사 로그) | 🟢 라이선스·계정·감사 로그 완료        |
+| 8    | 관리자 액션 (한도 증감, 권한 부여/해제, 감사 로그) | 🟢 한도 화면만 남음                    |
 | 9    | 내보내기 (CSV / PDF / 시트)                        | ⬜                                     |
 | 10   | 임직원 포털 + 문서·배포·운영 런북                  | ⬜                                     |
 
@@ -588,11 +588,11 @@ npm run gas:bundle     # gas/*.gs 44개 → dist/gas-bundle.gs (편집기에 붙
 | 5 수집 파이프라인 | 🟢 **Claude Ent 연동 완료** (멤버·한도·좌석·라이선스). 로우데이터 수집은 ⬜ |
 | 6 집계 엔진       | 🟢 코드 완료 (`요약` 탭 자동 기록 Q-3 미구현)                               |
 | 7 대시보드·분석   | ✅ 완료 (KPI·추이·구성·좌석·실청구·검토 필요)                               |
-| 8 관리자 액션     | 🟢 라이선스·계정·감사 로그 화면 완료. 한도·조직 매핑 화면은 ⬜              |
+| 8 관리자 액션     | 🟢 라이선스·계정·감사 로그·조직 매핑 완료. 한도 화면만 ⬜                   |
 | 9 내보내기        | ⬜                                                                          |
 | 10 임직원 포털    | ⬜ (`myUsage`는 이미 있음)                                                  |
 
-- `npm run verify` 통과: lint · format · typecheck · **테스트 346건(18파일)** · GAS **44개 파일**
+- `npm run verify` 통과: lint · format · typecheck · **테스트 360건(19파일)** · GAS **44개 파일**
 - `src/lib` 커버리지 98% 선 (기준 80%)
 - 초기 번들 **gzip 약 91KB** (recharts는 대시보드 진입 시 지연 로딩)
 
@@ -608,7 +608,7 @@ npm run gas:bundle     # gas/*.gs 44개 → dist/gas-bundle.gs (편집기에 붙
 
 > ⚠️ **GAS는 "붙여넣기 ≠ 배포"다.** 코드를 고칠 때마다 `APP_VERSION`을 올리고 `ping`의
 > version으로 배포본 세대를 확인한다. 이걸 빠뜨려 "비밀번호가 틀렸다"·"서버 응답이
-> 기대한 형태가 아닙니다"로 보이는 증상으로 두 번 돌았다. 현재 코드는 **0.20.0**.
+> 기대한 형태가 아닙니다"로 보이는 증상으로 두 번 돌았다. 현재 코드는 **0.21.0**.
 
 ### 9.3 🙋 다음 작업 — 사용자
 
@@ -649,7 +649,7 @@ npm run gas:bundle     # gas/*.gs 44개 → dist/gas-bundle.gs (편집기에 붙
 
 #### (2) 번들 교체 + 재배포 후 편집기에서
 
-`dist/gas-bundle.gs` (**10,873줄 · `APP_VERSION 0.20.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
+`dist/gas-bundle.gs` (**10,971줄 · `APP_VERSION 0.21.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
 
 | 순서 | 함수                                     | 목적                                                                     |
 | ---- | ---------------------------------------- | ------------------------------------------------------------------------ |
@@ -882,7 +882,7 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
 
 ## 10. 구현 지도 (2026-12-04 현재 — **있는 것을 다시 만들지 않기 위한 절**)
 
-### 10.1 서버 액션 42개 (`gas/main.gs`의 `ROUTES`)
+### 10.1 서버 액션 43개 (`gas/main.gs`의 `ROUTES`)
 
 라우트에 `access`를 안 적으면 **기본이 관리자 전용**이다. 아래 구분이 그 결과다.
 
@@ -890,17 +890,17 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 공개                 | `ping` `login`                                                                                                                                                                 |
 | 로그인한 모든 사용자 | `logout` `me` `changePassword` `myUsage`                                                                                                                                       |
-| 관리자 — 점검·설정   | `verifySheets` `setupAutoSheets` `checkOrgMapping` `listOrgMapping` `recentAudit` **`resignedInActive`** **`cleanupActiveRoster`**                                             |
+| 관리자 — 점검·설정   | `verifySheets` `setupAutoSheets` `checkOrgMapping` `listOrgMapping` **`applyOrgMapping`** `recentAudit` `resignedInActive` `cleanupActiveRoster`                               |
 | 관리자 — 계정        | `listAccounts` `createAccount` `resetPassword` `setAccountRole` `unlockAccount` `provisionEmployeeAccounts`                                                                    |
 | 관리자 — 조회        | `usageSummary` `spendByDivision` `spendBySubscription` `spendByModel` `spendByProduct` `spendTrend` `drilldown`                                                                |
 | 관리자 — 집계        | `rebuildRollups` `refreshMonth` `repairRollups` `rollupGaps` `rebuildAllRollups`                                                                                               |
 | 관리자 — 환율        | `exchangeRate` `collectExchangeRate` `backfillExchangeRates`                                                                                                                   |
 | 관리자 — API 연동    | `syncClaudeEntLimits` `syncClaudeEntSeats` `resignedWithLicense` `licenseCandidates` 🔴 `applyLicenseChanges` 🔴 `revokeResignedLicenses` 🔴 `revokeLicense` 🔴 `grantLicense` |
 
-**화면이 아직 안 쓰는 액션 19개** (2026-12-07 실측): 점검·설정 5개(`verifySheets`
-`setupAutoSheets` `checkOrgMapping` `listOrgMapping` `provisionEmployeeAccounts`), 명부 정리 2개,
+**화면이 아직 안 쓰는 액션 16개** (2026-12-07 실측): 점검·설정 3개(`verifySheets`
+`setupAutoSheets` `provisionEmployeeAccounts`), 명부 정리 2개,
 API 연동 6개, 집계 4개, 환율 2개. 전부 **편집기 `debug_*`가 대신 부르고 있다.**
-→ 조직 매핑·한도 관리 화면은 **백엔드가 이미 있고 화면만 없다.** 서버부터 쓰지 말 것.
+→ 한도 관리 화면은 **백엔드가 이미 있고 화면만 없다.** 서버부터 쓰지 말 것.
 
 ### 10.2 편집기에서 사람이 직접 부르는 진입점 (`debug_*` 40개)
 
@@ -925,20 +925,20 @@ API 연동 6개, 집계 4개, 환율 2개. 전부 **편집기 `debug_*`가 대�
 
 ### 10.3 구현된 화면
 
-| 화면            | 파일                      | 상태                                |
-| --------------- | ------------------------- | ----------------------------------- |
-| 로그인·강제변경 | `src/features/auth/`      | ✅ 실제 로그인까지 검증             |
-| 대시보드        | `src/features/dashboard/` | ✅ KPI·추이·구성·좌석·실청구        |
-| 사용량 분석     | `src/features/usage/`     | ✅ 필터·정렬·재집계                 |
-| 통화 토글       | `src/features/currency/`  | ✅ USD/KRW 전환 (상단 고정)         |
-| 셸·좌측 네비    | `src/features/shell/`     | ✅ 검정 네비, 메뉴는 `nav-items.ts` |
-| **라이선스**    | `src/features/licenses/`  | ✅ 체크 → 확인 → 실행 (부여·해지)   |
-| **계정 관리**   | `src/features/accounts/`  | ✅ 발급·역할·초기화·잠금해제        |
-| **감사 로그**   | `src/features/audit/`     | ✅ 실패 알림·필터·검색 (읽기 전용)  |
-| 조직 매핑       | —                         | ⬜ 서버만 있음 (`listOrgMapping`)   |
-| 한도 관리       | —                         | ⬜ 스텝 8 (동기화는 트리거가 한다)  |
-| 내보내기        | —                         | ⬜ 스텝 9                           |
-| 임직원 포털     | —                         | ⬜ 스텝 10 (`myUsage`는 이미 있음)  |
+| 화면            | 파일                        | 상태                                |
+| --------------- | --------------------------- | ----------------------------------- |
+| 로그인·강제변경 | `src/features/auth/`        | ✅ 실제 로그인까지 검증             |
+| 대시보드        | `src/features/dashboard/`   | ✅ KPI·추이·구성·좌석·실청구        |
+| 사용량 분석     | `src/features/usage/`       | ✅ 필터·정렬·재집계                 |
+| 통화 토글       | `src/features/currency/`    | ✅ USD/KRW 전환 (상단 고정)         |
+| 셸·좌측 네비    | `src/features/shell/`       | ✅ 검정 네비, 메뉴는 `nav-items.ts` |
+| **라이선스**    | `src/features/licenses/`    | ✅ 체크 → 확인 → 실행 (부여·해지)   |
+| **계정 관리**   | `src/features/accounts/`    | ✅ 발급·역할·초기화·잠금해제        |
+| **감사 로그**   | `src/features/audit/`       | ✅ 실패 알림·필터·검색 (읽기 전용)  |
+| **조직 매핑**   | `src/features/org-mapping/` | ✅ 점검·미매핑 배정·사전 편집       |
+| 한도 관리       | —                           | ⬜ 스텝 8 (동기화는 트리거가 한다)  |
+| 내보내기        | —                           | ⬜ 스텝 9                           |
+| 임직원 포털     | —                           | ⬜ 스텝 10 (`myUsage`는 이미 있음)  |
 
 > §3의 폴더 구조는 **최종 목표**다. `limits` `exports` `me` 폴더는 아직 없다.
 

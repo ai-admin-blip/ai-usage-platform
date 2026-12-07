@@ -77,7 +77,6 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         label: '조직 매핑',
         description: '본부·부서 추가와 삭제',
         requiredRole: 'ADMIN',
-        isComingSoon: true,
       },
       {
         id: 'accounts',

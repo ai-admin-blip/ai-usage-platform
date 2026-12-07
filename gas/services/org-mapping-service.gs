@@ -273,3 +273,85 @@ function svc_findDivisionsMissingInExportMap_(divisions) {
   }
   return missing;
 }
+
+/**
+ * ===================================================================
+ * 관리자 액션 래퍼 — 감사 로그를 남긴다 (Q-47)
+ * ===================================================================
+ *
+ * 왜 래퍼를 따로 두는가: 위의 `svc_addDivision` 같은 함수들은 편집기에서도 부르고
+ * 화면에서도 부른다. 로그를 그 안에 넣으면 편집기 호출이 매번 `_감사로그`를 요구하게
+ * 되는데, 사전은 집계 전에 손으로 고쳐 보는 일이 잦다.
+ *
+ * 사전을 고치면 **본부별 금액이 바뀐다.** 누가 어떤 값을 어느 본부로 옮겼는지가
+ * 남아야 나중에 "이 본부 금액이 왜 늘었나"를 되짚을 수 있다.
+ */
+
+/** 감사 로그 액션 이름. */
+var ORG_MAPPING_ACTIONS = {
+  ADD_DIVISION: '본부추가',
+  REMOVE_DIVISION: '본부삭제',
+  ADD_MAPPING: '매핑추가',
+  REMOVE_MAPPING: '매핑삭제',
+};
+
+/**
+ * 사전 변경을 수행하고 감사 로그를 남긴다.
+ *
+ * 로그를 **먼저** 남기지 않고 나중에 남기는 이유: 라이선스 해제와 달리 이 작업은
+ * 되돌릴 수 있고(다시 추가하면 된다), 실패했는데 "했다"고 기록하는 편이 더 나쁘다.
+ * @param {Object} payload 요청 본문
+ * @param {Object} session 관리자 세션
+ * @param {string} requestId 요청 ID
+ * @returns {Object} 처리 결과
+ * @throws {Error} 하위 함수가 던지는 모든 오류
+ */
+function svc_applyOrgMappingChange(payload, session, requestId) {
+  var kind = lib_cleanText(payload && payload.action);
+  var division = lib_cleanText(payload && payload.division);
+  var value = lib_cleanText(payload && payload.value);
+  var mappingKind = lib_cleanText(payload && payload.kind) || 'department';
+
+  repo_assertAuditReady();
+
+  var result;
+  var action;
+  var before = '';
+  var after = '';
+
+  if (kind === 'addDivision') {
+    result = svc_addDivision(division);
+    action = ORG_MAPPING_ACTIONS.ADD_DIVISION;
+    after = division;
+  } else if (kind === 'removeDivision') {
+    // 삭제는 **되돌릴 수 없다** — 별칭·부서가 함께 사라진다. 몇 개가 사라졌는지 남긴다.
+    result = svc_removeDivision(division);
+    action = ORG_MAPPING_ACTIONS.REMOVE_DIVISION;
+    before = division + ' (부서 ' + result.departmentCount + '개 포함)';
+  } else if (kind === 'addMapping') {
+    result = svc_addOrgMapping(division, value, mappingKind);
+    action = ORG_MAPPING_ACTIONS.ADD_MAPPING;
+    after = division + ' ← ' + value + ' (' + mappingKind + ')';
+  } else if (kind === 'removeMapping') {
+    result = svc_removeOrgMapping(division, value, mappingKind);
+    action = ORG_MAPPING_ACTIONS.REMOVE_MAPPING;
+    before = division + ' ← ' + value + ' (' + mappingKind + ')';
+  } else {
+    throw new Error('알 수 없는 action입니다: ' + kind);
+  }
+
+  repo_appendAudit(
+    {
+      actor: (session && session.email) || '(편집기)',
+      action: action,
+      before: before,
+      after: after,
+      result: AUDIT_RESULT.SUCCESS,
+      // 사전을 고치면 과거 달 본부 배분이 달라진다. 재집계가 필요하다는 것을 남긴다.
+      errorMessage: '재집계 필요',
+    },
+    requestId || 'org-mapping',
+  );
+
+  return result;
+}

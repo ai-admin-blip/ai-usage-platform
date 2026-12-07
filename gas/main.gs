@@ -21,7 +21,7 @@
  * 편집기로 만든 계정이 웹앱에서는 "비밀번호 불일치"로 거부되는 일이 있었다.
  * `ping`의 version을 보고 배포본 세대를 확인할 수 있어야 한다.
  */
-var APP_VERSION = '0.20.0';
+var APP_VERSION = '0.21.0';
 
 /**
  * 인증이 필요 없는 action.
@@ -235,6 +235,22 @@ var ROUTES = {
   listOrgMapping: {
     handler: function () {
       return { rows: svc_listDivisionDictionary() };
+    },
+  },
+
+  /**
+   * 본부 사전을 한 건 고친다. (조직 매핑 화면용)
+   *
+   * 네 동작을 **한 라우트로** 묶은 이유: 네 개를 따로 두면 감사 로그 기록과
+   * 오류 처리가 네 군데로 갈라진다. `payload.action`으로 갈라 `svc_applyOrgMappingChange`가
+   * 모두 같은 방식으로 기록한다.
+   *
+   * `removeDivision`은 **되돌릴 수 없다** — 별칭·부서가 함께 사라진다.
+   * 화면이 확인 단계를 거친다 (§5.4).
+   */
+  applyOrgMapping: {
+    handler: function (payload, context) {
+      return svc_applyOrgMappingChange(payload, context.session, context.requestId);
     },
   },
 
