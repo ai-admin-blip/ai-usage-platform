@@ -417,7 +417,7 @@ var ANTHROPIC_ANALYTICS_BETA = 'analytics-usage-cost-2026-08-24';
  * "권한 문제인가 표기 문제인가"로 헤매게 된다 — 코드가 둘 다 해 보고 **무엇이 통했는지
  * 알려준다.**
  * @param {string} groupKey 구독 그룹 키
- * @param {{startIso: string, endIso: string, groupBy: string[], bucket: string}} query 조회 조건
+ * @param {{startIso: string, endIso: string, groupBy: string[], bucket: string, endpoint?: string}} query 조회 조건 (`endpoint`는 `usage`·`cost`, 기본 `usage`)
  * @returns {{ok: boolean, rows: Object[], reason: string, status: number, usedBracket: boolean, refreshedAt: string}} 조회 결과
  */
 function provider_fetchAnthropicAnalytics(groupKey, query) {
@@ -448,8 +448,14 @@ function provider_fetchAnthropicAnalytics(groupKey, query) {
  */
 function provider_callAnalyticsOnce_(groupKey, query, useBracket) {
   var suffix = useBracket ? '[]' : '';
+  // `usage`와 `cost`는 **같은 베타**라 페이지네이션 모양이 같을 것으로 보고
+  // 한 함수로 묶었다. 다르면 탐침이 `data` 배열이 없다고 바로 알려준다 —
+  // 미리 둘로 나누면 한쪽만 고치고 다른 쪽을 빼먹는다.
+  var endpoint = query.endpoint === 'cost' ? 'cost' : 'usage';
   var base =
-    '/v1/organizations/analytics/usage?starting_at=' +
+    '/v1/organizations/analytics/' +
+    endpoint +
+    '?starting_at=' +
     encodeURIComponent(query.startIso) +
     '&ending_at=' +
     encodeURIComponent(query.endIso) +

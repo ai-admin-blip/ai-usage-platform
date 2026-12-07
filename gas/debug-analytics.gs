@@ -167,3 +167,151 @@ function debug_monthRangeIso_(month) {
     endIso: String(nextYear) + '-' + lib_pad2(nextMonth) + '-01T00:00:00Z',
   };
 }
+
+/**
+ * 금액(cost) 엔드포인트가 **얼마나 잘게 쪼개지는지** 찍는다. **읽기 전용.**
+ *
+ * 이 탐침이 따로 있는 이유: `usage` 응답에는 **금액이 없다** (2026-12-07 실측 —
+ * `uncached_input_tokens`·`requests` 등 토큰과 건수뿐). Claude Enterprise는 후결제라
+ * **금액이 곧 비용**이므로 (Q-20), 금액 없이 사용량 탭을 채우면 그 구독의 비용이
+ * 통째로 $0이 된다.
+ *
+ * 그리고 쪼개지는 정도가 수집기의 구조를 정한다. 사용량 탭의 한 행은
+ * `이메일 × product × model`인데, 금액이 **사람 단위까지만** 나온다면 그 행에
+ * 금액을 채울 방법이 없다 — 배분하면 **청구서에 없는 숫자**를 만들게 된다 (Q-22).
+ * 그래서 조합을 **넓은 것부터 좁은 것까지** 두드려 어디까지 되는지 본다.
+ * @param {string} [month] `YYYY-MM`. 생략하면 직전 달
+ * @returns {void}
+ */
+function debug_verifyAnalyticsCost(month) {
+  var target = lib_normalizeMonth(month) || svc_previousMonth_(lib_normalizeMonth(new Date()));
+  Logger.log('=== Analytics 금액(cost) 탐침 ===');
+  Logger.log('대상 월: ' + target + ' · 아무것도 바꾸지 않습니다.');
+  Logger.log('');
+
+  var range = debug_monthRangeIso_(target);
+  var groups = Object.keys(ANTHROPIC_ADMIN_KEY_PROPERTIES);
+  var properties = PropertiesService.getScriptProperties();
+
+  for (var g = 0; g < groups.length; g++) {
+    var groupKey = groups[g];
+    Logger.log('■ ' + groupKey);
+
+    if (!properties.getProperty(ANTHROPIC_ADMIN_KEY_PROPERTIES[groupKey])) {
+      Logger.log('  ⬜ 스크립트 속성이 없습니다 — 건너뜁니다.');
+      Logger.log('');
+      continue;
+    }
+
+    // 넓은 조합부터 간다. 좁은 것이 되면 넓은 것은 당연히 되므로,
+    // **가장 좁은 것 중 성공한 것**이 수집기가 쓸 조합이다.
+    debug_probeCostCombo_(groupKey, range, ['actor', 'product', 'model']);
+    debug_probeCostCombo_(groupKey, range, ['actor', 'product']);
+    debug_probeCostCombo_(groupKey, range, ['actor']);
+    debug_probeCostCombo_(groupKey, range, []);
+    Logger.log('');
+  }
+
+  debug_probeKstBoundary_(target);
+
+  Logger.log('— 끝 —');
+}
+
+/**
+ * 금액을 한 조합으로 조회하고 결과 한 줄을 찍는다.
+ * @param {string} groupKey 구독 그룹 키
+ * @param {{startIso: string, endIso: string}} range 조회 범위
+ * @param {string[]} groupBy 묶음 축
+ * @returns {void}
+ */
+function debug_probeCostCombo_(groupKey, range, groupBy) {
+  var label = groupBy.length === 0 ? '(묶음 없음)' : groupBy.join(' + ');
+  var result = provider_fetchAnthropicAnalytics(groupKey, {
+    endpoint: 'cost',
+    startIso: range.startIso,
+    endIso: range.endIso,
+    groupBy: groupBy,
+    bucket: '1d',
+  });
+
+  if (!result.ok) {
+    Logger.log('  ❌ ' + label + ' — ' + result.reason);
+    return;
+  }
+
+  Logger.log('  ✅ ' + label + ' — ' + result.rows.length + '행');
+  if (result.rows.length === 0) return;
+
+  // 금액 칸의 **이름과 단위**가 핵심이다. 센트인지 달러인지 틀리면 100배 어긋난다
+  // (한도 API가 최소 단위 문자열을 쓴다 — Q-33).
+  var first = result.rows[0];
+  var valueKeys = [];
+  var names = Object.keys(first);
+  for (var i = 0; i < names.length; i++) {
+    if (names[i] !== 'group' && names[i] !== 'starting_at' && names[i] !== 'ending_at') {
+      valueKeys.push(names[i] + '=' + debug_shortValue_(first[names[i]]));
+    }
+  }
+  Logger.log('     값 칸: ' + valueKeys.join(' · '));
+}
+
+/**
+ * 값을 짧게 줄여 찍는다. 객체면 키만 보여준다.
+ *
+ * 전체를 찍지 않는 이유: 금액 객체 안에 조직·사용자 식별자가 섞여 있을 수 있다 (§5.7).
+ * @param {*} value 원본 값
+ * @returns {string} 요약 문자열
+ */
+function debug_shortValue_(value) {
+  if (value === null || value === undefined) return '(없음)';
+  if (typeof value === 'object') {
+    return '{' + Object.keys(value).join(',') + '}';
+  }
+  return String(value).substring(0, 24);
+}
+
+/**
+ * 조회 범위를 **KST 월 경계**로 줘도 받는지 확인한다.
+ *
+ * 왜 보는가: 우리 월은 KST인데 `starting_at`은 UTC다. `2026-11-01T00:00:00Z`는
+ * KST로 11월 1일 **오전 9시**라, 그대로 쓰면 **11월 1일 새벽 9시간이 빠지고 12월 1일
+ * 9시간이 들어온다.** 하루 단위 버킷이 UTC 자정에만 맞춰진다면 이 보정을 못 하므로,
+ * 그때는 "UTC 기준으로 모았다"를 집계가 밝혀야 한다 — 조용히 어긋나게 두지 않는다.
+ * @param {string} month `YYYY-MM`
+ * @returns {void}
+ */
+function debug_probeKstBoundary_(month) {
+  Logger.log('■ KST 경계 수용 여부');
+
+  var groupKey = 'claude-ent';
+  if (
+    !PropertiesService.getScriptProperties().getProperty(ANTHROPIC_ADMIN_KEY_PROPERTIES[groupKey])
+  ) {
+    Logger.log('  ⬜ 건너뜁니다 (속성 없음)');
+    return;
+  }
+
+  // KST 11-01 00:00 = UTC 10-31 15:00. 자정이 아닌 시각을 받아주는지가 전부다.
+  var utc = debug_monthRangeIso_(month);
+  var kstStart = new Date(Date.parse(utc.startIso) - 9 * 3600000)
+    .toISOString()
+    .replace(/\.\d{3}Z$/, 'Z');
+  var kstEnd = new Date(Date.parse(utc.endIso) - 9 * 3600000)
+    .toISOString()
+    .replace(/\.\d{3}Z$/, 'Z');
+
+  var result = provider_fetchAnthropicAnalytics(groupKey, {
+    startIso: kstStart,
+    endIso: kstEnd,
+    groupBy: ['actor'],
+    bucket: '1d',
+  });
+
+  Logger.log('  범위: ' + kstStart + ' ~ ' + kstEnd);
+  if (result.ok) {
+    Logger.log('  ✅ 받습니다 — ' + result.rows.length + '행. KST 월 경계로 모을 수 있습니다.');
+  } else {
+    Logger.log('  ❌ 거부 — ' + result.reason);
+    Logger.log('     → 버킷이 UTC 자정에만 맞습니다. 집계가 "UTC 기준"임을 밝혀야 합니다.');
+  }
+}

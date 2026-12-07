@@ -68,7 +68,41 @@ function repo_usageColumn_(index, header) {
 }
 
 /** 제품 분류. 목록에 없는 값은 `기타`로 모은다. */
-var KNOWN_PRODUCTS = ['Chat', 'Claude Code', 'Claude Design', 'Cowork'];
+var KNOWN_PRODUCTS = [
+  'Chat',
+  'Claude Code',
+  'Claude Design',
+  'Cowork',
+  // 아래 4개는 2026-12-07 Analytics API 탐침에서 **실제로 돌아온** 값이다.
+  // 사전에 없으면 전부 `기타`로 접히는데, `product`는 지금
+  // **산출물 축의 대용**이라 (V-6) 접는 순간 쓰려던 구분이 사라진다.
+  'Office Agent',
+  'Claude in Chrome',
+  'Voice Mode',
+  'Research',
+];
+
+/**
+ * 제공사가 쓰는 제품 표기 → 우리 표기 (2026-12-07 실측).
+ *
+ * 콘솔 내보내기는 `Claude Code`처럼 사람이 읽는 표기를 주고,
+ * Analytics API는 `claude_code`처럼 **snake_case**를 준다. 둘은 같은 것인데
+ * 그대로 두면 한쪽이 통째로 `기타`로 묶인다 — 수기 행과 수집 행이
+ * **같은 탭 안에서 서로 다른 제품으로 읽힌다.**
+ *
+ * 여기서 추측하지 않는다: 왼쪽 값은 전부 탐침이 실제로 받은 것이고,
+ * 오른쪽은 그 대문자 표기일 뿐이다.
+ */
+var PRODUCT_ALIASES = {
+  claude_code: 'Claude Code',
+  claude_design: 'Claude Design',
+  cowork: 'Cowork',
+  chat: 'Chat',
+  office_agent: 'Office Agent',
+  claude_in_chrome: 'Claude in Chrome',
+  voice_mode: 'Voice Mode',
+  research: 'Research',
+};
 
 /**
  * 사용량 탭 하나를 읽어 정규화된 행 배열로 돌려준다.
@@ -148,7 +182,12 @@ function repo_readUsageSheet(sheetName, month) {
  */
 function repo_categorizeProduct_(raw) {
   var name = lib_cleanText(raw);
-  return KNOWN_PRODUCTS.indexOf(name) > -1 ? name : '기타';
+  if (KNOWN_PRODUCTS.indexOf(name) > -1) return name;
+
+  // 제공사 표기(snake_case)를 받아든다. 대소문자를 내리는 이유는
+  // 내보내기마다 `Claude_Code`처럼 섞여 올 수 있기 때문이다.
+  var alias = PRODUCT_ALIASES[name.toLowerCase().replace(/[\s-]+/g, '_')];
+  return alias || '기타';
 }
 
 /**
