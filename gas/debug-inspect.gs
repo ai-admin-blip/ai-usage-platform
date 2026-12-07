@@ -343,10 +343,13 @@ function debug_describeColumns_(sheetName) {
       코드가 먼저 말해주어야 한다.
     */
     var verdict = debug_headerVerdict_(name, numeric, filled);
-    if (verdict !== '') Logger.log('      ' + verdict);
+
     // 열 번호를 함께 찍는다 — 같은 이름이 두 번 나오면 이름으로는 못 가린다.
     Logger.log('  [' + (col + 1) + '] ' + name + ' — 채움 ' + filled + '행' + range);
     Logger.log('      예시: ' + samples.join(' | '));
+    // 판정은 **그 열 뒤에** 찍는다. 앞에 찍으면 앞 열의 결과처럼 보여
+    // 어느 열이 틀렸는지를 잘못 읽는다 (2026-12-07 실제로 그렇게 보였다).
+    if (verdict !== '') Logger.log('      ' + verdict);
   }
 }
 
@@ -376,6 +379,9 @@ var TEXT_USAGE_HEADERS = ['Email', 'user_email', 'Currency', 'product', 'model']
  */
 function debug_headerVerdict_(name, numeric, filled) {
   if (filled === 0) return '';
+  // `월`은 날짜 셀로도 문자열로도 들어오고 둘 다 정상이다. 빈줄로 두면
+  // "판정을 빠뜨렸나"로 보이므로 따지지 않는다는 것을 명시한다.
+  if (name === '월') return '· 날짜 칸이라 종류를 따지지 않습니다.';
 
   if (NUMERIC_USAGE_HEADERS.indexOf(name) > -1 && numeric === 0) {
     return '❌ 숫자여야 하는데 전부 문자열입니다 — 열이 밀렸습니다.';
