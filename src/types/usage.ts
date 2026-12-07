@@ -236,6 +236,12 @@ export const personUsageSchema = z.object({
    */
   isUnused: z.boolean().optional(),
   /**
+   * 퇴사자 명부에서 찾은 사람인지. 조회 시점에 명부를 보고 정한다.
+   *
+   * 집계 탭에 저장하지 않는 값이라 명부를 정리하면 화면이 바로 따라간다.
+   */
+  isResigned: z.boolean().optional(),
+  /**
    * 전월 같은 구독의 사용액. 드릴다운 조회에만 담긴다.
    *
    * 0이면 증감률이 `null`(신규)이 된다. 프론트가 그 판정을 하려면 **전월 금액 자체**가

@@ -373,9 +373,19 @@ function svc_getDrilldown(payload) {
     previousSpend[key] = (previousSpend[key] || 0) + previousRows[i].spendUsd;
   }
 
+  /*
+    퇴사자를 **조회 시점에** 가린다. 집계 탭에 열을 더하지 않는 이유:
+    헤더를 바꾸면 `debug_upgradeHeaders()`가 본문을 비워 **전체 재집계가 따라붙는다**.
+    퇴사 여부는 명부를 보면 언제든 다시 알 수 있는 값이라 굳혀 둘 이유가 없고,
+    명부가 바뀌면 화면이 바로 따라간다.
+  */
+  var resignedLookup = svc_buildResignedLookup();
+  var activeByEmail = repo_buildActiveEmployeeMap();
+
   for (var p = 0; p < people.length; p++) {
     var personKey = people[p].subscriptionKey + ROLLUP_KEY_SEPARATOR + people[p].email;
     people[p].previousSpendUsd = previousSpend[personKey] || 0;
+    people[p].isResigned = svc_isResignedEmail(resignedLookup, activeByEmail, people[p].email);
     /*
       "좌석은 있는데 그 달에 안 썼다"를 **서버가 판정한다.** 선결제 구독은 좌석 요금이
       금액으로 들어가므로 요청수가 0인 행이 정상적으로 생긴다 (Q-21).

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   calculateProductShares,
+  countResigned,
   EMPTY_PERSON_FILTER,
   filterPeople,
   listDepartments,
@@ -54,6 +55,33 @@ const PEOPLE: PersonUsage[] = [
 describe('filterPeople', () => {
   it('빈 필터는 전부 돌려준다', () => {
     expect(filterPeople(PEOPLE, EMPTY_PERSON_FILTER)).toHaveLength(3);
+  });
+
+  describe('퇴사자', () => {
+    it('퇴사자는 필터와 무관하게 항상 가린다', () => {
+      // 이미 나간 사람은 관리자가 조치할 수 있는 대상이 아니다.
+      const rows = [...PEOPLE, person({ email: 'gone@thesmc.co.kr', isResigned: true })];
+
+      expect(filterPeople(rows, EMPTY_PERSON_FILTER)).toHaveLength(3);
+    });
+
+    it('값이 없으면 가리지 않는다', () => {
+      // **판정하지 못한 것**과 퇴사가 같아지면 멀정한 사람이 사라진다.
+      const rows = [person({ email: 'unknown@thesmc.co.kr' })];
+
+      expect(filterPeople(rows, EMPTY_PERSON_FILTER)).toHaveLength(1);
+    });
+
+    it('가린 인원 수를 센다', () => {
+      // 가리기만 하면 합계가 왜 안 맞는지 화면에 단서가 없다.
+      const rows = [
+        ...PEOPLE,
+        person({ email: 'gone1@thesmc.co.kr', isResigned: true }),
+        person({ email: 'gone2@thesmc.co.kr', isResigned: true }),
+      ];
+
+      expect(countResigned(rows)).toBe(2);
+    });
   });
 
   it('본부로 거른다', () => {

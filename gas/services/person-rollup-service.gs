@@ -29,15 +29,22 @@ function svc_buildPersonRollup(month) {
   // 컨텍스트가 이미 읽어둔 것을 쓴다. 따로 읽으면 같은 탭을 두 번 읽는다.
   var apiConfig = context.apiConfig;
   var people = {};
+  var unreadableSheets = [];
 
   var sheets = config_listUsageSheets();
   for (var s = 0; s < sheets.length; s++) {
-    // 월별 집계와 같은 이유로 건너뛴다 (Q-48). 사유는 월별 보고서가 찍는다 —
-    // 같은 탭을 두 번 읽으므로 여기서 또 찍으면 로그가 중복된다.
+    /*
+      읽지 못한 탭은 건너뛰되 **보고서에 담는다** (Q-48).
+      전에는 `continue`만 하고 아무 기록도 남기지 않았다 — "월별 보고서가
+      찍으니 중복"이라고 보았는데, 그러면 **개인 집계에서만 빠진 탭**을
+      분간할 수 없다. 사용자가 보는 증상은 "로우데이터는 있는데 사용량
+      분석이 비었다"인데, 그 이유가 어디에도 안 남는다.
+    */
     var rows;
     try {
       rows = repo_readUsageSheet(sheets[s], targetMonth);
     } catch (error) {
+      unreadableSheets.push({ sheetName: sheets[s], reason: error.message });
       continue;
     }
 
@@ -80,7 +87,12 @@ function svc_buildPersonRollup(month) {
 
   for (var p = 0; p < personKeys.length; p++) {
     var person = people[personKeys[p]];
-    var employee = context.employees[person.email];
+    /*
+      본부·이름을 같은 규칙으로 찾는다 — 월별 집계와 다른 규칙을 쓰면
+      대시보드에서는 본부가 붙은 사람이 사용량 분석에서만 `(명부 없음)`으로 뜨는
+      엇갈린 상태가 된다.
+    */
+    var employee = svc_matchPerson_(context.matcher, person.email).employee;
     /*
       한도 칸을 비우는 기준은 "선결제인가"가 아니라
       **그 숫자가 좌석 요금인가**다 (2026-12-07 수정).
@@ -131,6 +143,8 @@ function svc_buildPersonRollup(month) {
     rowCount: rows2.length,
     overLimitCount: overLimitCount,
     prepaidSeatCount: prepaidSeatCount,
+    // 비어 있어야 정상이다. 여기 뭔가 담기면 그 탭은 **개인 집계에서 통째로 빠진 것**이다.
+    unreadableSheets: unreadableSheets,
   };
 }
 

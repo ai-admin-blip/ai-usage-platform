@@ -131,6 +131,12 @@ function svc_buildRollupContext_() {
   return {
     employees: employees,
     dictionary: dictionary,
+    /*
+      이메일을 사람으로 되돌리는 해석기. 정확히 같은 사람만 찾으면
+      **도메인이 바뀜 사람과 퇴사자가 통째로 `미지정`으로 쌓인다** —
+      그 달에 실제로 쓴 금액인데 어느 본부에도 안 붙는다.
+    */
+    matcher: svc_buildPersonMatcher(employees, repo_listLeftEmployees()),
     // ChatGPT 그룹계정(Q-1) 역색인. 판정 규칙은 `shared-account-service.gs`에 있다.
     accountIndex: svc_buildAccountIndex(employees, dictionary),
     // 선결제 좌석 요금의 기본 단가와 개인 한도 폴백이 둘 다 이걸 쓴다.
@@ -152,7 +158,9 @@ function svc_buildRollupContext_() {
  */
 function svc_identifyUsageRow_(row, sheetName, context) {
   var owner = svc_resolveAccountOwner(row.accountEmail, context.accountIndex);
-  var employee = context.employees[owner.email];
+  // 공유 계정의 가상 사용자(`공용:…`)는 명부에 없다. 아래 분기에서 먼저 빠진다.
+  var matched = svc_matchPerson_(context.matcher, owner.email);
+  var employee = matched.employee;
 
   /*
     공유 계정(Q-1)은 **개인에게 배분하지 않는다.** 누가 얼마를 썼는지가 계정 단위

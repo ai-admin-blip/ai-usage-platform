@@ -69,6 +69,13 @@ export function filterPeople(people: readonly PersonUsage[], filter: PersonFilte
   const query = toSearchKey(filter.query);
 
   return people.filter((person) => {
+    /*
+      퇴사자는 **항상 가린다.** 이미 나간 사람을 목록에 두면 관리자가
+      조치할 수 없는 행을 매번 넘겨야 한다. 가린 인원 수는 화면이 따로 말해주므로
+      금액이 조용히 사라지지는 않는다 (`countResigned`).
+      값이 없으면 가리지 않는다 — **판정하지 못한 것과 퇴사가 같아지면 안 된다.**
+    */
+    if (person.isResigned === true) return false;
     if (filter.division !== '' && person.division !== filter.division) return false;
     if (filter.department !== '' && person.department !== filter.department) return false;
     // `isUnused`는 서버가 판정한다. 없으면(옛 응답·요청수 미제공 구독) 숨기지 않는다 —
@@ -198,4 +205,17 @@ export function calculateProductShares(products: ProductSpend): ProductShare[] {
 export function isReviewTarget(person: PersonUsage): boolean {
   if (person.limitUsd === null || !(person.limitUsd > 0)) return false;
   return person.spendUsd / person.limitUsd >= LIMIT_REVIEW_THRESHOLD;
+}
+
+/**
+ * 퇴사자라 화면에서 가려진 행의 수를 센다.
+ *
+ * 세서 보여주는 이유: 가리기만 하면 합계가 대시보드 총액과 어긋나는데
+ * 그 이유가 화면 어디에도 없다. 숫자가 안 맞는 것은 괜찮으나
+ * **왜 안 맞는지 모르는 것**은 괜찮지 않다.
+ * @param people 서버가 준 전체 행
+ * @returns 퇴사자 행 수
+ */
+export function countResigned(people: readonly PersonUsage[]): number {
+  return people.filter((person) => person.isResigned === true).length;
 }

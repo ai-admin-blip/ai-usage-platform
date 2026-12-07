@@ -8,6 +8,7 @@ import { formatCount, formatMonthLabel } from '../../lib/format';
 import { useCurrency } from '../currency/use-currency';
 import {
   EMPTY_PERSON_FILTER,
+  countResigned,
   filterPeople,
   isReviewTarget,
   listDepartments,
@@ -82,6 +83,13 @@ export function UsageAnalysisPage() {
     둘은 같은 질문이 아니다.
   */
   const showLimit = useMemo(() => people.some((person) => person.limitUsd !== null), [people]);
+
+  /*
+    가린 퇴사자 수를 **보여준다.** 가리기만 하면 여기 합계가 대시보드 총액과
+    어긋나는데 그 이유가 화면 어디에도 없다. 숫자가 안 맞는 것보다
+    왜 안 맞는지 모르는 쪽이 나쁜다.
+  */
+  const resignedCount = useMemo(() => countResigned(people), [people]);
 
   /*
     숨긴 열로 정렬된 채 남지 않게 기준을 되돌린다.
@@ -183,7 +191,9 @@ export function UsageAnalysisPage() {
         title={`${formatMonthLabel(month)} 사용 내역`}
         description={`필터 결과 ${formatCount(totals.headcount, '명')} · 합계 ${formatMoney(
           totals.totalSpendUsd,
-        )}${reviewCount > 0 ? ` · 검토 필요 ${formatCount(reviewCount, '명')}` : ''}`}
+        )}${reviewCount > 0 ? ` · 검토 필요 ${formatCount(reviewCount, '명')}` : ''}${
+          resignedCount > 0 ? ` · 퇴사자 ${formatCount(resignedCount, '명')} 제외` : ''
+        }`}
       >
         <UsageFilters
           filter={filter}
