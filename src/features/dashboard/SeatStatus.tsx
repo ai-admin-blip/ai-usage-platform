@@ -27,6 +27,9 @@ const TIER_LABEL: Record<SubscriptionInfo['tier'], string> = {
  * 조용히 못 찾는다. "좌석이 없다"와 "설정을 못 찾았다"가 화면에서 같아 보이면
  * 시트가 어긋난 줄 모른 채 0석을 사실로 믿게 된다.
  *
+ * **보유 인원과 사용 인원을 나눔** 이유: 선결제는 좌석을 가지기만 해도 요금이
+ * 나간다 (Q-21). 사용 인원만 보여주면 **돈은 나가는데 화면에는 없는** 좌석이 생긴다.
+ *
  * **배정 좌석과 계약 좌석을 나란히** 두는 이유: 도입률의 분모는 배정 좌석이지만, 둘의
  * 차이(미배정 좌석)도 돈이 나가는 자리다. 한 칸만 보여주면 "도입률이 낮다"가 안 쓰는
  * 사람 탓인지 안 나눠준 좌석 탓인지 가려지지 않는다.
@@ -47,6 +50,9 @@ export function SeatStatus({ subscriptions }: SeatStatusProps) {
           <tr>
             <th scope="col">구독</th>
             <th scope="col">등급</th>
+            <th scope="col" className="seat-status__num">
+              보유 인원
+            </th>
             <th scope="col" className="seat-status__num">
               사용 인원
             </th>
@@ -71,6 +77,11 @@ export function SeatStatus({ subscriptions }: SeatStatusProps) {
               <tr key={item.key}>
                 <th scope="row">{item.label}</th>
                 <td>{TIER_LABEL[item.tier]}</td>
+                {/*
+                  보유 인원을 사용 인원보다 **먼저** 두는 이유: 선결제는 안 써도 돈이
+                  나간다 (Q-21). 요금의 근거는 쓴 사람 수가 아니라 좌석을 가졌던 사람 수다.
+                */}
+                <td className="seat-status__num">{formatCount(item.personCount, '명')}</td>
                 <td className="seat-status__num">{formatCount(item.activeUserCount, '명')}</td>
                 <td className="seat-status__num">
                   {assigned === null ? (

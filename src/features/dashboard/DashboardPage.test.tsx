@@ -60,6 +60,11 @@ const SUMMARY: UsageSummary = {
   requests: 179441,
   tokens: 9_804_000_000,
   activeUserCount: 333,
+  /*
+    도입률의 분자 — 구독별 활성 인원의 합이다 (333 + 20 + 1).
+    고유 인원(333)과 다른 이유는 두 구독을 쓰는 사람이 좌석을 둘 차지하기 때문이다.
+  */
+  activeSeatCount: 354,
   seatTotal: 564,
   // 배정 좌석 합계 — claude-ent가 420→407이라 13석 적다.
   seatAssignedTotal: 551,
@@ -79,6 +84,7 @@ const SUMMARY: UsageSummary = {
       seatAssigned: 407,
       seatReason: '',
       activeUserCount: 333,
+      personCount: 407,
       limitUsd: 50,
     },
     {
@@ -94,6 +100,7 @@ const SUMMARY: UsageSummary = {
       seatAssigned: null,
       seatReason: '',
       activeUserCount: 20,
+      personCount: 25,
       limitUsd: 125,
     },
     {
@@ -109,6 +116,7 @@ const SUMMARY: UsageSummary = {
       seatAssigned: null,
       seatReason: '그룹 없음: `Claude Team Premium`',
       activeUserCount: 1,
+      personCount: 1,
       limitUsd: null,
     },
   ],
@@ -173,15 +181,21 @@ describe('DashboardPage', () => {
     it('도입률을 계산해 보여준다', async () => {
       renderWithProviders(<DashboardPage />);
 
-      // 333/551 = 60.4% — 분모가 계약(564)이 아니라 배정 좌석이다.
-      expect(await screen.findByText(/도입률 60\.4%/)).toBeInTheDocument();
+      /*
+        354/551 = 64.2%.
+        분모는 계약(564)이 아니라 **배정** 좌석이고,
+        분자는 고유 인원(333)이 아니라 **활성 좌석 수**(354)이다 —
+        둘 다 좌석이라 단위가 맞는다. 사람 수로 나누면 두 구독을 쓰는 사람이
+        분자에 1, 분모에 2로 잡혀 항상 낮게 나온다.
+      */
+      expect(await screen.findByText(/도입률 64\.2%/)).toBeInTheDocument();
     });
 
     it('한도 초과자 카드를 띄우지 않는다', async () => {
       // 선결제 구독에는 한도가 없어 전 구독 합산 초과자는 뜻이 없다.
       renderWithProviders(<DashboardPage />);
 
-      await screen.findByText(/도입률 60\.4%/);
+      await screen.findByText(/도입률 64\.2%/);
       expect(screen.queryByText('한도 초과자')).not.toBeInTheDocument();
     });
 
@@ -594,5 +608,41 @@ describe('DashboardPage', () => {
 
       expect(screen.getByLabelText<HTMLSelectElement>('조회 월').value).toBe(previousMonthValue);
     });
+  });
+});
+
+describe('등급이 갈린 선결제 탭', () => {
+  beforeEach(() => {
+    givenAllSucceed();
+  });
+
+  it('좌석 카드 두 장을 숨기고 좌석 현황 표에 맡긴다', async () => {
+    /*
+      프리미엄·스탠다드가 따로 계약되고 단가도 다르다. 한 장으로 합쳐 보여주면
+      어느 등급의 좌석이 남는지 알 수 없고, 바로 아래 표가 같은 숫자를 등급별로
+      다시 보여준다 — 같은 것을 두 번 그리는 셈이 된다.
+    */
+    const user = userEvent.setup();
+    renderWithProviders(<DashboardPage />);
+    await screen.findByText('$18,298');
+
+    await user.click(screen.getByRole('tab', { name: 'Claude Team' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('활성 사용자')).not.toBeInTheDocument();
+    });
+    // 좌석 현황 **표**는 남아 있어야 한다 — 숨기는 것은 카드뿐이다.
+    expect(screen.getByRole('columnheader', { name: '보유 인원' })).toBeInTheDocument();
+    // 월 사용액 카드는 그대로다.
+    expect(screen.getByText('월 사용액')).toBeInTheDocument();
+  });
+
+  it('전체 탭에서는 그대로 보여준다', async () => {
+    renderWithProviders(<DashboardPage />);
+    await screen.findByText('$18,298');
+
+    expect(screen.getByText('활성 사용자')).toBeInTheDocument();
+    // `좌석 현황`은 카드와 표 캐션 양쪽에 나온다. 카드 쌄로 좁혀 본다.
+    expect(screen.getAllByText('좌석 현황').length).toBeGreaterThan(0);
   });
 });

@@ -68,7 +68,14 @@ function svc_getUsageSummary(payload) {
   */
   var activeEmails = {};
   var activeBySubscription = {};
+  // 구독별 **보유 인원** — 썼든 안 썼든 그 달 그 좌석을 가졌던 사람이다.
+  // 선결제는 안 써도 돈이 나가므로(Q-21) 이 수가 요금의 근거가 된다.
+  var peopleBySubscription = {};
   for (var p = 0; p < people.length; p++) {
+    var holderKey = people[p].subscriptionKey;
+    if (!peopleBySubscription[holderKey]) peopleBySubscription[holderKey] = {};
+    peopleBySubscription[holderKey][people[p].email] = true;
+
     if (svc_reportsRequests_(people[p].subscriptionKey) && people[p].requests === 0) continue;
 
     activeEmails[people[p].email] = true;
@@ -82,6 +89,13 @@ function svc_getUsageSummary(payload) {
 
   var seatTotal = 0;
   var seatAssignedTotal = 0;
+  /*
+    도입률의 분자다. **고유 인원이 아니라 활성 좌석 수**여야 한다 (2026-12-08 수정).
+    전에는 `activeUserCount`(고유 이메일)를 줬는데, 분모는 구독별 좌석을 더한 값이라
+    **단위가 서로 다르다.** Claude Enterprise와 Team을 함께 쓰는 사람은 분자에 1,
+    분모에 2로 잡혀 도입률이 항상 실제보다 낮게 나왔다.
+  */
+  var activeSeatCount = 0;
   var subscriptions = [];
   for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
     // 탭이 선택돼 있으면 그 그룹의 구독만 좌석·한도에 반영한다.
@@ -111,8 +125,12 @@ function svc_getUsageSummary(payload) {
       // 좌석수를 못 찾은 이유. 화면이 `0석`과 `설정 없음`을 구분해 보여준다.
       seatReason: described.reason,
       activeUserCount: svc_countKeys_(activeBySubscription[SUBSCRIPTIONS[i].key] || {}),
+      // 명부·로우데이터에 그 달 행이 있는 인원. 선결제 요금의 근거다.
+      personCount: svc_countKeys_(peopleBySubscription[SUBSCRIPTIONS[i].key] || {}),
       limitUsd: repo_getSubscriptionLimitUsd(SUBSCRIPTIONS[i].key, apiConfig),
     });
+
+    activeSeatCount += svc_countKeys_(activeBySubscription[SUBSCRIPTIONS[i].key] || {});
   }
 
   // 통화 토글과 **같은 경로**로 환율을 받는다. 요약이 따로 읽으면 두 숫자가 어긋난다.
@@ -134,6 +152,8 @@ function svc_getUsageSummary(payload) {
     // KPI 도입률의 분모. 계약 좌석이 아니라 **배정된 좌석**이다 — 아직 아무에게도 주지
     // 않은 여유분을 분모에 넣으면 "배정받고 안 쓰는 사람"과 섞여 어느 쪽인지 알 수 없다.
     seatAssignedTotal: seatAssignedTotal,
+    // 도입률은 **좌석 / 좌석**으로 잰다. `activeUserCount`(사람)로 나누면 단위가 어긋난다.
+    activeSeatCount: activeSeatCount,
     overLimitCount: svc_countOverLimit_(people),
     exchangeRateKrwPerUsd: exchangeRate.rateKrwPerUsd,
     // 어느 달 환율인지 함께 준다. 편집기 진단 로그가 `(없음)`의 **이유**를 말할 수 있어야

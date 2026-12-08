@@ -9,6 +9,14 @@ import './dashboard.css';
 type KpiRowProps = {
   /** KPI 요약 */
   readonly summary: UsageSummary;
+  /**
+   * 좌석 관련 카드(활성 사용자·좌석 현황)를 숨길지.
+   *
+   * 등급이 둘로 갈린 선결제 그룹에서 켠다. 그런 그룹은 **좌석이 프리미엄/스탠다드로
+   * 나뉘어 따로 결제되는데**, 합쳐 한 장으로 보여주면 두 등급이 섞여 어느 쪽 좌석이
+   * 남는지 알 수 없다. 아래 좌석 현황 표가 등급별로 나눠 보여주므로 그쪽에 맡긴다.
+   */
+  readonly hideSeatCards?: boolean;
 };
 
 /**
@@ -22,9 +30,10 @@ type KpiRowProps = {
  * 달라지면 안 된다. 여기서 직접 나눗셈을 하면 **분모 0·무제한 처리가 또 갈린다.**
  * @param props 컴포넌트 입력
  * @param props.summary KPI 요약
+ * @param props.hideSeatCards 좌석 관련 카드를 숨길지
  * @returns KPI 카드 행
  */
-export function KpiRow({ summary }: KpiRowProps) {
+export function KpiRow({ summary, hideSeatCards = false }: KpiRowProps) {
   const { formatMoney } = useCurrency();
   const change = comparePeriods(summary.spendUsd, summary.previousSpendUsd);
   /*
@@ -33,7 +42,12 @@ export function KpiRow({ summary }: KpiRowProps) {
     "배정받고도 안 쓰는 사람"과 "아직 아무에게도 안 준 좌석"이 한 숫자에 섞여,
     도입률이 낮을 때 어느 쪽을 손봐야 하는지 알 수 없다.
   */
-  const adoptionRate = calculateAdoptionRate(summary.activeUserCount, summary.seatAssignedTotal);
+  /*
+    분자는 **활성 좌석 수**다 (2026-12-08 수정). 전에는 고유 인원을 썼는데
+    분모는 구독별 좌석을 더한 값이라 **단위가 서로 달랐다.** Claude Enterprise와
+    Team을 함께 쓰는 사람은 분자에 1, 분모에 2로 잡혀 도입률이 항상 낮게 나왔다.
+  */
+  const adoptionRate = calculateAdoptionRate(summary.activeSeatCount, summary.seatAssignedTotal);
   /*
     잔여석 = 계약 − 배정. **돈은 나가는데 아무에게도 안 준 좌석**이라
     줄일지 더 나눠줄지를 정하는 자리다. 음수가 나올 수 있다 — 배정이 계약을
@@ -60,35 +74,39 @@ export function KpiRow({ summary }: KpiRowProps) {
         }
       />
 
-      <StatTile
-        label="활성 사용자"
-        value={formatCount(summary.activeUserCount, '명')}
-        /*
-          요청수가 0이고 토큰이 있으면 **토큰을 보여준다** (Q-25·Q-50).
-          ChatGPT 2종은 제공사가 요청수를 주지 않아 `요청 0건`이 뜨는데,
-          그것은 "안 썼다"가 아니라 "모른다"이다. 토큰은 주므로 그걸 대신 센다.
-        */
-        secondary={
-          summary.requests === 0 && summary.tokens > 0
-            ? `토큰 ${formatCount(summary.tokens)}`
-            : `요청 ${formatCount(summary.requests)}건`
-        }
-        hint="해당 월에 실제 사용 기록이 있는 인원"
-      />
+      {!hideSeatCards && (
+        <>
+          <StatTile
+            label="활성 사용자"
+            value={formatCount(summary.activeUserCount, '명')}
+            /*
+              요청수가 0이고 토큰이 있으면 **토큰을 보여준다** (Q-25·Q-50).
+              ChatGPT 2종은 제공사가 요청수를 주지 않아 `요청 0건`이 뜨는데,
+              그것은 "안 썼다"가 아니라 "모른다"이다. 토큰은 주므로 그걸 대신 센다.
+            */
+            secondary={
+              summary.requests === 0 && summary.tokens > 0
+                ? `토큰 ${formatCount(summary.tokens)}`
+                : `요청 ${formatCount(summary.requests)}건`
+            }
+            hint="해당 월에 실제 사용 기록이 있는 인원"
+          />
 
-      {/*
-        계약 좌석 대비 **배정** 좌석을 보여준다. 전에는 `사용 인원 / 배정`이었는데,
-        그러면 **계약한 좌석이 화면 어디에도 안 보였다** — 돈은 계약 좌석만큼 나간다.
-        사용 인원은 왼쪽 `활성 사용자` 카드가 이미 말해주고, 구독별 도입률은
-        아래 좌석 현황 표에 남아 있다. 세 숫자를 한 칸에 몰면 어느 것도 안 읽힌다.
-        잔여석을 **작게 밑에** 두는 이유는 그것이 주 지표가 아니라 조치 대상이기 때문이다.
-      */}
-      <StatTile
-        label="좌석 현황"
-        value={`${formatCount(summary.seatAssignedTotal)} / ${formatCount(summary.seatTotal)}`}
-        secondary={`잔여 ${formatCount(spareSeats, '석')}`}
-        hint={`계약 좌석 대비 배정 좌석 · 도입률 ${formatPercent(adoptionRate)}`}
-      />
+          {/*
+            계약 좌석 대비 **배정** 좌석을 보여준다. 전에는 `사용 인원 / 배정`이었는데,
+            그러면 **계약한 좌석이 화면 어디에도 안 보였다** — 돈은 계약 좌석만큼 나간다.
+            사용 인원은 왼쪽 `활성 사용자` 카드가 이미 말해주고, 구독별 도입률은
+            아래 좌석 현황 표에 남아 있다. 세 숫자를 한 칸에 몰면 어느 것도 안 읽힌다.
+            잔여석을 **작게 밑에** 두는 이유는 그것이 주 지표가 아니라 조치 대상이기 때문이다.
+          */}
+          <StatTile
+            label="좌석 현황"
+            value={`${formatCount(summary.seatAssignedTotal)} / ${formatCount(summary.seatTotal)}`}
+            secondary={`잔여 ${formatCount(spareSeats, '석')}`}
+            hint={`계약 좌석 대비 배정 좌석 · 도입률 ${formatPercent(adoptionRate)}`}
+          />
+        </>
+      )}
     </div>
   );
 }

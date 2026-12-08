@@ -78,6 +78,20 @@ export function DashboardPage() {
     로딩 중에 패널이 사라졌다 나타나며 깜빡인다.
   */
   const detailAxes = activeGroup?.detailAxes ?? { product: true, model: true, requests: true };
+
+  /*
+    등급이 둘로 갈린 선결제 그룹에서는 좌석 카드 두 장을 **숨긴다.**
+    그런 그룹은 프리미엄·스탠다드가 **따로 계약되고 단가도 다르다.** 한 장으로
+    합쳐 보여주면 어느 등급의 좌석이 남는지 알 수 없고, 바로 아래 좌석 현황 표가
+    같은 숫자를 등급별로 다시 보여준다 — 같은 것을 두 번 그리는 셋이 된다.
+
+    특정 구독을 코드에 박지 않고 **레지스트리 모양으로** 판정한다 — 구독이 늘거나
+    등급이 생길 때마다 이 파일을 고쳐야 하면 빠뜨린 구독이 조용히 틀린 카드를 보여준다.
+  */
+  const tieredSeats = (data.summary.data?.subscriptions ?? []).filter(
+    (item) => item.groupKey === groupKey && item.tier !== 'none',
+  );
+  const hideSeatCards = groupKey !== '' && isPrepaid && tieredSeats.length > 1;
   const hasNoDetail = !detailAxes.model && !detailAxes.product;
 
   // 탭은 서버 레지스트리로 그린다. 조회가 실패해도 직전 목록이 남아 탭이 사라지지 않는다.
@@ -112,7 +126,9 @@ export function DashboardPage() {
         emptyMessage={`${formatMonthLabel(month)} 집계가 없습니다. 사전 집계를 먼저 생성해주세요.`}
         onRetry={data.summary.reload}
       >
-        {data.summary.data !== null && <KpiRow summary={data.summary.data} />}
+        {data.summary.data !== null && (
+          <KpiRow summary={data.summary.data} hideSeatCards={hideSeatCards} />
+        )}
       </DataState>
 
       <div className="dashboard__grid dashboard__grid--wide">

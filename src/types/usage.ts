@@ -41,6 +41,13 @@ export const subscriptionInfoSchema = z.object({
   seatReason: z.string(),
   /** 이 구독(등급)으로 실제 사용 기록이 있는 인원 */
   activeUserCount: z.number(),
+  /**
+   * 그 달 이 구독의 행이 있는 인원 — **명부 좌석 보유자 + 로우데이터 사용자**.
+   *
+   * 사용 인원과 나눔 이유: 선결제는 **안 써도 돈이 나간다**(Q-21).
+   * 요금의 근거는 쓴 사람 수가 아니라 좌석을 가졌던 사람 수다.
+   */
+  personCount: z.number(),
   /** 구독 기본 1인 한도. 못 찾으면 null */
   limitUsd: z.number().nullable(),
 });
@@ -147,6 +154,14 @@ export const usageSummarySchema = z.object({
   seatTotal: z.number(),
   /** 배정된 좌석 합계. **도입률의 분모**는 이쪽이다 */
   seatAssignedTotal: z.number(),
+  /**
+   * 도입률의 **분자**. 구독별 활성 인원을 더한 값이다.
+   *
+   * `activeUserCount`(고유 인원)와 다른 이유: 분모가 **구독별 좌석의 합**이라
+   * 분자도 같은 축이어야 한다. 두 구독을 쓰는 사람은 좌석을 둘 차지한다 —
+   * 사람 수로 나누면 도입률이 항상 실제보다 낮게 나온다 (2026-12-08 수정).
+   */
+  activeSeatCount: z.number(),
   overLimitCount: z.number(),
   /** 적용 환율 (원/달러). 타당한 값이 없으면 null */
   exchangeRateKrwPerUsd: z.number().nullable(),

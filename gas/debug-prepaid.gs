@@ -105,6 +105,9 @@ function debug_inspectPrepaidSeats(month) {
         gap +
         ')',
     );
+    // **단가 분포를 함께 찍는다** — 금액만 보여주면 그게 맞는지를
+    // 사람이 확인할 방법이 없다. `$125 × 26`처럼 나오면 손으로 고려 맞춤 수 있다.
+    debug_printSeatPrices_(result.seats, keys[k]);
   }
 
   if (result.noContract.length > 0) {
@@ -153,4 +156,35 @@ function debug_inspectPrepaidSeats(month) {
       Logger.log('   · ' + result.skipped[x].subscriptionKey + ' / ' + result.skipped[x].reason);
     }
   }
+}
+
+/**
+ * 한 구독의 **좌석 단가 분포**를 찍는다.
+ *
+ * 왜 필요한가: 합계만 보면 그 숫자가 맞는지 확인할 길이 없다. 단가별 인원이 보이면
+ * `$125 × 26 = $3,250`처럼 **손으로 곱해 맞춰볼 수 있다.** 등급이 섞인 구독에서
+ * 어느 쪽이 몇 석인지도 그대로 드러난다.
+ *
+ * 명부 한도가 비면 `API연동` 기본 단가로 폴백하는데(§9.8), 그 폴백이 틀리면 금액이
+ * 통째로 어긋난다. 단가가 보이면 그 자리를 바로 짚을 수 있다.
+ * @param {Object[]} seats `svc_buildPrepaidSeats()`의 좌석 배열
+ * @param {string} subscriptionKey 구독 키
+ * @returns {void}
+ */
+function debug_printSeatPrices_(seats, subscriptionKey) {
+  var byPrice = {};
+  for (var i = 0; i < seats.length; i++) {
+    if (seats[i].subscriptionKey !== subscriptionKey) continue;
+    var price = Number(seats[i].seatUsd).toFixed(2);
+    byPrice[price] = (byPrice[price] || 0) + 1;
+  }
+
+  var prices = Object.keys(byPrice).sort(function (a, b) {
+    return Number(b) - Number(a);
+  });
+  var parts = [];
+  for (var p = 0; p < prices.length; p++) {
+    parts.push('$' + prices[p] + ' x ' + byPrice[prices[p]] + '석');
+  }
+  Logger.log('      단가: ' + (parts.join(' + ') || '(없음)'));
 }
