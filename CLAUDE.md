@@ -12,7 +12,7 @@ Claude Code가 이 저장소에서 작업할 때 **항상 먼저 읽는 규칙 �
 npm ci                 # 의존성 (node 24 · npm 11)
 npm run verify         # lint + format:check + typecheck + test + gas:check  ← 커밋 전 필수
 npm run dev            # 로컬 개발 서버
-npm run gas:bundle     # gas/*.gs 49개 → dist/gas-bundle.gs (편집기에 붙여넣을 한 덩어리)
+npm run gas:bundle     # gas/*.gs 50개 → dist/gas-bundle.gs (편집기에 붙여넣을 한 덩어리)
 ```
 
 | 알아야 할 것       | 어디서 확인                                                                                                 |
@@ -736,6 +736,73 @@ npm run gas:bundle     # gas/*.gs 49개 → dist/gas-bundle.gs (편집기에 붙
   공유 계정의 한도는 **쓰는 사람들의 합**이다. 한 명분을 그대로 붙이면
   3명이 쓰는 계정의 한도가 3분의 1로 잡혀 멀쩡한 계정이 초과로 보인다.
 
+  ⚠️ **정정 (같은 날)**: 공유 계정의 한도는 **계정 하나 몫**이다. 사람 수만큼
+  곱하면 안 된다 — ChatGPT는 좌석·한도의 단위가 사람이 아니라 계정이고 (Q-30)
+  항목 이름도 `시트당`이다. 명부에 같은 계정을 쓰는 사람마다 $77이 적힌 것은
+  계정 한도를 각자 옮겨 적은 것이지 따로 받은 것이 아니다. 명부 값이 **하나로 같으면**
+  그게 계정 한도이고, 서로 다르면 **고르지 않고** 시트당 한도로 돌아간다.
+
+- Q-65 **도입률의 분자와 분모는 같은 단위여야 한다** (2026-12-08 확정)
+  분자가 `activeUserCount`(고유 이메일 = **사람**)이고 분모가 `seatAssignedTotal`
+  (구독별 배정 좌석의 합 = **좌석**)이었다. 두 구독을 함께 쓰는 사람은
+  **분자에 1, 분모에 2**로 잡혀 도입률이 항상 실제보다 낮게 나왔다.
+  근거: 2026-11 개인 집계가 구독별로 333 + 32 + 50 + 42 + 28 = **485행**인데 고유 인원은
+  **333명**이다 — 150명가량이 둘 이상을 쓴다. 60.4% → 64.2%로 바뀜다.
+  → 분자를 **활성 좌석 수**(구독별 활성 인원의 합)로 바꿨다. `activeUserCount`는
+  `활성 사용자` 카드에 그대로 둔다 — 그 카드는 사람을 세는 것이 맞다.
+- Q-66 **선결제 금액의 기준은 명부가 아니라 계약이다** (2026-12-08 — §9.3(4) 미결 해소)
+  선결제는 **계약한 좌석만큼 돈이 나간다.** 명부만 세면 아무에게도 안 준 좌석이
+  집계에서 통째로 빠져 대시보드가 청구액보다 적게 나온다.
+  차액은 사람에게 나눠 붙이지 않고 **`미할당 (N석)` 한 행으로** 드러낸다. 그 돈은
+  쓴 사람이 없다 — 아무에게나 배분하면 그 사람 금액이 부풀고, 숨기면 **돈은
+  나가는데 화면에는 없는** 좌석이 생긴다. 보여줘야 줄일지 나눠줄지를 정한다.
+  명부가 계약보다 **많을 때는 줄이지 않는다** — 지우면 실제 사람의 좌석이 사라진다.
+  계약 좌석수나 기본 단가를 **모르면 만들지 않는다.**
+- Q-67 **좌석 단가는 명부가 아니라 레지스트리가 가른다** (2026-12-08 사고)
+  Q-58에서 "명부 `한도` 칸이 좌석 요금인 구독과 아닌 구독"을 갈라 놓고 **화면 표시
+  쪽에만** 적용하고 좌석 요금 계산에서 빼뜨렸다. 그래서 ChatGPT Enterprise의
+  크레딧 한도($77)가 좌석 단가로 읽혀 좌석당 2.3배가 부풀고, 한도를 올려 받은
+  사람만 **비싼 좌석**을 쓰는 것처럼 보였다 (`$98 x 1석 + $77 x 15석`).
+  → `limitIsSeatPrice`가 false면 명부를 보지 않고 `API연동`을 쓴다. `무제한`도 같다 —
+  크레딧이 무제한이어도 좌석 요금은 그대로 나간다.
+  **한 가지를 두 군데서 가르면 한쪽을 반드시 빼뜨린다.**
+- Q-68 **임시 공개는 서버에 두고 스스로 만료시킨다** (2026-12-08 확정)
+  로그인 화면만 풀면 **빈 화면이 된다** — 요청마다 막는 쪽이 GAS라 프론트 가드를
+  떼어내도 모든 API가 `UNAUTHORIZED`를 돌려준다 (§5.3).
+  이 웹앱은 "액세스: 모든 사용자"로 배포돼 있어 열려 있는 동안은 **URL을 아는 누구나**
+  전사 사용량과 사내 이메일을 본다. 위험을 셋으로 줄였다:
+  ① **조회만 열린다** — 라우트에 `guestReadable`을 적은 것만 통과한다. 기본은 막힘이라
+  라이선스 해지·계정 초기화·명부 삭제는 열려 있어도 잠겨 있다. 감사 로그도 뻐다.
+  ② **스스로 만료된다** — `무기한` 선택지를 두지 않는다. 다시 잠그는 일을 사람의
+  기억에 맡기면 언젠가 반드시 잊는다. 속성이 손상돼 숫자로 안 읽히면 **닫힌 것으로 본다.**
+  ③ **열려 있으면 모든 화면 위에 배너**가 뜨다. 로그인한 관리자에게도 띄운다 —
+  열린 줄 모르고 둔 것이 가장 위험하다.
+- Q-69 **직무가 본부 해석의 세 번째 축이다** (2026-12-08 확정)
+  명부의 `본부`·`부서`가 둘 다 `-`인 사람들이 있다. 그들에게 남은 조직 정보는
+  **직무**뿐이라, 전에는 "사전에 추가할 값이 없음"으로 센 뒤 그대로 묻혔다.
+  `_조직_본부매핑`에 `직무(매칭)` 그룹을 두면 읽어서 쓴다.
+  찾는 순서는 **본부 → 부서 → 직무**다. 직무는 가장 넓은 축이라(`PM`·`디자이너`)
+  본부를 가리키는 힘이 약하다 — 더 정확한 단서가 있으면 그쪽이 먼저다.
+  미매핑 보고도 같은 순서다: **적힌 것 중 가장 좁은 축**.
+  그룹 헤더가 없으면 그냥 안 읽힌다. 쓸 때는 **열을 먼저 만들라고 말한다** —
+  조용히 부서 칸에 적으면 값은 들어갔는데 뜻이 달라진다.
+- Q-70 **`무제한`과 `미상`을 화면에서 나눔다** (2026-12-08 확정)
+  명부에 `무제한`으로 적힌 사람의 한도가 집계에서 `null`로 접혀, 한도를 안 정한 사람과
+  **똑같이** 뗴다. 둘은 할 일이 다르다 — 미상은 명부를 채워야 하고, 무제한은 그대로
+  두면 된다 (Q-4). 집계 탭 한도 칸에 `무제한`을 그대로 적고 읽을 때 `isUnlimited`로
+  가른다. 그냥 숫자로 읽으면 `무제한`이 **0**이 돼 "한 푸어도 못 쓴다"는 정반대 뜻이 된다.
+  "얼마인가"와 "무제한인가"를 **다른 함수로** 나뢌다 — 한 함수가 둘을 다 답하면
+  호출처마다 `null`의 뜻을 다시 추측하게 된다.
+- Q-71 **서버가 보내지 않는 칸을 프론트가 요구하고 있었다** (2026-12-08 사고)
+  조직 매핑 화면이 `서버 응답 데이터가 기대한 형태가 아닙니다`로 통째로 안 뗴다.
+  서버는 충돌을 `{value, kind, keptDivision, ignoredDivision}`으로 보내는데 프론트
+  스키마는 `divisions: string[]`을 **필수로** 요구했다 — 서버가 보낸 적 없는 칸이라
+  **충돌이 없는 동안에만 우연히 통과**하고 있었다.
+  사전에 중복이 하나 생기는 순간 전체 조회가 실패하고, 새로고침해도 같은 데이터를
+  다시 받으니 **영원히 복구되지 않는다.**
+  → 서버가 보내는 모양에 맞추었다. 화면에도 더 낫다: 둘을 나열하면 어느 쪽으로
+  집계되는지 알 수 없는데, **먼저 나온 쪽이 채택**이라고 적으면 지울 쪽을 고를 수 있다.
+
 ## 9. 이어서 할 일 (2026-12-04 종료 시점)
 
 ### 9.0 이번 세션에 일어난 일 (한눈에)
@@ -780,7 +847,7 @@ npm run gas:bundle     # gas/*.gs 49개 → dist/gas-bundle.gs (편집기에 붙
 | 9 내보내기        | ⬜                                                                                  |
 | 10 임직원 포털    | ⬜ (`myUsage`는 이미 있음)                                                          |
 
-- `npm run verify` 통과: lint · format · typecheck · **테스트 371건(19파일)** · GAS **49개 파일**
+- `npm run verify` 통과: lint · format · typecheck · **테스트 380건(20파일)** · GAS **50개 파일**
 - `src/lib` 커버리지 98% 선 (기준 80%)
 - 초기 번들 **gzip 약 91KB** (recharts는 대시보드 진입 시 지연 로딩)
 
@@ -796,7 +863,7 @@ npm run gas:bundle     # gas/*.gs 49개 → dist/gas-bundle.gs (편집기에 붙
 
 > ⚠️ **GAS는 "붙여넣기 ≠ 배포"다.** 코드를 고칠 때마다 `APP_VERSION`을 올리고 `ping`의
 > version으로 배포본 세대를 확인한다. 이걸 빠뜨려 "비밀번호가 틀렸다"·"서버 응답이
-> 기대한 형태가 아닙니다"로 보이는 증상으로 두 번 돌았다. 현재 코드는 **0.31.0**.
+> 기대한 형태가 아닙니다"로 보이는 증상으로 두 번 돌았다. 현재 코드는 **0.40.0**.
 
 ### 9.3 🙋 다음 작업 — 사용자
 
@@ -837,7 +904,7 @@ npm run gas:bundle     # gas/*.gs 49개 → dist/gas-bundle.gs (편집기에 붙
 
 #### (2) 번들 교체 + 재배포 후 편집기에서
 
-`dist/gas-bundle.gs` (**13,253줄 · `APP_VERSION 0.31.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
+`dist/gas-bundle.gs` (**14,088줄 · `APP_VERSION 0.40.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
 
 > **맨 먼저 두 가지** (2026-12-07 기준, 순서를 바꾸지 않는다):
 > `debug_upgradeHeaders()` → `debug_rebuildAllRollups()`.
@@ -921,7 +988,10 @@ Claude Team 2개는 속성만 넣으면 **코드 변경 없이** 바로 동작�
   좌석을 줄여야 한다. 지금은 대시보드에서 이 비용이 통째로 보이지 않는다.
 - **ChatGPT Biz 스탠다드 1석 초과**: 계약보다 명부에 한 명 더 있다. 둘 중 하나가 틀렸다.
 
-> **미할당 좌석을 집계에 넣을지는 미결이다.** 넣으면 청구액과 맞지만 "누가 썼는지"가 없는
+> ✅ **2026-12-08 해소 (Q-66)**: 계약 기준으로 바꾸고 차액을 `미할당 (N석)` 행으로
+> 드러낸다. 아래는 당시의 기록이다.
+>
+> **미할당 좌석을 집계에 넣을지는 미결이었다.** 넣으면 청구액과 맞지만 "누가 썼는지"가 없는
 > 금액이 생기고, 안 넣으면 지금처럼 실제보다 적게 잡힌다. 차이가 $100/월이라 급하지 않아
 > **명부를 먼저 맞추고** 그래도 남으면 `미할당` 가상 사용자 행을 넣는 쪽으로 간다.
 
@@ -1003,14 +1073,15 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
 
 ### 9.7 자동화 현황
 
-| 트리거                        | 주기           | 하는 일                                                           |
-| ----------------------------- | -------------- | ----------------------------------------------------------------- |
-| `trigger_refreshRollups`      | 매일 04:00 KST | 빠진 달 메우기 + 당월·전월 재집계                                 |
-| `trigger_collectExchangeRate` | 매달 1일 10:00 | 그 달 환율 수집 (주말이면 직전 영업일 역산)                       |
-| `trigger_syncClaudeEntLimits` | 매일 09:00 KST | Claude Ent 한도·라이선스 칸을 API에서 명부로 반영 (Q-37·Q-42)     |
-| `trigger_collectUsage`        | 매일 05:00 KST | Claude 로우데이터를 **당월·전월 둘 다** 다시 덮어쓴다 (Q-51·Q-55) |
+| 트리거                        | 주기           | 하는 일                                                                  |
+| ----------------------------- | -------------- | ------------------------------------------------------------------------ |
+| `trigger_refreshRollups`      | 매일 04:00 KST | 빠진 달 메우기 + 당월·전월 재집계                                        |
+| `trigger_collectExchangeRate` | 매달 1일 10:00 | 그 달 환율 수집 (주말이면 직전 영업일 역산)                              |
+| `trigger_syncClaudeEntLimits` | 매일 09:00 KST | Claude Ent 한도·라이선스 칸을 API에서 명부로 반영 (Q-37·Q-42)            |
+| `trigger_collectUsage`        | 매일 05:00 KST | Claude 로우데이터를 **당월·전월 둘 다** 다시 덮어쓴다 (Q-51·Q-55)        |
+| `trigger_syncClaudeEntSeats`  | 매일 08:50 KST | `할당시트수`를 API에서 받아 `API연동`에 쓴다. **도입률의 분모**다 (Q-38) |
 
-넷 다 **실패를 `_감사로그`에 남긴다.** 트리거는 아무도 보고 있지 않아 그 기록이 유일한
+다섯 다 **실패를 `_감사로그`에 남긴다.** 트리거는 아무도 보고 있지 않아 그 기록이 유일한
 단서다. 업무 시간이 아니라 새벽에 도는 이유는 6분짜리 실행이 조회와 겹치면 느려지기 때문.
 
 **수집이 05:00인 이유**: 04:00 집계 뒤다. 수집이 먼저면 좋겠지만 둘이 겹치면 6분
@@ -1075,6 +1146,13 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
 - **공유 계정(Q-1)은 이제 실제로 `공용:<계정>`으로 모인다.** 전에는 주석만 그렇게 적혀 있고
   코드는 **맨 처음 찾은 한 사람에게 전액을 붙이고** 있었다(`shared-account-service.gs`로 분리).
   ChatGPT Enterprise가 그룹계정이라 이 차이가 그대로 드러난다.
+- **Apps Script 편집기의 실행 버튼은 인자를 넘기지 못한다.** `debug_x('2026-11')`처럼
+  적어도 드롭다운에서 고르면 **기본값으로 돌아간다.** `debug_inspectPrepaidSeats`가
+  그 때문에 11월을 두 번 요청받고 **두 번 다 12월을 찍었다.** 달을 고르게 할 때는
+  `…PrevMonth()`처럼 **함수 이름으로** 고르게 하고, 로그에 "인자 없이 실행"을 밝힌다.
+- **진단 로그에 사내 이메일을 그대로 찍지 않는다** (§5.7). 로그는 복사돼 어디로든
+  간다. `lib_maskEmail`이 `ab***@thesmc.co.kr`로 가리되 명부에서 찾기에는 충분하게 남긴다.
+  통째로 지우면 진단이 쓸모를 잃는다.
 - ⛔ `svc_refreshOrgMapping()`은 **삭제됨.** 수기 사전을 덮어쓰는 함수였다.
 
 > 작업 재개 시: 이 절 → **§10 구현 지도** → `docs/03-roadmap.md` → `docs/04-sheet-spec.md` → `docs/05-org-mapping.md`
@@ -1083,15 +1161,15 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
 
 ## 10. 구현 지도 (2026-12-04 현재 — **있는 것을 다시 만들지 않기 위한 절**)
 
-### 10.1 서버 액션 43개 (`gas/main.gs`의 `ROUTES`)
+### 10.1 서버 액션 45개 (`gas/main.gs`의 `ROUTES`)
 
 라우트에 `access`를 안 적으면 **기본이 관리자 전용**이다. 아래 구분이 그 결과다.
 
 | 범위                 | 액션                                                                                                                                                                           |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 공개                 | `ping` `login`                                                                                                                                                                 |
+| 공개                 | `ping` `login` `guestAccess`(임시 공개 상태 — 로그인 화면이 봐야 한다)                                                                                                         |
 | 로그인한 모든 사용자 | `logout` `me` `changePassword` `myUsage`                                                                                                                                       |
-| 관리자 — 점검·설정   | `verifySheets` `setupAutoSheets` `checkOrgMapping` `listOrgMapping` **`applyOrgMapping`** `recentAudit` `resignedInActive` `cleanupActiveRoster`                               |
+| 관리자 — 점검·설정   | `verifySheets` `setupAutoSheets` `checkOrgMapping` `listOrgMapping` **`applyOrgMapping`** `recentAudit` `resignedInActive` `cleanupActiveRoster` 🔴 `setGuestAccess`           |
 | 관리자 — 계정        | `listAccounts` `createAccount` `resetPassword` `setAccountRole` `unlockAccount` `provisionEmployeeAccounts`                                                                    |
 | 관리자 — 조회        | `usageSummary` `spendByDivision` `spendBySubscription` `spendByModel` `spendByProduct` `spendTrend` `drilldown`                                                                |
 | 관리자 — 집계        | `rebuildRollups` `refreshMonth` `repairRollups` `rollupGaps` `rebuildAllRollups`                                                                                               |
@@ -1115,11 +1193,11 @@ API 연동 6개, 집계 4개, 환율 2개. 전부 **편집기 `debug_*`가 대�
 | `gas/debug.gs`            | `debug_connection` `debug_verifySheets` `debug_setupAutoSheets`                                                                                                                                |
 | `gas/debug-auth.gs`       | `debug_setupPepper` `debug_bootstrapAdmin` `debug_selfTestAuth` `debug_inspectAccounts` `debug_recentAudit` `debug_benchmarkPasswordHash`                                                      |
 | `gas/debug-rollup.gs`     | `debug_rebuildRollups(month)` `debug_rebuildAllRollups` **`debug_repairRollups`** `debug_installRollupTrigger` `debug_inspectSummary(month)` `debug_inspectUsageMonths` `debug_upgradeHeaders` |
-| `gas/debug-prepaid.gs`    | **`debug_inspectPrepaidSeats(month)`** — 좌석·금액·계약 대조·`부여월` 읽힌 건수                                                                                                                |
+| `gas/debug-prepaid.gs`    | **`debug_inspectPrepaidSeats`** · **`debug_inspectPrepaidSeatsPrevMonth`** — 좌석·단가 분포·근거·계약 대조·탭별 합계. ⚠️ 편집기 실행 버튼은 **인자를 못 넘긴다**                               |
 | `gas/debug-admin-api.gs`  | 🔴 **`debug_verifyAdminApi`** — 멤버·한도 조회가 실제로 되는지. **아무것도 바꾸지 않는다**                                                                                                     |
 | `gas/debug-roster.gs`     | `debug_inspectRoster` (읽기 전용) · 🔴 **`debug_deleteResignedFromActiveRoster`** — 되돌릴 수 없다                                                                                             |
 | `gas/debug-limit-sync.gs` | `debug_previewLimitSync` (쓰지 않음) · `debug_syncLimits` · `debug_installLimitSyncTrigger`                                                                                                    |
-| `gas/debug-license.gs`    | `debug_previewSeatSync` · `debug_syncSeats` · `debug_inspectResignedLicenses` · 🔴 **`debug_revokeResignedLicenses`**                                                                          |
+| `gas/debug-license.gs`    | `debug_previewSeatSync` · `debug_syncSeats` · **`debug_installSeatSyncTrigger`** · `debug_inspectResignedLicenses` · 🔴 **`debug_revokeResignedLicenses`**                                     |
 | `gas/debug-exchange.gs`   | `debug_verifyExchangeApi` `debug_backfillExchangeRates` `debug_installExchangeTrigger` `debug_inspectExchangeRates`                                                                            |
 | `gas/debug-inspect.gs`    | `debug_checkOrgMapping` `debug_inspectOrgMapping` `debug_inspectMembers` `debug_inspectUsage` `debug_inspectApiConfig` **`debug_inspectUsageColumns`**                                         |
 | `gas/debug-analytics.gs`  | **`debug_verifyAnalyticsApi`** — 응답 모양·`product` 값·금액 단위·일자 커버리지를 한 번에 찍는다. **아무것도 바꾸지 않는다** (금액 탐침이 이어서 돈다)                                         |
@@ -1143,6 +1221,7 @@ API 연동 6개, 집계 4개, 환율 2개. 전부 **편집기 `debug_*`가 대�
 | **계정 관리**   | `src/features/accounts/`    | ✅ 발급·역할·초기화·잠금해제        |
 | **감사 로그**   | `src/features/audit/`       | ✅ 실패 알림·필터·검색 (읽기 전용)  |
 | **조직 매핑**   | `src/features/org-mapping/` | ✅ 점검·미매핑 배정·사전 편집       |
+| **설정**        | `src/features/settings/`    | ✅ 임시 공개 열기·잠금 (Q-68)       |
 | 한도 관리       | —                           | ⬜ 스텝 8 (동기화는 트리거가 한다)  |
 | 내보내기        | —                           | ⬜ 스텝 9                           |
 | 임직원 포털     | —                           | ⬜ 스텝 10 (`myUsage`는 이미 있음)  |
