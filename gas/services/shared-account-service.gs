@@ -45,14 +45,20 @@ function svc_buildAccountIndex(employees, dictionary) {
       claims[accountEmail].push(emails[i]);
 
       /*
-        계정의 **한도는 쓰는 사람들의 합**이다. 한 명분을 그대로 붙이면
-        3명이 쓰는 계정의 한도가 **3분의 1**로 잡혀 멀정한 계정이 초과로 보인다.
-        빈 칸은 세어만 둔다 — 기본 한도로 메울지는 기본값을 아는 쪽이 정한다.
+        계정의 한도는 **계정 하나 몫**이다 — 사람 수만큼 곱하지 않는다.
+        ChatGPT는 좌석·한도의 단위가 **사람이 아니라 계정**이고 (Q-30),
+        `API연동` 항목 이름도 `시트당`이다. 명부에 같은 계정을 쓰는 사람마다
+        $77이 적혀 있는데, 그걸 더하면 **한 계정의 한도가 몇 배로** 부풀른다.
+        값이 서로 다르면 어느 것이 계정 한도인지 알 수 없으므로 고르지 않는다.
       */
-      if (!limits[accountEmail]) limits[accountEmail] = { sumUsd: 0, unknown: 0 };
+      if (!limits[accountEmail]) limits[accountEmail] = { values: {}, known: 0, unknown: 0 };
       var limit = seats[s].limit;
-      if (limit.kind === 'amount') limits[accountEmail].sumUsd += limit.limitUsd;
-      else if (limit.kind !== 'zero') limits[accountEmail].unknown++;
+      if (limit.kind === 'amount') {
+        limits[accountEmail].values[limit.limitUsd] = true;
+        limits[accountEmail].known++;
+      } else if (limit.kind !== 'zero') {
+        limits[accountEmail].unknown++;
+      }
     }
   }
 
@@ -67,7 +73,7 @@ function svc_buildAccountIndex(employees, dictionary) {
       index[accounts[a]] = {
         email: owners[0],
         isShared: false,
-        limit: limits[accounts[a]] || { sumUsd: 0, unknown: 0 },
+        limit: limits[accounts[a]] || { values: {}, known: 0, unknown: 0 },
         company: org.company,
         division: repo_resolveDivision(org, dictionary).division,
         department: lib_cleanText(org.department, '미지정'),
@@ -75,7 +81,7 @@ function svc_buildAccountIndex(employees, dictionary) {
       continue;
     }
     index[accounts[a]] = svc_describeSharedAccount_(accounts[a], owners, employees, dictionary);
-    index[accounts[a]].limit = limits[accounts[a]] || { sumUsd: 0, unknown: 0 };
+    index[accounts[a]].limit = limits[accounts[a]] || { values: {}, known: 0, unknown: 0 };
   }
 
   return index;

@@ -140,10 +140,9 @@ function svc_buildPersonRollup(month) {
       : svc_resolvePersonLimitUsd_(employee, person.subscriptionKey, apiConfig);
 
     /*
-      공유 계정 행은 한 사람이 아니라 **여럿이 쓰는 계정**이다 (Q-1).
-      한 명분 한도를 붙이면 3명이 쓰는 계정의 한도가 3분의 1로 잡혀
-      멀정한 계정이 초과로 보인다. 쓰는 사람들의 합으로 두고,
-      명부가 비어 모르는 사람은 그 구독의 기본 한도로 메운다.
+      공유 계정 행의 한도는 **계정 하나 몫**이다 (Q-30 — 단위가 사람이 아니라 계정).
+      명부에는 같은 계정을 쓰는 사람마다 한도가 적혀 있어, 그대로 더하면
+      **한 계정의 한도가 몇 배로** 부풀른다.
     */
     var sharedLimit = svc_sharedAccountLimitUsd_(person, context, apiConfig);
     if (sharedLimit !== null) limitUsd = sharedLimit;
@@ -290,14 +289,20 @@ function svc_sharedAccountLimitUsd_(person, context, apiConfig) {
   var entry = context.accountIndex[account];
   if (!entry || !entry.limit) return null;
 
-  var unknownCount = entry.limit.unknown || 0;
-  if (unknownCount === 0) return entry.limit.sumUsd;
+  /*
+    명부에 적힌 값이 **하나로 같으면** 그게 계정의 한도다.
+    여럿이 같은 $77을 적어 둔 것은 계정 한도를 각자 옮겨 적은 것이지
+    사람마다 따로 받은 것이 아니다.
+  */
+  var values = Object.keys(entry.limit.values || {});
+  if (values.length === 1) return Number(values[0]);
 
-  // 빈 칸은 그 구독의 기본 한도로 메운다. 기본값조차 모르면 지어내지 않는다.
-  var fallback = repo_getSubscriptionLimitUsd(person.subscriptionKey, apiConfig);
-  if (fallback === null) return null;
-
-  return entry.limit.sumUsd + unknownCount * fallback;
+  /*
+    값이 없거나 서로 다르면 구독의 시트당 한도로 돌아간다.
+    서로 다를 때 한쪽을 고르지 않는 이유: 어느 것이 계정 한도인지 데이터가
+    말해주지 않는다. 기본값조차 모르면 `null`로 두고 화면이 `미상`으로 보여준다.
+  */
+  return repo_getSubscriptionLimitUsd(person.subscriptionKey, apiConfig);
 }
 
 /**
