@@ -20,7 +20,9 @@ const COVERAGE: OrgCoverage = {
     { value: 'CEO Office', kind: 'department', headcount: 3 },
     { value: '쇼츠비', kind: 'division', headcount: 1 },
   ],
-  conflicts: [{ value: '총무팀', kind: 'department', divisions: ['경영본부', 'AI Labs'] }],
+  conflicts: [
+    { value: '총무팀', kind: 'department', keptDivision: '경영본부', ignoredDivision: 'AI Labs' },
+  ],
   missingInExportMap: ['AI Labs'],
 };
 
@@ -141,7 +143,10 @@ describe('OrgMappingPage', () => {
     renderWithProviders(<OrgMappingPage />);
 
     expect(await screen.findByText(/충돌 1건/)).toBeInTheDocument();
-    expect(screen.getByText(/경영본부 \/ AI Labs/)).toBeInTheDocument();
+    // 채택된 쪽과 무시된 쪽이 한 줄에 함께 보여야 지울 쪽을 고를 수 있다.
+    const item = screen.getByText(/채택/).closest('li');
+    expect(item?.textContent).toContain('경영본부');
+    expect(item?.textContent).toContain('AI Labs');
   });
 
   it('`시트_내보내기`에 없는 본부에 표시를 단다', async () => {

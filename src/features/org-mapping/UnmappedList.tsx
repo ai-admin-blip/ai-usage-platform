@@ -53,7 +53,12 @@ export function UnmappedList({ rows, divisions, isWorking, onAssign }: UnmappedL
           const selected = picked[row.value] ?? '';
           // 명부의 `본부` 칸에서 온 값은 **본부 별칭**, `부서` 칸에서 온 값은 **부서**로
           // 넣어야 한다. 섞으면 사전이 엉켜 같은 값이 두 종류로 등록된다.
-          const kind: MappingKind = row.kind === 'division' ? 'alias' : 'department';
+          /*
+            명부의 어느 칸에서 온 값인지에 따라 **사전의 같은 성격의 칸**에 넣는다.
+            섮으면 사전이 엉켜 같은 값이 두 종류로 등록된다 (Q-47).
+          */
+          const kind: MappingKind =
+            row.kind === 'division' ? 'alias' : row.kind === 'jobRole' ? 'jobRole' : 'department';
 
           return (
             <tr key={`${row.kind}:${row.value}`}>

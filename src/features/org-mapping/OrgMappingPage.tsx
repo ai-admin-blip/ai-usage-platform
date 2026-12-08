@@ -153,11 +153,12 @@ export function OrgMappingPage() {
             <div className="org-mapping__conflicts" role="note">
               {/* 같은 값이 두 본부에 있으면 어느 쪽으로 갈지가 읽는 순서에 달린다. */}
               <strong>⚠️ 충돌 {formatCount(data?.conflicts.length ?? 0, '건')}</strong> — 같은 값이
-              두 본부에 등록돼 있어 배분이 불안정합니다.
+              두 본부에 등록돼 있습니다. **먼저 나온 쪽**으로 집계됩니다.
               <ul>
                 {(data?.conflicts ?? []).map((conflict) => (
                   <li key={`${conflict.kind}:${conflict.value}`}>
-                    `{conflict.value}` → {conflict.divisions.join(' / ')}
+                    `{conflict.value}` → <strong>{conflict.keptDivision}</strong> (채택) ·{' '}
+                    {conflict.ignoredDivision} (무시)
                   </li>
                 ))}
               </ul>

@@ -36,23 +36,30 @@ function svc_checkOrgMappingCoverage() {
       continue;
     }
 
-    // 본부 값이 있으면 그것을, 없으면 부서를 보고 대상으로 삼는다.
+    /*
+      적힌 것 중 **가장 좁은 축**을 보고 대상으로 삼는다 — 본부 → 부서 → 직무.
+      직무까지 보는 이유: 명부의 본부·부서가 둘 다 `-`인 사람은 전에는
+      `사전에 추가할 값이 없음`으로 센 뒤 **그대로 묻혔다.** 그들에게 남은
+      조직 정보는 직무뿐이라, 그걸 보고해야 사전에 넣어 배정할 수 있다.
+    */
     var hasDivision = repo_orgKey(org.division) !== null;
-    var value = hasDivision ? org.division : org.department;
+    var hasDepartment = repo_orgKey(org.department) !== null;
+    var value = hasDivision ? org.division : hasDepartment ? org.department : org.jobRole;
     if (repo_orgKey(value) === null) {
-      // 본부·부서가 모두 비어 있는 사람. 사전에 추가할 값이 없으므로 따로 센다.
+      // 셋 다 비어 있는 사람. 사전에 추가할 값이 없으므로 따로 센다.
       // 이걸 빼먹으면 "미매핑 값 합계"와 "미지정 인원"이 맞지 않아 혼란을 준다.
       noOrgInfo++;
       continue;
     }
 
-    var counterKey = (hasDivision ? 'division:' : 'department:') + repo_orgKey(value);
+    var kind = hasDivision ? 'division' : hasDepartment ? 'department' : 'jobRole';
+    var counterKey = kind + ':' + repo_orgKey(value);
     if (unmappedCounters[counterKey]) {
       unmappedCounters[counterKey].headcount++;
     } else {
       unmappedCounters[counterKey] = {
         value: value,
-        kind: hasDivision ? 'division' : 'department',
+        kind: kind,
         headcount: 1,
       };
     }
@@ -178,10 +185,7 @@ function svc_addOrgMapping(division, value, kind) {
 
   var target = svc_findDictionaryRow_(division);
   var dictionary = repo_readDivisionDictionary();
-  var existingDivision =
-    kind === 'alias'
-      ? dictionary.byDivisionAlias[repo_orgKey(name)]
-      : dictionary.byDepartment[repo_orgKey(name)];
+  var existingDivision = svc_lookupMapping_(dictionary, kind, repo_orgKey(name));
 
   if (existingDivision !== undefined) {
     throw new Error('이미 `' + existingDivision + '`에 등록된 값입니다: ' + name);
@@ -190,8 +194,9 @@ function svc_addOrgMapping(division, value, kind) {
   var sheet = ss_getSheet(SHEET_NAMES.ORG_MAPPING);
   var values = io_readAll(SHEET_NAMES.ORG_MAPPING);
   var ranges = repo_findOrgMapRanges_(values[0]);
-  var start = kind === 'alias' ? ranges.divisionStart : ranges.departmentStart;
-  var end = kind === 'alias' ? ranges.divisionEnd : ranges.departmentEnd;
+  var span = svc_mappingRange_(ranges, kind);
+  var start = span.start;
+  var end = span.end;
 
   for (var col = start; col <= end; col++) {
     if (lib_cleanText(io_cell(values[target.rowIndex - 1], col)) === '') {
@@ -219,8 +224,9 @@ function svc_removeOrgMapping(division, value, kind) {
   var sheet = ss_getSheet(SHEET_NAMES.ORG_MAPPING);
   var values = io_readAll(SHEET_NAMES.ORG_MAPPING);
   var ranges = repo_findOrgMapRanges_(values[0]);
-  var start = kind === 'alias' ? ranges.divisionStart : ranges.departmentStart;
-  var end = kind === 'alias' ? ranges.divisionEnd : ranges.departmentEnd;
+  var span = svc_mappingRange_(ranges, kind);
+  var start = span.start;
+  var end = span.end;
   var wanted = repo_orgKey(value);
 
   for (var col = start; col <= end; col++) {
@@ -354,4 +360,46 @@ function svc_applyOrgMappingChange(payload, session, requestId) {
   );
 
   return result;
+}
+
+/**
+ * 매핑 종류에 해당하는 사전 색인을 본다.
+ * @param {Object} dictionary 본부 사전
+ * @param {string} kind `alias` · `department` · `jobRole`
+ * @param {string|null} key 정규화된 조회 키
+ * @returns {string|undefined} 이미 등록된 본부명
+ */
+function svc_lookupMapping_(dictionary, kind, key) {
+  if (key === null) return undefined;
+  if (kind === 'alias') return dictionary.byDivisionAlias[key];
+  if (kind === 'jobRole') return (dictionary.byJobRole || {})[key];
+  return dictionary.byDepartment[key];
+}
+
+/**
+ * 매핑 종류에 해당하는 시트 열 구간을 돌려준다.
+ *
+ * 그룹이 시트에 없으면 **그렇다고 말한다.** 조용히 다른 그룹에 쓰면 직무를 부서 칸에
+ * 적어 놓고 "왜 안 잡히지"를 한참 찾게 된다 — 값은 들어갔는데 뜻이 달라진다.
+ * @param {Object} ranges `repo_findOrgMapRanges_()` 결과
+ * @param {string} kind `alias` · `department` · `jobRole`
+ * @returns {{start: number, end: number}} 열 구간 (0-based, end 포함)
+ * @throws {Error} 그 그룹 헤더가 시트에 없는 경우
+ */
+function svc_mappingRange_(ranges, kind) {
+  if (kind === 'alias') return { start: ranges.divisionStart, end: ranges.divisionEnd };
+
+  if (kind === 'jobRole') {
+    if (ranges.jobRoleEnd < ranges.jobRoleStart) {
+      throw new Error(
+        SHEET_NAMES.ORG_MAPPING +
+          ' 1행에 `' +
+          ORG_MAP_GROUPS.JOB_ROLE +
+          '` 그룹이 없습니다. 열을 먼저 만들어주세요.',
+      );
+    }
+    return { start: ranges.jobRoleStart, end: ranges.jobRoleEnd };
+  }
+
+  return { start: ranges.departmentStart, end: ranges.departmentEnd };
 }
