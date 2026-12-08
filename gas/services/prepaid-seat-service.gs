@@ -262,6 +262,8 @@ function svc_addUnassignedSeats_(seats, startMonths, apiConfig) {
       email: UNASSIGNED_SEAT_PREFIX + key,
       // 몇 석인지를 이름에 박는다 — 한 행이 여러 좌석을 담고 있음을 밝힌다.
       name: UNASSIGNED_SEAT_ORG + ' (' + diff + '석)',
+      // 한 행이 여러 좌석을 담는다. 세는 쪽이 1로 읽으면 좌석수가 틀린다.
+      seatCount: diff,
       position: '-',
       company: UNASSIGNED_SEAT_ORG,
       division: UNASSIGNED_SEAT_ORG,
@@ -359,6 +361,19 @@ function svc_seatStartMonth_(contractMonth, joinedMonth, grantedMonth) {
  * @returns {number|null} 계상할 USD 금액. 알 수 없으면 null
  */
 function svc_resolveSeatUsd_(seat, apiConfig) {
+  /*
+    명부의 `한도` 칸이 **좌석 요금이 아닌** 구독은 명부를 보지 않는다 (2026-12-08).
+    ChatGPT Enterprise가 그렇다 — 그 칸은 사람별 **크레딧 한도**($77)이고,
+    실제로 나가는 돈은 시트당 정액($33)이다 (Q-24).
+    한도를 요금으로 읽으면 좌석당 2.3배가 부풀고, 한도를 올려준 사람만
+    **비싼 좌석**을 쓰는 것처럼 보인다.
+    Q-58에서 그 둘을 갈랐는데 표시 쪽에만 적용하고 여기를 빠뜨렸다.
+    `무제한`도 같다 — 크레딧이 무제한이어도 좌석 요금은 그대로 나간다.
+  */
+  if (!config_limitIsSeatPrice(seat.subscriptionKey)) {
+    return repo_getSubscriptionLimitUsd(seat.subscriptionKey, apiConfig);
+  }
+
   if (seat.limit.kind === 'amount') return seat.limit.limitUsd;
   if (seat.limit.kind === 'zero') return 0;
   if (seat.limit.kind !== 'unassigned') return null;

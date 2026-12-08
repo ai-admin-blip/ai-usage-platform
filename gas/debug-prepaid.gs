@@ -76,7 +76,8 @@ function debug_inspectPrepaidSeats(month) {
   for (var s = 0; s < result.seats.length; s++) {
     var seat = result.seats[s];
     if (!byKey[seat.subscriptionKey]) byKey[seat.subscriptionKey] = { count: 0, usd: 0 };
-    byKey[seat.subscriptionKey].count++;
+    // 미할당 행은 **여러 좌석을 담은 한 행**이다. 1로 세면 좌석수가 그만큼 모자란다.
+    byKey[seat.subscriptionKey].count += seat.seatCount || 1;
     byKey[seat.subscriptionKey].usd += seat.seatUsd;
     totalUsd += seat.seatUsd;
   }
@@ -114,6 +115,9 @@ function debug_inspectPrepaidSeats(month) {
     계약과 명부의 차이를 **항상 찍는다.** 차이가 0일 때도 찍는 이유는,
     안 보이면 "확인했는데 같았다"와 "확인하지 않았다"가 구분되지 않기 때문이다.
   */
+  debug_printPriceOutliers_(result.seats, context.apiConfig);
+  Logger.log('');
+
   if (result.unassigned && result.unassigned.length > 0) {
     Logger.log('■ 계약 − 명부 (미할당 좌석)');
     for (var u = 0; u < result.unassigned.length; u++) {
@@ -203,6 +207,12 @@ function debug_printSeatPrices_(seats, subscriptionKey) {
   var byPrice = {};
   for (var i = 0; i < seats.length; i++) {
     if (seats[i].subscriptionKey !== subscriptionKey) continue;
+    /*
+      미할당 행은 **합계**를 담고 있어 단가가 아니다. 섞어 찍으면 `$475 x 1석` 같은
+      있지도 않은 단가가 보이고, 그걸 명부 오기입으로 오해하게 된다.
+      미할당은 바로 아래 `계약 − 명부` 절이 따로 보여준다.
+    */
+    if (seats[i].seatCount) continue;
     var price = Number(seats[i].seatUsd).toFixed(2);
     byPrice[price] = (byPrice[price] || 0) + 1;
   }
@@ -215,4 +225,43 @@ function debug_printSeatPrices_(seats, subscriptionKey) {
     parts.push('$' + prices[p] + ' x ' + byPrice[prices[p]] + '석');
   }
   Logger.log('      단가: ' + (parts.join(' + ') || '(없음)'));
+}
+
+/**
+ * 기본 단가와 **다른** 좌석을 찾아 찍는다.
+ *
+ * 왜 필요한가: 명부의 한도 칸이 곧 좌석 요금인 구독에서는
+ * 한 칸의 오기입이 그대로 돈이 된다. 스탠다드 자리에 `125`가 적혀 있으면
+ * 그 한 명이 5배로 잡히는데, 합계만 보면 어느 칸인지 알 수 없다.
+ * @param {Object[]} seats 좌석 배열
+ * @param {Object} apiConfig `API연동` 설정
+ * @returns {void}
+ */
+function debug_printPriceOutliers_(seats, apiConfig) {
+  var outliers = [];
+  for (var i = 0; i < seats.length; i++) {
+    var seat = seats[i];
+    if (seat.seatCount) continue; // 미할당 합계 행은 대상이 아니다
+    if (!config_limitIsSeatPrice(seat.subscriptionKey)) continue;
+
+    var base = repo_getSubscriptionLimitUsd(seat.subscriptionKey, apiConfig);
+    if (base === null || Number(seat.seatUsd) === Number(base)) continue;
+    outliers.push({ key: seat.subscriptionKey, usd: seat.seatUsd, base: base });
+  }
+
+  if (outliers.length === 0) return;
+
+  Logger.log('⚠️ 기본 단가와 다른 좌석: ' + outliers.length + '건');
+  Logger.log('   → 명부 한도 칸이 곧 요금인 구독입니다. 오기입이면 그만큼 돈으로 잡힙니다.');
+  for (var o = 0; o < Math.min(outliers.length, 10); o++) {
+    Logger.log(
+      '   · ' +
+        outliers[o].key +
+        ': $' +
+        Number(outliers[o].usd).toFixed(2) +
+        ' (기본 $' +
+        Number(outliers[o].base).toFixed(2) +
+        ')',
+    );
+  }
 }
