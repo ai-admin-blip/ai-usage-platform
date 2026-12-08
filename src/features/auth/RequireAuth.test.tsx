@@ -7,7 +7,13 @@ import { changePassword, fetchCurrentUser, login, logout } from '../../api/auth'
 import { GasRequestError } from '../../api/gas-client';
 import type { Role } from '../../types/auth';
 
+import { fetchGuestAccess } from '../../api/guest-access';
+
 vi.mock('../../api/auth');
+vi.mock('../../api/guest-access');
+
+/** 닫힌 상태의 임시 공개 응답. */
+const LOCKED = { isOpen: false, untilIso: '', remainingMinutes: 0, maxMinutes: 240 };
 
 const SECRET = '관리자 전용 내용';
 
@@ -44,6 +50,8 @@ describe('RequireAuth', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
     vi.mocked(logout).mockResolvedValue({ loggedOut: true });
+    // 기본은 잠김이다. 열린 상태를 기본값으로 두면 다른 테스트가 조용히 통과한다.
+    vi.mocked(fetchGuestAccess).mockResolvedValue(LOCKED);
   });
 
   it('토큰이 없으면 로그인 화면을 보여준다', () => {
@@ -201,6 +209,49 @@ describe('LoginForm', () => {
     await user.type(screen.getByLabelText('비밀번호'), 'MyPassword12');
     await waitFor(() => {
       expect(submit).toBeEnabled();
+    });
+  });
+});
+
+describe('임시 공개', () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    vi.mocked(logout).mockResolvedValue({ loggedOut: true });
+  });
+
+  it('열려 있으면 로그인 없이 들어간다', async () => {
+    // 여기서 막으면 서버는 허용하는데 화면만 막는 상태가 된다.
+    vi.mocked(fetchGuestAccess).mockResolvedValue({
+      isOpen: true,
+      untilIso: '2026-12-08T12:00:00Z',
+      remainingMinutes: 30,
+      maxMinutes: 240,
+    });
+
+    renderAdminArea();
+
+    expect(await screen.findByText(SECRET)).toBeInTheDocument();
+  });
+
+  it('닫혀 있으면 로그인 화면이다', async () => {
+    vi.mocked(fetchGuestAccess).mockResolvedValue(LOCKED);
+
+    renderAdminArea();
+
+    await waitFor(() => {
+      expect(screen.queryByText(SECRET)).not.toBeInTheDocument();
+    });
+  });
+
+  it('상태를 물어보지 못하면 잠긴 것으로 본다', async () => {
+    // 모를 때 열린 쪽으로 기울면, 서버가 응답하지 않는 사이에 누구나
+    // 들어오는 것처럼 보인다. 실제 차단은 서버가 하지만 거짓말을 하지 않는다.
+    vi.mocked(fetchGuestAccess).mockRejectedValue(new Error('network'));
+
+    renderAdminArea();
+
+    await waitFor(() => {
+      expect(screen.queryByText(SECRET)).not.toBeInTheDocument();
     });
   });
 });

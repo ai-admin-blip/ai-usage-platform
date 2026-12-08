@@ -21,7 +21,7 @@
  * 편집기로 만든 계정이 웹앱에서는 "비밀번호 불일치"로 거부되는 일이 있었다.
  * `ping`의 version을 보고 배포본 세대를 확인할 수 있어야 한다.
  */
-var APP_VERSION = '0.31.0';
+var APP_VERSION = '0.32.0';
 
 /**
  * 인증이 필요 없는 action.
@@ -83,6 +83,15 @@ function authorize_(route, token) {
 
   var session = auth_readSession(token);
   if (session === null) {
+    /*
+      임시 공개가 열려 있으면 **`guestReadable`을 적은 라우트만** 통과시킨다.
+      기본은 막힘이다 — 라우트에 아무것도 안 적으면 열려 있어도 안 들어온다.
+      그래서 라이선스 해지·계정 초기화·명부 삭제처럼 **되돌릴 수 없는 일**은
+      열려 있는 동안에도 그대로 막힌다.
+      세션은 `null`로 남긴다 — 핸들러가 "누가 했는지"를 지어내지 않게 하기 위해서다.
+    */
+    if (route.guestReadable === true && svc_isGuestAccessOpen()) return null;
+
     throw auth_error_(AUTH_ERRORS.UNAUTHORIZED, '로그인이 필요하거나 세션이 만료되었습니다.');
   }
 
@@ -299,6 +308,8 @@ var ROUTES = {
   // ── 집계·조회 (스텝 6) ────────────────────────────────────────
   /** 대시보드 상단 KPI 요약. 실청구 금액이 포함되므로 관리자 전용이다 (Q-9). */
   usageSummary: {
+    // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
+    guestReadable: true,
     handler: function (payload) {
       return svc_getUsageSummary(payload);
     },
@@ -306,6 +317,8 @@ var ROUTES = {
 
   /** 본부별 사용액. */
   spendByDivision: {
+    // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
+    guestReadable: true,
     handler: function (payload) {
       return svc_getSpendByDivision(payload);
     },
@@ -313,6 +326,8 @@ var ROUTES = {
 
   /** 구독별 사용액. 등급 미해결분은 그룹 키로 담긴다. */
   spendBySubscription: {
+    // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
+    guestReadable: true,
     handler: function (payload) {
       return svc_getSpendBySubscription(payload);
     },
@@ -320,6 +335,8 @@ var ROUTES = {
 
   /** 모델별 사용액. */
   spendByModel: {
+    // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
+    guestReadable: true,
     handler: function (payload) {
       return svc_getSpendByModel(payload);
     },
@@ -327,6 +344,8 @@ var ROUTES = {
 
   /** 제품별 사용액. */
   spendByProduct: {
+    // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
+    guestReadable: true,
     handler: function (payload) {
       return svc_getSpendByProduct(payload);
     },
@@ -341,6 +360,8 @@ var ROUTES = {
    */
   exchangeRate: {
     access: ROLES.EMPLOYEE,
+    // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
+    guestReadable: true,
     handler: function (payload) {
       return svc_getExchangeRate(payload);
     },
@@ -362,13 +383,36 @@ var ROUTES = {
 
   /** 월별 추이. */
   spendTrend: {
+    // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
+    guestReadable: true,
     handler: function (payload) {
       return svc_getSpendTrend(payload);
     },
   },
 
+  /**
+   * 임시 공개 상태. **공개 라우트다** — 로그인 화면이 이 값을 보고
+   * 들여보낼지 정해야 하므로 토큰 없이도 읽힐 수 있어야 한다.
+   * 남은 시간만 돌려주고 누가 열었는지는 담지 않는다 (§5.7).
+   */
+  guestAccess: {
+    access: ACCESS_PUBLIC,
+    handler: function () {
+      return svc_getGuestAccess();
+    },
+  },
+
+  /** 임시 공개 열기·잠금. 관리자 전용이고 `confirm` 없이는 아무것도 하지 않는다. */
+  setGuestAccess: {
+    handler: function (payload, context) {
+      return svc_setGuestAccess(payload, context);
+    },
+  },
+
   /** 본부 → 부서 → 개인 드릴다운. */
   drilldown: {
+    // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
+    guestReadable: true,
     handler: function (payload) {
       return svc_getDrilldown(payload);
     },

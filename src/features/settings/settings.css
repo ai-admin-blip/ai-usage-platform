@@ -1,0 +1,140 @@
+/*
+  임시 공개 설정.
+
+  경고색은 **여는 버튼과 배너에만** 쓴다. 전부 빨가면 경고가 배경이 되어
+  정작 위험한 버튼이 안 보인다 (Q-41과 같은 이유).
+*/
+
+.settings__state {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.settings__facts {
+  margin: 0 0 16px;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--color-text-muted);
+}
+
+.settings__facts strong {
+  color: var(--color-text);
+}
+
+.settings__error {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--color-danger);
+}
+
+.settings__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings__button {
+  /* 터치 대상 최소 44px (CLAUDE.md 4.8). */
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.settings__button:hover:not(:disabled) {
+  border-color: var(--color-text-muted);
+}
+
+.settings__button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.settings__button--danger {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.settings__button--lock {
+  border-color: var(--color-ok);
+  color: var(--color-ok);
+  font-weight: 600;
+}
+
+.settings__confirm {
+  padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg);
+}
+
+.settings__confirm-text {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/*
+  열려 있다는 배너. 모든 화면 위에 붙는다 — **열린 줄 모르고 두는 것**이
+  가장 위험하므로, 보려고 찾아가야 하는 자리에 두지 않는다.
+*/
+.guest-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface));
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.guest-banner__label {
+  font-weight: 700;
+  color: var(--color-danger);
+}
+
+.guest-banner__action {
+  min-height: 32px;
+  margin-left: auto;
+  padding: 0 12px;
+  border: 1px solid var(--color-danger);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-danger);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media print {
+  /* 인쇄물에는 조작 버튼을 남기지 않는다. 배너 문구 자체는 남겨 출처를 알린다. */
+  .guest-banner__action {
+    display: none;
+  }
+}
+
+.settings__header {
+  margin-bottom: 20px;
+}
+
+.settings__title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.settings__subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}

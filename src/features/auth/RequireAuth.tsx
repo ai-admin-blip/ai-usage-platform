@@ -41,6 +41,17 @@ export function RequireAuth({ requiredRole, children }: RequireAuthProps) {
     );
   }
 
+  /*
+    임시 공개가 열려 있으면 로그인 없이 통과시킨다. 여기서 막으면 서버는
+    허용하는데 화면만 막는 상태가 된다.
+    권한 검사(`requiredRole`)를 건너뛰는 것이 **위험하지 않은 이유**: 손님은
+    서버가 `guestReadable`로 표시한 조회 라우트만 부를 수 있다. 나머지는 화면이
+    들여보내도 GAS가 `UNAUTHORIZED`를 돌려준다 (CLAUDE.md §5.3).
+  */
+  if (status === 'guest') {
+    return <>{children}</>;
+  }
+
   if (status === 'anonymous' || user === null) {
     return <LoginForm />;
   }

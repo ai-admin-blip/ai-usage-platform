@@ -79,6 +79,12 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         requiredRole: 'ADMIN',
       },
       {
+        id: 'settings',
+        label: '설정',
+        description: '임시 공개 열기·잠그기',
+        requiredRole: 'ADMIN',
+      },
+      {
         id: 'accounts',
         label: '계정 관리',
         description: '계정 발급·비밀번호 초기화',
@@ -114,14 +120,32 @@ export const NAV_SECTIONS: readonly NavSection[] = [
  * (CLAUDE.md 5절 3항). 메뉴를 숨겼다고 그 데이터가 안전해지지 않는다.
  * @param role 사용자 역할
  * @param hasRole 역할 충족 여부를 판정하는 함수
+ * @param allowedIds 이 아이디만 남긴다. 생략하면 역할로만 거른다
  * @returns 항목이 하나라도 남은 묶음만
  */
 export function filterNavSections(
   role: Role,
   hasRole: (role: Role, required: Role) => boolean,
+  allowedIds?: readonly string[],
 ): NavSection[] {
   return NAV_SECTIONS.map((section) => ({
     title: section.title,
-    items: section.items.filter((item) => hasRole(role, item.requiredRole)),
+    items: section.items.filter(
+      (item) =>
+        hasRole(role, item.requiredRole) &&
+        (allowedIds === undefined || allowedIds.includes(item.id)),
+    ),
   })).filter((section) => section.items.length > 0);
 }
+
+/**
+ * 임시 공개로 들어온 손님에게 보여줄 메뉴.
+ *
+ * **서버가 `guestReadable`로 표시한 라우트로 만들 수 있는 화면만** 담는다
+ * (`gas/main.gs`). 다른 메뉴를 남기면 눌렀을 때 전부 `UNAUTHORIZED`가 나는데,
+ * 사용자는 화면이 고장난 줄 안다 — 못 쓰는 것을 보여주느니 안 보여주는 편이 낫다.
+ *
+ * 감사 로그가 빠진 이유: 개인 이메일과 권한 변경 내역이 담긴다. 잠깐 보여주려고
+ * 연 자리에 그것까지 열 이유가 없다.
+ */
+export const GUEST_NAV_IDS: readonly string[] = ['dashboard', 'usage'];

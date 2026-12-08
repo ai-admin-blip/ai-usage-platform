@@ -5,11 +5,14 @@ import { LicensesPage } from '../licenses/LicensesPage';
 import { AccountsPage } from '../accounts/AccountsPage';
 import { AuditPage } from '../audit/AuditPage';
 import { OrgMappingPage } from '../org-mapping/OrgMappingPage';
+import { SettingsPage } from '../settings/SettingsPage';
 import { RequireAuth } from '../auth/RequireAuth';
 import { useAuth } from '../auth/use-auth';
 import { formatRole } from '../../lib/roles';
 import { CurrencyToggle } from '../currency/CurrencyToggle';
+import { GUEST_NAV_IDS } from './nav-items';
 import { SideNav } from './SideNav';
+import '../settings/settings.css';
 import './shell.css';
 
 /**
@@ -20,17 +23,21 @@ import './shell.css';
  * @returns 앱 셸 엘리먼트
  */
 export function AppShell() {
-  const { user, signOut } = useAuth();
+  const { user, guestMinutesLeft, signOut, exitGuest } = useAuth();
   const [activeId, setActiveId] = useState('dashboard');
+  /*
+    로그인하지 않았는데 여기까지 왔다면 **임시 공개로 들어온 손님**이다
+    (`RequireAuth`가 그 경우에만 통과시킨다).
+  */
+  const isGuest = user === null;
   // 모바일 햄버거. 1024px 이상에서는 CSS가 항상 펼쳐두므로 이 상태를 무시한다.
   const [isNavOpen, setIsNavOpen] = useState(false);
-
-  if (user === null) return null;
 
   return (
     <div className="shell">
       <SideNav
-        role={user.role}
+        role={user === null ? 'ADMIN' : user.role}
+        allowedIds={isGuest ? GUEST_NAV_IDS : undefined}
         activeId={activeId}
         isOpen={isNavOpen}
         onSelect={(id) => {
@@ -57,17 +64,47 @@ export function AppShell() {
           <div className="shell__identity">
             <strong>AI 사용량 관리</strong>
             <span className="shell__user">
-              {user.email} · {formatRole(user.role)}
+              {user === null
+                ? '로그인 안 됨 · 임시 공개'
+                : `${user.email} · ${formatRole(user.role)}`}
             </span>
           </div>
           <div className="shell__actions">
             {/* 통화 토글은 항상 오른쪽 위에 있어야 해서 헤더를 상단 고정으로 둔다. */}
             <CurrencyToggle />
-            <button className="shell__logout" type="button" onClick={() => void signOut()}>
-              로그아웃
-            </button>
+            {user === null ? (
+              <button className="shell__logout" type="button" onClick={exitGuest}>
+                로그인
+              </button>
+            ) : (
+              <button className="shell__logout" type="button" onClick={() => void signOut()}>
+                로그아웃
+              </button>
+            )}
           </div>
         </header>
+
+        {/*
+          열려 있다는 사실을 **모든 화면 위에** 둔다. 설정에 들어가야 보이면
+          열어둔 것을 잊는다 — 잊는 것이 이 기능의 가장 큰 위험이다.
+        */}
+        {guestMinutesLeft !== null && (
+          <p className="guest-banner" role="status">
+            <span className="guest-banner__label">🔓 임시 공개 중</span>
+            <span>
+              로그인 없이 조회할 수 있는 상태입니다 · 약 {guestMinutesLeft}분 뒤 자동으로 잠깁니다
+            </span>
+            {!isGuest && (
+              <button
+                type="button"
+                className="guest-banner__action"
+                onClick={() => setActiveId('settings')}
+              >
+                설정에서 잠그기
+              </button>
+            )}
+          </p>
+        )}
 
         {/*
           사용량 분석은 열이 14개라 1200px 상한에 가두면 가로 스크롤만 길어진다.
@@ -82,7 +119,9 @@ export function AppShell() {
             관리자 전용 화면은 여기서도 한 번 더 감싼다. 서버가 action마다 막고 있지만,
             임직원이 들어왔을 때 **빈 화면 대신 사유**를 보여주기 위함이다.
           */}
-          <RequireAuth requiredRole="ADMIN">{renderScreen(activeId, user.email)}</RequireAuth>
+          <RequireAuth requiredRole="ADMIN">
+            {renderScreen(activeId, user === null ? '' : user.email)}
+          </RequireAuth>
         </main>
       </div>
     </div>
@@ -108,6 +147,8 @@ function renderScreen(activeId: string, currentEmail: string) {
       return <AccountsPage currentEmail={currentEmail} />;
     case 'audit':
       return <AuditPage />;
+    case 'settings':
+      return <SettingsPage />;
     case 'org-mapping':
       return <OrgMappingPage />;
     default:

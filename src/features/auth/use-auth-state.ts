@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { GasRequestError, setTokenProvider } from '../../api/gas-client';
 import { changePassword, fetchCurrentUser, login, logout } from '../../api/auth';
+import { fetchGuestAccess } from '../../api/guest-access';
 import type { SessionUser } from '../../types/auth';
 import type { AuthContextValue, AuthStatus } from './auth-context';
 import { clearSessionToken, readSessionToken, writeSessionToken } from './session-storage';
@@ -37,20 +38,54 @@ export function useAuthState(): AuthContextValue {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [guestMinutesLeft, setGuestMinutesLeft] = useState<number | null>(null);
+
+  /*
+    임시 공개 상태를 서버에 묻는다. 실패하면 **닫힌 것으로 본다** —
+    모를 때 열린 쪽으로 기울면 서버가 응답하지 않는 사이에 누구나 들어오는 것처럼
+    보인다. 실제 차단은 서버가 하므로 화면이 틀려도 데이터가 나가지는 않지만,
+    사람에게 거짓말을 하지 않는 편이 낫다.
+  */
+  const refreshGuestAccess = useCallback(async (): Promise<void> => {
+    try {
+      const access = await fetchGuestAccess();
+      setGuestMinutesLeft(access.isOpen ? access.remainingMinutes : null);
+    } catch {
+      setGuestMinutesLeft(null);
+    }
+  }, []);
 
   // 새로고침 시 저장된 토큰으로 세션을 복원한다.
   // 토큰이 만료됐는지는 서버만 알 수 있으므로 `me`를 한 번 호출해 확인한다.
   useEffect(() => {
-    if (readSessionToken() === null) return;
-
     let isCancelled = false;
 
-    const restore = async (): Promise<void> => {
+    const start = async (): Promise<void> => {
+      /*
+        토큰이 없으면 **임시 공개가 열려 있는지 먼저 묻는다.**
+        이걸 안 물으면 열어두고도 로그인 화면이 뜨다 — 서버는 허용하는데
+        화면만 막아 "풀었는데 안 들어가지는" 상태가 된다.
+      */
+      if (readSessionToken() === null) {
+        try {
+          const access = await fetchGuestAccess();
+          if (isCancelled) return;
+          setGuestMinutesLeft(access.isOpen ? access.remainingMinutes : null);
+          setStatus(access.isOpen ? 'guest' : 'anonymous');
+        } catch {
+          if (isCancelled) return;
+          setStatus('anonymous');
+        }
+        return;
+      }
+
       try {
         const restored = await fetchCurrentUser();
         if (isCancelled) return;
         setUser(restored);
         setStatus('authenticated');
+        // 로그인한 관리자에게도 배너를 보여줄 수 있어야 한다.
+        void refreshGuestAccess();
       } catch {
         if (isCancelled) return;
         // 만료·무효 토큰은 붙들고 있어봐야 모든 요청이 실패한다. 즉시 버린다.
@@ -60,11 +95,11 @@ export function useAuthState(): AuthContextValue {
       }
     };
 
-    void restore();
+    void start();
     return () => {
       isCancelled = true;
     };
-  }, []);
+  }, [refreshGuestAccess]);
 
   const signIn = useCallback(async (email: string, password: string): Promise<void> => {
     setIsSubmitting(true);
@@ -90,8 +125,12 @@ export function useAuthState(): AuthContextValue {
     clearSessionToken();
     setUser(null);
     setError(null);
-    setStatus('anonymous');
-  }, []);
+    /*
+      로그아웃했는데 임시 공개가 열려 있으면 그대로 손님으로 남는다.
+      그게 열어둔 것의 뜻이다 — 여기서 로그인 화면으로 보내면 스위치가 안 먹힌 것처럼 보인다.
+    */
+    setStatus(guestMinutesLeft === null ? 'anonymous' : 'guest');
+  }, [guestMinutesLeft]);
 
   const submitNewPassword = useCallback(
     async (currentPassword: string, newPassword: string): Promise<void> => {
@@ -116,5 +155,21 @@ export function useAuthState(): AuthContextValue {
     setError(null);
   }, []);
 
-  return { status, user, error, isSubmitting, signIn, signOut, submitNewPassword, clearError };
+  const exitGuest = useCallback((): void => {
+    setStatus('anonymous');
+  }, []);
+
+  return {
+    status,
+    user,
+    guestMinutesLeft,
+    error,
+    isSubmitting,
+    signIn,
+    signOut,
+    submitNewPassword,
+    clearError,
+    refreshGuestAccess,
+    exitGuest,
+  };
 }

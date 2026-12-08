@@ -7,6 +7,12 @@ import './side-nav.css';
 type SideNavProps = {
   /** 사용자 역할 */
   readonly role: Role;
+  /**
+   * 보여줄 항목 아이디. 생략하면 역할로만 거른다.
+   *
+   * 임시 공개로 들어온 손님에게 쓸 수 없는 메뉴를 보여주지 않기 위해 쓴다.
+   */
+  readonly allowedIds?: readonly string[] | undefined;
   /** 현재 선택된 화면 식별자 */
   readonly activeId: string;
   /** 메뉴 선택 시 호출 */
@@ -25,13 +31,14 @@ type SideNavProps = {
  * 다시 익혀야 하고, 누를 수 있게 두면 빈 화면으로 보내게 된다.
  * @param props 컴포넌트 입력
  * @param props.role 사용자 역할
+ * @param props.allowedIds 보여줄 항목 아이디 (생략 가능)
  * @param props.activeId 현재 선택된 화면
  * @param props.onSelect 메뉴 선택 콜백
  * @param props.isOpen 모바일에서 열려 있는지
  * @returns 네비게이션 엘리먼트
  */
-export function SideNav({ role, activeId, onSelect, isOpen = false }: SideNavProps) {
-  const sections = filterNavSections(role, hasRole);
+export function SideNav({ role, allowedIds, activeId, onSelect, isOpen = false }: SideNavProps) {
+  const sections = filterNavSections(role, hasRole, allowedIds);
 
   return (
     <nav
