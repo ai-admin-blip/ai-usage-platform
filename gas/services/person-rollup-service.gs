@@ -231,6 +231,16 @@ function svc_resolvePersonLimitUsd_(employee, subscriptionKey, apiConfig) {
 function svc_personDisplayName_(person, employee, context) {
   if (employee) return employee.name;
 
+  /*
+    미할당 좌석 행은 사람이 아니라 **아무에게도 안 준 좌석의 요금**이다.
+    이름을 주지 않으면 `(명부 없음)`으로 읽혀 화면이 걸러내고(Q-62),
+    그러면 **돈은 나가는데 화면에는 없는** 좌석이 다시 생긴다 — 이걸 드러내려고
+    만든 행이다. 몇 석인지는 좌석을 만들 때 이미 이름에 박아 둔다.
+  */
+  if (person.email.indexOf(UNASSIGNED_SEAT_PREFIX) === 0) {
+    return person.name || UNASSIGNED_SEAT_ORG;
+  }
+
   if (person.email.indexOf(SHARED_ACCOUNT_PREFIX) === 0) {
     var account = person.email.substring(SHARED_ACCOUNT_PREFIX.length);
     var entry = context.accountIndex[account];

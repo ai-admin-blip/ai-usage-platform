@@ -188,6 +188,8 @@ function svc_buildPrepaidSeats(month, context, summary) {
   var sharedKeys = Object.keys(sharedSeats);
   for (var k = 0; k < sharedKeys.length; k++) seats.push(sharedSeats[sharedKeys[k]]);
 
+  var unassigned = svc_addUnassignedSeats_(seats, startMonths, context.apiConfig);
+
   return {
     seats: seats,
     skipped: skipped,
@@ -195,7 +197,80 @@ function svc_buildPrepaidSeats(month, context, summary) {
     noContract: noContract,
     notHeld: notHeld,
     seatConflicts: seatConflicts,
+    unassigned: unassigned,
   };
+}
+
+/** 아무에게도 배정되지 않은 좌석의 가상 사용자 접두사. */
+var UNASSIGNED_SEAT_PREFIX = '미할당:';
+
+/** 조직 축에서 미할당 좌석을 가리키는 이름. */
+var UNASSIGNED_SEAT_ORG = '미할당';
+
+/**
+ * 계약 좌석에서 **명부에 없는 만큼**을 `미할당` 행으로 더한다.
+ *
+ * 왜 필요한가: 선결제는 **계약한 좌석만큼 돈이 나간다.** 명부만 세면
+ * 아무에게도 안 준 좌석이 집계에서 통째로 빠져 대시보드 금액이 청구액보다
+ * 적게 나온다 (CLAUDE.md §9.3(4) — 팀민트 스탠다드 5석이 그러했다).
+ *
+ * 사람에게 붙이지 않고 **따로 드러내는** 이유: 그 돈은 쓴 사람이 없다.
+ * 아무에게나 나눠 붙이면 그 사람의 금액이 부풀고, 숨기면 **돈은 나가는데
+ * 화면에는 없는** 좌석이 생긴다. `미할당`으로 보여줘야 줄일지 나눠줄지를 정한다.
+ *
+ * 명부가 계약보다 **많을** 때는 줄이지 않는다 — 지우면 실제 사람의 좌석이
+ * 사라진다. 차이는 음수로 보고해 둘 중 어느 쪽이 틀렸는지 사람이 정하게 한다.
+ * @param {Object[]} seats 명부 기준 좌석 배열 (직접 추가된다)
+ * @param {Object} startMonths 이 달에 계상 대상인 구독
+ * @param {Object} apiConfig `API연동` 설정
+ * @returns {Object[]} `{subscriptionKey, contracted, roster, diff, seatUsd, usd}` 배열
+ */
+function svc_addUnassignedSeats_(seats, startMonths, apiConfig) {
+  var rosterCount = {};
+  for (var i = 0; i < seats.length; i++) {
+    rosterCount[seats[i].subscriptionKey] = (rosterCount[seats[i].subscriptionKey] || 0) + 1;
+  }
+
+  var report = [];
+  var keys = Object.keys(startMonths);
+
+  for (var k = 0; k < keys.length; k++) {
+    var key = keys[k];
+    var contracted = repo_getSubscriptionSeatTotal(key, apiConfig);
+    // 계약 좌석수를 모르면 **만들지 않는다.** 모르는 것을 0으로 접지 않는다.
+    if (contracted === null) continue;
+
+    var roster = rosterCount[key] || 0;
+    var diff = contracted - roster;
+    var seatUsd = repo_getSubscriptionLimitUsd(key, apiConfig);
+    // 기본 단가를 모르면 금액을 지어낼 수 없다. 보고만 하고 계상하지 않는다.
+    var usd = diff > 0 && seatUsd !== null ? diff * seatUsd : 0;
+
+    report.push({
+      subscriptionKey: key,
+      contracted: contracted,
+      roster: roster,
+      diff: diff,
+      seatUsd: seatUsd,
+      usd: usd,
+    });
+
+    if (diff <= 0 || seatUsd === null) continue;
+
+    seats.push({
+      subscriptionKey: key,
+      email: UNASSIGNED_SEAT_PREFIX + key,
+      // 몇 석인지를 이름에 박는다 — 한 행이 여러 좌석을 담고 있음을 밝힌다.
+      name: UNASSIGNED_SEAT_ORG + ' (' + diff + '석)',
+      position: '-',
+      company: UNASSIGNED_SEAT_ORG,
+      division: UNASSIGNED_SEAT_ORG,
+      department: UNASSIGNED_SEAT_ORG,
+      seatUsd: usd,
+    });
+  }
+
+  return report;
 }
 
 /**
@@ -370,6 +445,8 @@ function svc_addPrepaidSeatPeople(people, seats) {
       people[key] = {
         subscriptionKey: seat.subscriptionKey,
         email: seat.email,
+        // 가상 행(`미할당`·`공용`)은 명부에서 이름을 찾을 수 없다. 좌석이 들고 온 이름을 넘긴다.
+        name: seat.name,
         company: seat.company,
         division: seat.division,
         department: seat.department,

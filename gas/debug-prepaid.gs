@@ -110,6 +110,34 @@ function debug_inspectPrepaidSeats(month) {
     debug_printSeatPrices_(result.seats, keys[k]);
   }
 
+  /*
+    계약과 명부의 차이를 **항상 찍는다.** 차이가 0일 때도 찍는 이유는,
+    안 보이면 "확인했는데 같았다"와 "확인하지 않았다"가 구분되지 않기 때문이다.
+  */
+  if (result.unassigned && result.unassigned.length > 0) {
+    Logger.log('■ 계약 − 명부 (미할당 좌석)');
+    for (var u = 0; u < result.unassigned.length; u++) {
+      var row = result.unassigned[u];
+      Logger.log(
+        '  - ' +
+          row.subscriptionKey +
+          ': 계약 ' +
+          row.contracted +
+          '석 − 명부 ' +
+          row.roster +
+          '석 = ' +
+          row.diff +
+          '석' +
+          (row.diff > 0
+            ? ' → $' + row.usd.toFixed(2) + ' 미할당으로 계상'
+            : row.diff < 0
+              ? ' ⚠ 명부가 계약보다 많습니다 — 둘 중 하나가 틀렸습니다'
+              : ' · 일치'),
+      );
+    }
+    Logger.log('');
+  }
+
   if (result.noContract.length > 0) {
     Logger.log('⚠️ 계약 시작월을 못 찾아 제외: ' + result.noContract.join(' / '));
     Logger.log('   → `요약` 탭 1행 표기와 레지스트리 `memberGroup`을 맞춰주세요.');

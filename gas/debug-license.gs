@@ -122,3 +122,57 @@ function debug_revokeResignedLicenses() {
     Logger.log('❌ ' + error.message);
   }
 }
+
+/**
+ * Claude Enterprise 좌석수를 **매일 자동으로** `API연동`에 반영하는 트리거를 설치한다.
+ *
+ * 왜 자동인가: `할당시트수`는 사람이 손으로 적던 값인데 **도입률의 분모**다 (Q-26).
+ * 멤버가 들어오고 나갈 때마다 바뀌는데 사람이 따라 적지 않으면 지표가 조용히 낡는다 —
+ * 실측에서 명부 407석 / API 멤버 399명으로 벌어져 있었다 (Q-38).
+ *
+ * 08:50인 이유: 09:00 한도 동기화 **직전**이다. 좌석이 먼저 맞아야 그 뒤 한도·라이선스
+ * 반영이 같은 멤버 목록 위에서 돈다. 둘을 같은 시각에 두면 6분 제한에 함께 걸린다.
+ *
+ * **쓰는 값은 `할당시트수`뿐이다.** `총시트수`(계약 좌석)는 건드리지 않는다 —
+ * 계약서에서 오는 값이라 API가 모른다 (Q-38).
+ * @returns {void}
+ */
+function debug_installSeatSyncTrigger() {
+  var existing = ScriptApp.getProjectTriggers();
+  for (var i = 0; i < existing.length; i++) {
+    if (existing[i].getHandlerFunction() === 'trigger_syncClaudeEntSeats') {
+      ScriptApp.deleteTrigger(existing[i]);
+    }
+  }
+
+  ScriptApp.newTrigger('trigger_syncClaudeEntSeats')
+    .timeBased()
+    .atHour(8)
+    .nearMinute(50)
+    .everyDays(1)
+    .create();
+  Logger.log('✅ `trigger_syncClaudeEntSeats` 설치 — 매일 08:50 KST (`할당시트수`만)');
+}
+
+/**
+ * 트리거가 부르는 좌석 동기화. **실패를 감사 로그에 남긴다.**
+ *
+ * 트리거는 아무도 보고 있지 않아 그 기록이 유일한 단서다. 던지고 끝내면 다음 날
+ * 지표가 낡아 있는데 이유를 알 수 없다.
+ * @returns {void}
+ */
+function trigger_syncClaudeEntSeats() {
+  try {
+    svc_syncClaudeEntSeats({}, null, 'seat-sync-trigger');
+  } catch (error) {
+    repo_appendAudit(
+      {
+        actor: 'trigger',
+        action: 'syncClaudeEntSeats',
+        result: AUDIT_RESULT.FAILURE,
+        errorMessage: error.message,
+      },
+      'seat-sync-trigger',
+    );
+  }
+}
