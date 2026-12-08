@@ -14,7 +14,12 @@
  */
 
 /** 1행의 그룹 헤더 이름. */
-var ORG_MAP_GROUPS = { DIVISION: '본부(매칭)', DEPARTMENT: '부서(매칭)' };
+var ORG_MAP_GROUPS = {
+  DIVISION: '본부(매칭)',
+  DEPARTMENT: '부서(매칭)',
+  // 세 번째 축. 명부의 `본부`·`부서`가 둘 다 `-`인 사람에게 남은 단서다.
+  JOB_ROLE: '직무(매칭)',
+};
 
 /** 사전 조회에 실패했을 때 쓰는 분류명. */
 var UNASSIGNED_DIVISION = '미지정';
@@ -39,7 +44,13 @@ function repo_orgKey(value) {
  */
 function repo_readDivisionDictionary() {
   var values = io_readAll(SHEET_NAMES.ORG_MAPPING);
-  var empty = { divisions: [], byDivisionAlias: {}, byDepartment: {}, conflicts: [] };
+  var empty = {
+    divisions: [],
+    byDivisionAlias: {},
+    byDepartment: {},
+    byJobRole: {},
+    conflicts: [],
+  };
   if (values.length < 2) return empty;
 
   var ranges = repo_findOrgMapRanges_(values[0]);
@@ -47,6 +58,7 @@ function repo_readDivisionDictionary() {
   var divisions = [];
   var byDivisionAlias = {};
   var byDepartment = {};
+  var byJobRole = {};
   var conflicts = [];
 
   for (var row = 1; row < values.length; row++) {
@@ -71,6 +83,13 @@ function repo_readDivisionDictionary() {
         repo_putDictionaryEntry_(byDepartment, department, division, 'department', conflicts);
       }
     }
+
+    for (var j = ranges.jobRoleStart; j <= ranges.jobRoleEnd; j++) {
+      var jobRole = lib_cleanText(io_cell(current, j));
+      if (jobRole !== '') {
+        repo_putDictionaryEntry_(byJobRole, jobRole, division, 'jobRole', conflicts);
+      }
+    }
   }
 
   // 그룹 헤더가 사라지면 사전이 조용히 비어버리므로, 구간을 못 찾으면 명시적으로 알린다.
@@ -89,6 +108,7 @@ function repo_readDivisionDictionary() {
     divisions: divisions,
     byDivisionAlias: byDivisionAlias,
     byDepartment: byDepartment,
+    byJobRole: byJobRole,
     conflicts: conflicts,
   };
 }
@@ -102,7 +122,14 @@ function repo_readDivisionDictionary() {
  * @returns {{divisionStart: number, divisionEnd: number, departmentStart: number, departmentEnd: number}} 열 범위
  */
 function repo_findOrgMapRanges_(groupRow) {
-  var ranges = { divisionStart: 1, divisionEnd: 0, departmentStart: 1, departmentEnd: 0 };
+  var ranges = {
+    divisionStart: 1,
+    divisionEnd: 0,
+    departmentStart: 1,
+    departmentEnd: 0,
+    jobRoleStart: 1,
+    jobRoleEnd: 0,
+  };
   var currentGroup = '';
 
   for (var col = 1; col < groupRow.length; col++) {
@@ -115,6 +142,10 @@ function repo_findOrgMapRanges_(groupRow) {
     } else if (currentGroup === ORG_MAP_GROUPS.DEPARTMENT) {
       if (ranges.departmentEnd < ranges.departmentStart) ranges.departmentStart = col;
       ranges.departmentEnd = col;
+    } else if (currentGroup === ORG_MAP_GROUPS.JOB_ROLE) {
+      // 열이 없으면 범위가 비어 **그냥 안 읽힌다.** 없는 것이 정상이다.
+      if (ranges.jobRoleEnd < ranges.jobRoleStart) ranges.jobRoleStart = col;
+      ranges.jobRoleEnd = col;
     }
   }
   return ranges;
@@ -167,6 +198,18 @@ function repo_resolveDivision(org, dictionary) {
   var departmentKey = repo_orgKey(org.department);
   if (departmentKey !== null && dictionary.byDepartment[departmentKey] !== undefined) {
     return { division: dictionary.byDepartment[departmentKey], source: 'department' };
+  }
+
+  /*
+    직무를 **마지막에** 본다. 직무는 가장 넓은 축이라(`PM`·`디자이너`) 본부를 가리키는
+    힘이 약하다. 본부·부서가 적혀 있으면 그쪽이 더 정확하므로 먼저 쓰고,
+    둘 다 `-`인 사람에게만 직무가 마지막 단서가 된다.
+    `byJobRole`이 없을 수 있다 — 시트에 `직무(매칭)` 그룹을 아직 안 넣은 경우다.
+  */
+  var jobRoleKey = repo_orgKey(org.jobRole);
+  var byJobRole = dictionary.byJobRole || {};
+  if (jobRoleKey !== null && byJobRole[jobRoleKey] !== undefined) {
+    return { division: byJobRole[jobRoleKey], source: 'jobRole' };
   }
 
   return { division: UNASSIGNED_DIVISION, source: 'none' };

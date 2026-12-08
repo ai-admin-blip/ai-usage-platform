@@ -145,7 +145,17 @@ function repo_readPersonRollup(filter) {
       department: lib_cleanText(io_cell(current, index[ROLLUP_PERSON_HEADERS.DEPARTMENT])),
       spendUsd: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.SPEND_USD])),
       // 빈 칸은 "한도 없음"이 아니라 **한도를 알 수 없음**이다. 0으로 바꾸면 전원 초과가 된다.
-      limitUsd: lib_cleanText(limitCell) === '' ? null : lib_parseNumber(limitCell),
+      /*
+        빈 칸은 "한도 없음"이 아니라 **한도를 알 수 없음**이다. 0으로 바꾸면 전원 초과가 된다.
+        `무제한`도 숫자가 아니라 `null`이지만 **뜻이 다르다** — `isUnlimited`로 갈라
+        화면이 `미상`과 `무제한`을 다르게 보여줄 수 있게 한다 (Q-4).
+        그냥 `lib_parseNumber`로 읽으면 `무제한`이 **0**이 돼 "한 푸어도 못 쓴다"로 변한다.
+      */
+      limitUsd:
+        lib_cleanText(limitCell) === '' || lib_isUnlimitedLimit(limitCell)
+          ? null
+          : lib_parseNumber(limitCell),
+      isUnlimited: lib_isUnlimitedLimit(limitCell),
       requests: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.REQUESTS])),
       products: {
         Chat: lib_parseNumber(io_cell(current, index[ROLLUP_PERSON_HEADERS.PRODUCT_CHAT])),

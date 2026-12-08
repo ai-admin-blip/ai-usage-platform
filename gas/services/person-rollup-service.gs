@@ -10,6 +10,9 @@
  * 두 집계가 함께 쓰므로 `rollup-service.gs`에 남겨 두었다.
  */
 
+/** 한도가 `무제한`일 때 집계 탭에 적는 값. 숫자 칸이지만 뜻을 지키려고 문자열로 둔다. */
+var ROLLUP_UNLIMITED_LIMIT = '무제한';
+
 /** 명부에서 못 찾은 사람의 이름. 화면이 이 값으로 행을 가린다. */
 var UNKNOWN_PERSON_NAME = '(명부 없음)';
 
@@ -144,6 +147,14 @@ function svc_buildPersonRollup(month) {
     */
     var sharedLimit = svc_sharedAccountLimitUsd_(person, context, apiConfig);
     if (sharedLimit !== null) limitUsd = sharedLimit;
+
+    /*
+      명부에 `무제한`으로 적힌 사람은 **그렇다고 적어 둘다** (Q-4).
+      전에는 무제한도 `null`로 접혀 화면에 `미상`으로 떠서,
+      **"한도를 안 정했다"와 "한도가 없다"가 같아 보였다** — 둘은 할 일이 다르다.
+      숫자 칸에 문자열을 넣지만 읽는 쪽이 그걸 알고 해석한다 (`repo_readPersonRollup`).
+    */
+    if (svc_isUnlimitedSeat_(employee, person.subscriptionKey)) limitUsd = ROLLUP_UNLIMITED_LIMIT;
 
     // 한도가 null(무제한·미배정·미상)이면 비율 칸을 비운다. 0을 쓰면 "한도를 다 쓴 것"처럼 보인다.
     var ratioPct = '';
@@ -287,4 +298,25 @@ function svc_sharedAccountLimitUsd_(person, context, apiConfig) {
   if (fallback === null) return null;
 
   return entry.limit.sumUsd + unknownCount * fallback;
+}
+
+/**
+ * 그 사람의 그 구독 좌석이 **무제한**으로 적혀 있는지 본다.
+ *
+ * `svc_resolvePersonLimitUsd_`가 무제한을 `null`로 돌려주기 때문에 따로 묻는다.
+ * 그 함수는 "얼마인가"를 답하는 자리라 무제한에 줄 숫자가 없는 것이 맞고,
+ * "무제한인가"는 **다른 질문**이다. 한 함수에 두 질문을 섞으면 호출처마다
+ * `null`의 뜻을 다시 추측하게 된다.
+ * @param {Object|null} employee 명부 레코드
+ * @param {string} subscriptionKey 구독 키
+ * @returns {boolean} 무제한이면 true
+ */
+function svc_isUnlimitedSeat_(employee, subscriptionKey) {
+  if (!employee) return false;
+
+  for (var i = 0; i < employee.seats.length; i++) {
+    if (employee.seats[i].subscriptionKey !== subscriptionKey) continue;
+    return employee.seats[i].limit.kind === 'unlimited';
+  }
+  return false;
 }

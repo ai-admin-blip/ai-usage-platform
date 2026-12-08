@@ -190,7 +190,16 @@ export function UsageTable({
                 </td>
                 {showLimit && (
                   <td className="usage-table__num">
-                    {usage.state === 'unassigned' ? '미상' : formatMoney(usage.limitUsd)}
+                    {/*
+                      `미상`과 `무제한`을 나눔다. 둘 다 금액이 `null`이지만
+                      **할 일이 다르다** — 미상은 명부를 채워야 하고,
+                      무제한은 그대로 두면 된다 (Q-4).
+                    */}
+                    {person.isUnlimited === true
+                      ? '무제한'
+                      : usage.state === 'unassigned'
+                        ? '미상'
+                        : formatMoney(usage.limitUsd)}
                   </td>
                 )}
                 {/*

@@ -100,6 +100,12 @@ function repo_buildMemberRecord_(row, grouped, baseGroup, isActive) {
       businessUnit: lib_cleanText(io_cell(row, base[MEMBER_ORG_HEADERS.BUSINESS_UNIT]), ''),
       division: lib_cleanText(io_cell(row, base[MEMBER_ORG_HEADERS.DIVISION]), ''),
       department: lib_cleanText(io_cell(row, base[MEMBER_ORG_HEADERS.DEPARTMENT]), ''),
+      /*
+        본부 해석의 **세 번째 단서**다. `org` 안에 두는 이유는
+        `repo_resolveDivision(org, ...)`가 `org`만 받기 때문이다 — 바깥에 두면
+        호출처마다 따로 넘겨야 하고, 한 군데라도 빌뜨리면 그 경로만 조용히 미지정이 된다.
+      */
+      jobRole: lib_cleanText(io_cell(row, base[MEMBER_ORG_HEADERS.JOB_ROLE]), ''),
     },
     employmentType: lib_cleanText(io_cell(row, hr[MEMBER_ORG_HEADERS.EMPLOYMENT_TYPE]), '-'),
     /*

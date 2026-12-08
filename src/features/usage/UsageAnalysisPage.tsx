@@ -83,7 +83,12 @@ export function UsageAnalysisPage() {
     `hasCustomLimit`은 여전히 `검토 필요` 필터·한도 정렬을 가르는 데만 쓴다 —
     둘은 같은 질문이 아니다.
   */
-  const showLimit = useMemo(() => people.some((person) => person.limitUsd !== null), [people]);
+  const showLimit = useMemo(
+    // `무제한`도 **적혀 있는 한도**다. 금액이 `null`이라고 열을 숨기면
+    // 무제한인 사람만 있는 탭에서 그 사실이 통째로 사라진다 (Q-4).
+    () => people.some((person) => person.limitUsd !== null || person.isUnlimited === true),
+    [people],
+  );
 
   /*
     가린 퇴사자 수를 **보여준다.** 가리기만 하면 여기 합계가 대시보드 총액과

@@ -240,13 +240,21 @@ export const personUsageSchema = z.object({
    * 등급을 가리지 못해(Q-15) 어느 한도인지 모르는 경우다. 0으로 바꾸면 전원이 초과로 보인다.
    */
   limitUsd: z.number().nullable(),
+  /**
+   * 한도가 **무제한**으로 적혀 있는지 (Q-4).
+   *
+   * `limitUsd`가 `null`인 것만으로는 구분되지 않는다 — 무제한도, 미배정도, 등급 미상도
+   * 모두 `null`이다. 화면이 `미상`과 `무제한`을 **다르게** 보여주려면 이 칸이 필요하다.
+   * 둘은 할 일이 다르다: 미상은 명부를 채워야 하고, 무제한은 그대로 두면 된다.
+   */
+  isUnlimited: z.boolean().optional(),
   requests: z.number(),
   products: productSpendSchema,
   /**
    * 제품별 요청수.
    *
    * 금액과 따로 두는 이유: 선결제 구독은 제품별 금액이 전부 0이라 (Q-20)
-   * 금액으로는 비중을 만들 수 없다. 한 칸에 두 단위를 섮으면 나중에 금액으로
+   * 금액으로는 비중을 만들 수 없다. 한 칸에 두 단위를 섞으면 나중에 금액으로
    * 더했을 때 조용히 틀린다 (§4.4 — 금액 변수에는 단위를 이름에 박는다).
    */
   productRequests: productSpendSchema.optional(),

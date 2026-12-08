@@ -15,6 +15,13 @@ export interface DivisionDictionary {
   byDivisionAlias: Record<string, string>;
   /** 정규화된 `부서`명 → 공식 본부명 */
   byDepartment: Record<string, string>;
+  /**
+   * 정규화된 `직무`명 → 공식 본부명.
+   *
+   * 세 번째 축을 둔 이유: 명부의 `본부`·`부서`가 둘 다 `-`인 사람들이 있다.
+   * 그들에게 남은 조직 정보는 **직무**뿐이라, 그걸로도 못 찾으면 `미지정`에 쌓인다.
+   */
+  byJobRole: Record<string, string>;
   /** 같은 값이 두 본부에 중복 기재된 경우 */
   conflicts: DictionaryConflict[];
 }
@@ -23,8 +30,8 @@ export interface DivisionDictionary {
 export interface DictionaryConflict {
   /** 중복된 원본 값 */
   value: string;
-  /** `본부 별칭`인지 `부서`인지 */
-  kind: 'divisionAlias' | 'department';
+  /** `본부 별칭`인지 `부서`인지 `직무`인지 */
+  kind: 'divisionAlias' | 'department' | 'jobRole';
   /** 먼저 기재된 본부 (이 값이 채택된다) */
   keptDivision: string;
   /** 나중에 나와 무시된 본부 */
@@ -39,6 +46,8 @@ export interface DivisionDictionaryRow {
   divisionAliases: string[];
   /** F~V열 — 명부 `부서`명들 */
   departments: string[];
+  /** `직무(매칭)` 그룹 — 명부 `직무`명들. 열이 없으면 빈 배열 */
+  jobRoles?: string[];
 }
 
 /** 본부 결정 결과. */
@@ -46,15 +55,15 @@ export interface DivisionResolution {
   /** 결정된 본부명. 사전에 없으면 `미지정` */
   division: string;
   /** 무엇으로 찾았는지 */
-  source: 'divisionAlias' | 'department' | 'none';
+  source: 'divisionAlias' | 'department' | 'jobRole' | 'none';
 }
 
 /** 사전에서 찾지 못한 조직 값. 관리자에게 "사전에 추가하라"고 알리는 용도. */
 export interface UnmappedOrgValue {
   /** 명부에 적힌 원본 값 */
   value: string;
-  /** `본부` 열에서 왔는지 `부서` 열에서 왔는지 */
-  kind: 'division' | 'department';
+  /** `본부`·`부서`·`직무` 중 어느 열에서 왔는지 */
+  kind: 'division' | 'department' | 'jobRole';
   /** 이 값을 가진 재직자 수 — 영향이 큰 것부터 처리하도록 */
   headcount: number;
 }
@@ -86,6 +95,7 @@ export function buildDivisionDictionary(rows: DivisionDictionaryRow[]): Division
   const divisions: string[] = [];
   const byDivisionAlias: Record<string, string> = {};
   const byDepartment: Record<string, string> = {};
+  const byJobRole: Record<string, string> = {};
   const conflicts: DictionaryConflict[] = [];
 
   for (const row of rows) {
@@ -126,9 +136,26 @@ export function buildDivisionDictionary(rows: DivisionDictionaryRow[]): Division
       }
       byDepartment[key] = division;
     }
+
+    for (const jobRole of row.jobRoles ?? []) {
+      const key = toKey(jobRole);
+      if (key === null) continue;
+
+      const existing = byJobRole[key];
+      if (existing !== undefined && existing !== division) {
+        conflicts.push({
+          value: jobRole,
+          kind: 'jobRole',
+          keptDivision: existing,
+          ignoredDivision: division,
+        });
+        continue;
+      }
+      byJobRole[key] = division;
+    }
   }
 
-  return { divisions, byDivisionAlias, byDepartment, conflicts };
+  return { divisions, byDivisionAlias, byDepartment, byJobRole, conflicts };
 }
 
 /**
@@ -142,7 +169,7 @@ export function buildDivisionDictionary(rows: DivisionDictionaryRow[]): Division
  * @returns 결정된 본부와 결정 근거
  */
 export function resolveDivision(
-  org: Pick<OrgPath, 'division' | 'department'>,
+  org: Pick<OrgPath, 'division' | 'department'> & { jobRole?: string },
   dictionary: DivisionDictionary,
 ): DivisionResolution {
   const divisionKey = toKey(org.division);
@@ -155,6 +182,17 @@ export function resolveDivision(
   if (departmentKey !== null) {
     const matched = dictionary.byDepartment[departmentKey];
     if (matched !== undefined) return { division: matched, source: 'department' };
+  }
+
+  /*
+    직무를 **마지막에** 보는 이유: 직무는 가장 넓은 축이라 (`PM`, `디자이너`) 본부를
+    가리키는 힘이 약하다. 본부·부서가 적혀 있으면 그쪽이 더 정확하므로 먼저 쓰고,
+    둘 다 `-`인 사람에게만 직무가 마지막 단서가 된다.
+  */
+  const jobRoleKey = toKey(org.jobRole);
+  if (jobRoleKey !== null) {
+    const matched = dictionary.byJobRole[jobRoleKey];
+    if (matched !== undefined) return { division: matched, source: 'jobRole' };
   }
 
   return { division: UNASSIGNED_DIVISION, source: 'none' };
@@ -170,7 +208,7 @@ export function resolveDivision(
  * @returns 미매핑 값 목록 (인원수 내림차순)
  */
 export function collectUnmappedOrgValues(
-  people: Pick<OrgPath, 'division' | 'department'>[],
+  people: (Pick<OrgPath, 'division' | 'department'> & { jobRole?: string })[],
   dictionary: DivisionDictionary,
 ): UnmappedOrgValue[] {
   const counters = new Map<string, UnmappedOrgValue>();
@@ -178,10 +216,19 @@ export function collectUnmappedOrgValues(
   for (const org of people) {
     if (resolveDivision(org, dictionary).source !== 'none') continue;
 
-    // 분류에 실패한 사람만 본다. 본부 값이 있으면 그것을, 없으면 부서를 보고한다.
+    /*
+      분류에 실패한 사람만 본다. 적힌 것 중 **가장 좁은 축**을 보고한다 —
+      본부 → 부서 → 직무. 셋 다 비면 보고할 값이 없다.
+      직무까지 보는 이유: 본부·부서가 `-`인 사람은 직무 말고는 사전에 넣을 것이 없다.
+    */
     const hasDivision = toKey(org.division) !== null;
-    const value = hasDivision ? org.division : org.department;
-    const kind: UnmappedOrgValue['kind'] = hasDivision ? 'division' : 'department';
+    const hasDepartment = toKey(org.department) !== null;
+    const value = hasDivision ? org.division : hasDepartment ? org.department : (org.jobRole ?? '');
+    const kind: UnmappedOrgValue['kind'] = hasDivision
+      ? 'division'
+      : hasDepartment
+        ? 'department'
+        : 'jobRole';
     if (toKey(value) === null) continue;
 
     const mapKey = `${kind}:${toKey(value) ?? ''}`;

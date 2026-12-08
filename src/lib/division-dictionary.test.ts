@@ -159,3 +159,50 @@ describe('collectUnmappedOrgValues', () => {
     expect(collectUnmappedOrgValues([org('-', '-')], DICTIONARY)).toEqual([]);
   });
 });
+
+describe('직무로 본부 찾기', () => {
+  const DICT = buildDivisionDictionary([
+    { division: '경영본부', divisionAliases: [], departments: ['총무팀'], jobRoles: ['경영지원'] },
+    { division: 'AI Labs', divisionAliases: [], departments: [], jobRoles: ['데이터사이언티스트'] },
+  ]);
+
+  it('본부·부서가 비어 있으면 직무로 찾는다', () => {
+    // 명부에 본부·부서가 둘 다 `-`인 사람에게 남은 단서는 직무뿐이다.
+    const result = resolveDivision(
+      { division: '', department: '', jobRole: '데이터사이언티스트' },
+      DICT,
+    );
+
+    expect(result).toEqual({ division: 'AI Labs', source: 'jobRole' });
+  });
+
+  it('부서가 있으면 부서를 먼저 쓴다', () => {
+    /*
+      직무는 가장 넓은 축이라 본부를 가리키는 힘이 약하다.
+      더 정확한 단서가 있으면 그쪽이 이긴다.
+    */
+    const result = resolveDivision(
+      { division: '', department: '총무팀', jobRole: '데이터사이언티스트' },
+      DICT,
+    );
+
+    expect(result).toEqual({ division: '경영본부', source: 'department' });
+  });
+
+  it('직무 열이 없는 사전은 전처럼 동작한다', () => {
+    // 시트에 `직무(매칭)` 그룹을 아직 안 넣은 상태에서도 깨지지 않아야 한다.
+    const legacy = buildDivisionDictionary([
+      { division: '경영본부', divisionAliases: [], departments: ['총무팀'] },
+    ]);
+
+    expect(resolveDivision({ division: '', department: '총무팀' }, legacy).division).toBe(
+      '경영본부',
+    );
+  });
+
+  it('셋 다 비면 미지정이다', () => {
+    expect(resolveDivision({ division: '', department: '', jobRole: '' }, DICT).source).toBe(
+      'none',
+    );
+  });
+});

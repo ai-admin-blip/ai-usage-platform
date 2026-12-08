@@ -211,3 +211,16 @@ function lib_maskEmail(email) {
   var head = local.length <= 2 ? local : local.substring(0, 2);
   return head + '***' + text.substring(at);
 }
+
+/**
+ * 집계 탭의 한도 칸이 **무제한**인지 본다.
+ *
+ * `lib_parseSpendLimit`과 나눠 둔 이유: 그쪽은 **명부**의 한도 칸을 네 가지로 가르고,
+ * 이쪽은 **집계 탭**의 한 칸이 무제한인지만 묻는다. 집계 탭은 숫자 칸이라
+ * `무제한`이 들어가는 것 자체가 예외적이고, 그 한 가지만 알면 된다.
+ * @param {*} raw 집계 탭의 한도 칸 값
+ * @returns {boolean} 무제한이면 true
+ */
+function lib_isUnlimitedLimit(raw) {
+  return lib_cleanText(raw) === '무제한';
+}
