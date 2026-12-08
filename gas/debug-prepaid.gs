@@ -20,13 +20,24 @@ function debug_inspectPrepaidSeats(month) {
   var months = repo_listRollupMonths(SHEET_NAMES.ROLLUP_PERSON);
   var targetMonth = lib_normalizeMonth(month) || (months.length ? months[months.length - 1] : '');
   if (targetMonth === '') {
-    Logger.log('집계된 달이 없습니다. 월을 직접 넘겨주세요: debug_inspectPrepaidSeats("2026-11")');
+    Logger.log('집계된 달이 없습니다. 먼저 집계를 돌리세요.');
     return;
   }
 
   var summary = repo_readSummary();
   Logger.log('■ `요약` 탭에서 읽은 열 이름: ' + Object.keys(summary).join(' / '));
-  Logger.log('■ 조회 월: ' + targetMonth);
+  /*
+    어느 달을 봤는지와 **왜 그 달인지**를 함께 찍는다.
+    편집기의 실행 버튼은 **인자를 넘기지 못한다** — 드롭다운에서 고르면
+    `month`가 비어 최신 집계 달로 떨어진다. 그걸 모르고 "11월을 봤다"고
+    생각하면 다른 달의 숫자로 시트를 고치게 된다.
+  */
+  Logger.log(
+    '■ 조회 월: ' +
+      targetMonth +
+      (lib_normalizeMonth(month) ? '' : ' (인자 없이 실행 → 최신 집계 달)'),
+  );
+  Logger.log('  전월을 보려면 `debug_inspectPrepaidSeatsPrevMonth()`를 고릅니다.');
 
   var prepaid = config_listPrepaidSubscriptions();
   for (var i = 0; i < prepaid.length; i++) {
@@ -227,6 +238,22 @@ function debug_printSeatPrices_(seats, subscriptionKey) {
   for (var p = 0; p < prices.length; p++) {
     parts.push('$' + prices[p] + ' x ' + byPrice[prices[p]] + '석');
   }
+  /*
+    미할당 못을 **한 덧셈항으로** 붙인다. 빼고 찍으면 `3석 $75`인데
+    단가는 `$25 x 2석`만 보여 손으로 고려도 합이 안 맞는다 — 검산하라고 만든 줄이
+    검산을 막는 셋이 된다. 단가가 아니라는 것은 `미할당`이라고 적어 구분한다.
+  */
+  var unassignedUsd = 0;
+  var unassignedCount = 0;
+  for (var u = 0; u < seats.length; u++) {
+    if (seats[u].subscriptionKey !== subscriptionKey || !seats[u].seatCount) continue;
+    unassignedCount += seats[u].seatCount;
+    unassignedUsd += seats[u].seatUsd;
+  }
+  if (unassignedCount > 0) {
+    parts.push('미할당 ' + unassignedCount + '석 $' + unassignedUsd.toFixed(2));
+  }
+
   Logger.log('      단가: ' + (parts.join(' + ') || '(없음)'));
 }
 
@@ -330,4 +357,17 @@ function debug_printGroupTotals_(seats) {
         byGroup[groups[g]].usd.toFixed(2),
     );
   }
+}
+
+/**
+ * **전월** 기준으로 좌석 진단을 돌린다.
+ *
+ * 왜 따로 두는가: Apps Script 편집기의 실행 버튼은 **인자를 넘길 수 없다.**
+ * 드롭다운에서 `debug_inspectPrepaidSeats`를 고르면 월이 비어 최신 집계 달로 떨어지는데,
+ * 사람은 자기가 적어 넣은 달을 본다고 믿는다 — 그 어긋남이 조용해서 더 나쁜다.
+ * 달을 고르는 일이 짱으면 이렇게 **함수 이름으로** 고르게 하는 편이 확실하다.
+ * @returns {void}
+ */
+function debug_inspectPrepaidSeatsPrevMonth() {
+  debug_inspectPrepaidSeats(svc_previousMonth_(lib_normalizeMonth(new Date())));
 }
