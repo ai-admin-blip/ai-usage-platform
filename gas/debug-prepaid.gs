@@ -172,7 +172,7 @@ function debug_inspectPrepaidSeats(month) {
         '   · ' +
           result.notHeld[h].subscriptionKey +
           ' / ' +
-          result.notHeld[h].email +
+          lib_maskEmail(result.notHeld[h].email) +
           ' → ' +
           result.notHeld[h].startMonth +
           '부터',

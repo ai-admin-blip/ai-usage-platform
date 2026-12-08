@@ -187,3 +187,27 @@ function lib_normalizeOrgName(value) {
 
   return normalized === '' ? null : normalized;
 }
+
+/**
+ * 이메일을 로그에 남겨도 되는 형태로 가린다.
+ *
+ * 왜 필요한가: 진단 로그는 사람이 읽으라고 만든 것이지만 **복사돼 어디로든 간다** —
+ * 채팅·이슈·문서로. CLAUDE.md §5.7은 로그에 개인 이메일 목록을 남기지 않는다고 못박는다.
+ *
+ * 그렇다고 통째로 지우면 **누구인지 찾을 수가 없어** 진단이 쓸모를 잃는다.
+ * 앞 두 글자와 도메인을 남기면 명부에서 그 사람을 찾기에 충분하면서,
+ * 로그만 보고 메일을 보낼 수는 없다.
+ * @param {string} email 정규화된 이메일
+ * @returns {string} 가려진 이메일. 값이 없으면 `(없음)`
+ */
+function lib_maskEmail(email) {
+  var text = lib_cleanText(email);
+  if (text === '') return '(없음)';
+
+  var at = text.indexOf('@');
+  if (at <= 0) return text.substring(0, 2) + '***';
+
+  var local = text.substring(0, at);
+  var head = local.length <= 2 ? local : local.substring(0, 2);
+  return head + '***' + text.substring(at);
+}

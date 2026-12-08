@@ -359,7 +359,7 @@ function debug_inspectAccounts() {
       if (account.mustChangePassword) pending++;
       if (account.lockedUntil !== null && account.lockedUntil.getTime() > now) locked++;
       if (!account.hasPassword) {
-        Logger.log('  ⚠️ 비밀번호 미설정: ' + account.email);
+        Logger.log('  ⚠️ 비밀번호 미설정: ' + lib_maskEmail(account.email));
       }
       algorithms[account.hashAlgorithm] = (algorithms[account.hashAlgorithm] || 0) + 1;
     }

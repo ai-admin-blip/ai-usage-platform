@@ -132,7 +132,12 @@ function debug_inspectMembers() {
     Logger.log('  없음 ✅');
   } else {
     for (var c = 0; c < conflicts.length; c++) {
-      Logger.log('  ⚠️ ' + conflicts[c].email + ' → ' + conflicts[c].subscriptionKeys.join(', '));
+      Logger.log(
+        '  ⚠️ ' +
+          lib_maskEmail(conflicts[c].email) +
+          ' → ' +
+          conflicts[c].subscriptionKeys.join(', '),
+      );
     }
   }
 
