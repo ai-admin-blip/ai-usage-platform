@@ -32,6 +32,7 @@ var SHARED_ACCOUNT_ORG = '공용';
  */
 function svc_buildAccountIndex(employees, dictionary) {
   var claims = {};
+  var limits = {};
   var emails = Object.keys(employees);
 
   for (var i = 0; i < emails.length; i++) {
@@ -42,6 +43,16 @@ function svc_buildAccountIndex(employees, dictionary) {
       if (accountEmail === '' || accountEmail === emails[i]) continue;
       if (!claims[accountEmail]) claims[accountEmail] = [];
       claims[accountEmail].push(emails[i]);
+
+      /*
+        계정의 **한도는 쓰는 사람들의 합**이다. 한 명분을 그대로 붙이면
+        3명이 쓰는 계정의 한도가 **3분의 1**로 잡혀 멀정한 계정이 초과로 보인다.
+        빈 칸은 세어만 둔다 — 기본 한도로 메울지는 기본값을 아는 쪽이 정한다.
+      */
+      if (!limits[accountEmail]) limits[accountEmail] = { sumUsd: 0, unknown: 0 };
+      var limit = seats[s].limit;
+      if (limit.kind === 'amount') limits[accountEmail].sumUsd += limit.limitUsd;
+      else if (limit.kind !== 'zero') limits[accountEmail].unknown++;
     }
   }
 
@@ -56,6 +67,7 @@ function svc_buildAccountIndex(employees, dictionary) {
       index[accounts[a]] = {
         email: owners[0],
         isShared: false,
+        limit: limits[accounts[a]] || { sumUsd: 0, unknown: 0 },
         company: org.company,
         division: repo_resolveDivision(org, dictionary).division,
         department: lib_cleanText(org.department, '미지정'),
@@ -63,6 +75,7 @@ function svc_buildAccountIndex(employees, dictionary) {
       continue;
     }
     index[accounts[a]] = svc_describeSharedAccount_(accounts[a], owners, employees, dictionary);
+    index[accounts[a]].limit = limits[accounts[a]] || { sumUsd: 0, unknown: 0 };
   }
 
   return index;

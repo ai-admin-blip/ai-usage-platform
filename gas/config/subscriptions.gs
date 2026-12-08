@@ -213,16 +213,29 @@ var SUBSCRIPTIONS = [
     seatAssignedItem: '엔터프라이즈_시트수',
     hasAccountEmailColumn: true,
     isSharedAccount: true, // 그룹계정 이메일 — 여러 명이 공유 (Q-1)
-    // Q-24: 사용량 탭의 금액은 **크레딧 소진 추정치**이지 청구액이 아니다.
-    // 실제로는 시트당 $33을 내므로 비용은 좌석 요금에서 나온다.
-    billingMode: BILLING_MODE.PREPAID,
+    /*
+      **후결제다 (2026-12-08 정정 — Q-24를 되돌린다).**
+      $77은 고정비용이 아니라 **사람마다 쓸 수 있는 한도**다 — Claude Enterprise와
+      같은 구조여서, 비용은 좌석 수가 아니라 **쓴 만큼**에서 나온다.
+      그 금액은 `ChatGPT_엔터프라이즈` 탭의 로우데이터에 이미 있다.
+
+      Q-24는 그 값을 "크레딧 추정치라 청구액이 아니다"로 보고 선결제로 두었는데,
+      그러면 한도가 좌석 단가로 읽혀 50석 × $77 = $3,850이 **가지고 있기만 해도
+      나가는 돈**으로 잡혔다. 한도는 최대치이지 지출이 아니다.
+    */
+    billingMode: BILLING_MODE.POSTPAID,
     hasCustomLimit: false,
     // `한도` 칸의 숫자가 **좌석 요금**인지. true면 사람별 한도로 읽지 않는다.
     limitIsSeatPrice: false,
     // 사용량 탭의 금액이 **개인 사용 수준**을 뜻하는지 (설정한도와 비교할 수 있는 값인지).
     usageSpendIsPersonal: true,
-    // `API연동`의 `limitItem`이 **좌석 비용**인지. true면 개인 한도 폴백에 쓰지 않는다.
-    apiLimitItemIsSeatPrice: true,
+    /*
+      `API연동`의 `limitItem`이 **좌석 비용**인지. true면 개인 한도 폴백에 쓰지 않는다.
+      여기서 false로 두는 이유: 그 칸에 적힌 $77은 이름(`시트당비용`)과 달리
+      **사람당 한도**다. 명부가 비면 그 값으로 폴백하는 것이 맞다.
+      ⚠️ 시트 항목 이름이 뜻과 어긋난다 — 이름만 보고 비용으로 읽으면 또 같은 사고가 난다.
+    */
+    apiLimitItemIsSeatPrice: false,
     // OpenAI 내보내기가 계정별 금액만 준다 (Q-25). 2026-12-04 실측으로 확인.
     detailAxes: DETAIL_AXES.SPEND_ONLY,
   },

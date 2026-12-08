@@ -136,6 +136,15 @@ function svc_buildPersonRollup(month) {
       ? null
       : svc_resolvePersonLimitUsd_(employee, person.subscriptionKey, apiConfig);
 
+    /*
+      공유 계정 행은 한 사람이 아니라 **여럿이 쓰는 계정**이다 (Q-1).
+      한 명분 한도를 붙이면 3명이 쓰는 계정의 한도가 3분의 1로 잡혀
+      멀정한 계정이 초과로 보인다. 쓰는 사람들의 합으로 두고,
+      명부가 비어 모르는 사람은 그 구독의 기본 한도로 메운다.
+    */
+    var sharedLimit = svc_sharedAccountLimitUsd_(person, context, apiConfig);
+    if (sharedLimit !== null) limitUsd = sharedLimit;
+
     // 한도가 null(무제한·미배정·미상)이면 비율 칸을 비운다. 0을 쓰면 "한도를 다 쓴 것"처럼 보인다.
     var ratioPct = '';
     if (limitUsd !== null && limitUsd > 0) {
@@ -251,4 +260,31 @@ function svc_personDisplayName_(person, employee, context) {
   }
 
   return UNKNOWN_PERSON_NAME;
+}
+
+/**
+ * 공유 계정 행의 한도를 **쓰는 사람들의 합**으로 계산한다.
+ *
+ * 공유 계정이 아니거나 합을 지어낼 수 없으면 `null`을 돌려 **원래 값을 그대로 둔다.**
+ * 모를 때 0으로 접지 않는다 — 한도 0은 "한 푸어도 못 쓴다"라는 뜻이다 (Q-4).
+ * @param {Object} person 집계 중인 사람
+ * @param {Object} context 집계 컨텍스트
+ * @param {Object} apiConfig `API연동` 설정
+ * @returns {number|null} 합산된 한도. 대상이 아니면 null
+ */
+function svc_sharedAccountLimitUsd_(person, context, apiConfig) {
+  if (person.email.indexOf(SHARED_ACCOUNT_PREFIX) !== 0) return null;
+
+  var account = person.email.substring(SHARED_ACCOUNT_PREFIX.length);
+  var entry = context.accountIndex[account];
+  if (!entry || !entry.limit) return null;
+
+  var unknownCount = entry.limit.unknown || 0;
+  if (unknownCount === 0) return entry.limit.sumUsd;
+
+  // 빈 칸은 그 구독의 기본 한도로 메운다. 기본값조차 모르면 지어내지 않는다.
+  var fallback = repo_getSubscriptionLimitUsd(person.subscriptionKey, apiConfig);
+  if (fallback === null) return null;
+
+  return entry.limit.sumUsd + unknownCount * fallback;
 }
