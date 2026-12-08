@@ -109,7 +109,10 @@ function debug_inspectPrepaidSeats(month) {
     // **단가 분포를 함께 찍는다** — 금액만 보여주면 그게 맞는지를
     // 사람이 확인할 방법이 없다. `$125 × 26`처럼 나오면 손으로 고려 맞춤 수 있다.
     debug_printSeatPrices_(result.seats, keys[k]);
+    debug_printSeatReasons_(result.seats, keys[k]);
   }
+
+  debug_printGroupTotals_(result.seats);
 
   /*
     계약과 명부의 차이를 **항상 찍는다.** 차이가 0일 때도 찍는 이유는,
@@ -262,6 +265,69 @@ function debug_printPriceOutliers_(seats, apiConfig) {
         ' (기본 $' +
         Number(outliers[o].base).toFixed(2) +
         ')',
+    );
+  }
+}
+
+/**
+ * 좌석이 **왜 생겼는지**를 세어 찍는다.
+ *
+ * 왜 필요한가: 명부 좌석이 계약보다 많을 때 어느 칸 때문인지 알 수 없었다.
+ * `repo_buildSeats_`는 **한도·라이선스·계정이메일 중 하나만 있어도** 좌석을 만든다.
+ * 한도만 미리 채워 둔 행이 섞여 있으면 **쓰지도 않는 좌석에 돈이 붙는다.**
+ * 라이선스 수가 계약 좌석과 같다면 그게 곧 답이다 — 한도만 있는 행이 초과분이다.
+ * @param {Object[]} seats 좌석 배열
+ * @param {string} subscriptionKey 구독 키
+ * @returns {void}
+ */
+function debug_printSeatReasons_(seats, subscriptionKey) {
+  var granted = 0;
+  var limitOnly = 0;
+  var accountOnly = 0;
+
+  for (var i = 0; i < seats.length; i++) {
+    var seat = seats[i];
+    if (seat.subscriptionKey !== subscriptionKey || seat.seatCount) continue;
+
+    if (seat.licenseState === 'granted') granted++;
+    else if (seat.limitKind !== 'unassigned') limitOnly++;
+    else accountOnly++;
+  }
+
+  Logger.log(
+    '      근거: 라이선스 ' + granted + ' / 한도만 ' + limitOnly + ' / 계정이메일만 ' + accountOnly,
+  );
+}
+
+/**
+ * **화면 탭 기준**으로 좌석 요금을 합쳐 찍는다.
+ *
+ * 구독별로만 찍으면 사람이 손으로 더해 대시보드와 맞춰야 한다. 화면은 그룹 단위로
+ * 보여주므로 같은 단위로 찍어야 "이 숫자가 저 숫자다"가 바로 보인다.
+ * @param {Object[]} seats 좌석 배열
+ * @returns {void}
+ */
+function debug_printGroupTotals_(seats) {
+  var byGroup = {};
+  for (var i = 0; i < seats.length; i++) {
+    var sub = config_findSubscription(seats[i].subscriptionKey);
+    var group = sub ? sub.groupKey : seats[i].subscriptionKey;
+    if (!byGroup[group]) byGroup[group] = { count: 0, usd: 0 };
+    byGroup[group].count += seats[i].seatCount || 1;
+    byGroup[group].usd += seats[i].seatUsd;
+  }
+
+  Logger.log('');
+  Logger.log('■ 화면 탭 기준 좌석 요금 (대시보드 `월 사용액`과 맞춰 보는 값)');
+  var groups = Object.keys(byGroup);
+  for (var g = 0; g < groups.length; g++) {
+    Logger.log(
+      '  - ' +
+        config_groupLabel(groups[g]) +
+        ': ' +
+        byGroup[groups[g]].count +
+        '석 $' +
+        byGroup[groups[g]].usd.toFixed(2),
     );
   }
 }

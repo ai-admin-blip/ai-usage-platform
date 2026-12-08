@@ -162,6 +162,13 @@ function svc_buildPrepaidSeats(month, context, summary) {
         division: division,
         department: lib_cleanText(org.department, '미지정'),
         seatUsd: seatUsd,
+        /*
+          이 좌석이 **왜** 생겼는지. 진단이 그룹짓는 데만 쓴다.
+          명부 좌석이 계약보다 많을 때 어느 칸 때문인지 — 라이선스인지,
+          한도만 미리 채워 둔 행인지 — 구분할 수 있어야 사람이 고칠 자리를 찾는다.
+        */
+        licenseState: seat.licenseState,
+        limitKind: seat.limit.kind,
       };
 
       /*
