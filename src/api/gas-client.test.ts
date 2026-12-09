@@ -91,3 +91,102 @@ describe('callGas', () => {
     await expect(callGas('ping', {}, schema)).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
   });
 });
+
+describe('묶음 전송', () => {
+  beforeEach(() => {
+    vi.stubEnv('VITE_GAS_URL', 'https://script.google.com/macros/s/TEST/exec');
+    setTokenProvider(() => null);
+  });
+
+  it('같은 틱의 호출을 한 번에 보낸다', async () => {
+    /*
+      요청 하나하나가 비싸다 — `/exec`가 302를 거쳐 왕복이 두 번이고, GAS는 같은
+      사용자의 실행을 줄 세운다. 대시보드가 여섯 번을 따로 보내던 것이 체감 로딩이었다.
+    */
+    const fetchMock = mockFetchText(
+      JSON.stringify({
+        ok: true,
+        data: {
+          results: [
+            { action: 'ping', ok: true, data: { pong: true }, error: null },
+            { action: 'ping', ok: true, data: { pong: true }, error: null },
+          ],
+        },
+      }),
+    );
+
+    const both = await Promise.all([
+      callGas('ping', { a: 1 }, schema),
+      callGas('ping', { a: 2 }, schema),
+    ]);
+
+    expect(both).toEqual([{ pong: true }, { pong: true }]);
+    // 두 호출인데 **전송은 한 번**이다.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const sent = JSON.parse(init.body as string) as { action: string; payload: unknown };
+    expect(sent.action).toBe('batch');
+    expect(sent.payload).toEqual({
+      requests: [
+        { action: 'ping', payload: { a: 1 } },
+        { action: 'ping', payload: { a: 2 } },
+      ],
+    });
+  });
+
+  it('하나만 있으면 묶지 않는다', async () => {
+    // 묶음 한 겹을 괜히 씌울 이유가 없다.
+    const fetchMock = mockFetchText(JSON.stringify({ ok: true, data: { pong: true } }));
+
+    await callGas('ping', {}, schema);
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect((JSON.parse(init.body as string) as { action: string }).action).toBe('ping');
+  });
+
+  it('하나가 실패해도 나머지는 돌려준다', async () => {
+    /*
+      원래 조회를 쪼개 둔 이유가 **"하나가 실패해도 나머지는 보여야 한다"**였다.
+      묶으면서 그 성질을 잃으면 사전 하나 깨졌을 때 KPI까지 사라져 묶기 전보다 나빠진다.
+    */
+    mockFetchText(
+      JSON.stringify({
+        ok: true,
+        data: {
+          results: [
+            {
+              action: 'ping',
+              ok: false,
+              data: null,
+              error: { code: 'FORBIDDEN', message: '권한 없음' },
+            },
+            { action: 'ping', ok: true, data: { pong: true }, error: null },
+          ],
+        },
+      }),
+    );
+
+    const first = callGas('ping', { a: 1 }, schema);
+    const second = callGas('ping', { a: 2 }, schema);
+
+    await expect(first).rejects.toThrow(GasRequestError);
+    await expect(second).resolves.toEqual({ pong: true });
+  });
+
+  it('개수가 어긋나면 전부 실패로 돌린다', async () => {
+    // 순서로 짝짓기 때문에 개수가 다르면 **섞인 값**을 보여주게 된다. 그보다 낫다.
+    mockFetchText(
+      JSON.stringify({
+        ok: true,
+        data: { results: [{ action: 'ping', ok: true, data: { pong: true }, error: null }] },
+      }),
+    );
+
+    const first = callGas('ping', { a: 1 }, schema);
+    const second = callGas('ping', { a: 2 }, schema);
+
+    await expect(first).rejects.toThrow(GasRequestError);
+    await expect(second).rejects.toThrow(GasRequestError);
+  });
+});

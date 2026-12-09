@@ -21,7 +21,7 @@
  * 편집기로 만든 계정이 웹앱에서는 "비밀번호 불일치"로 거부되는 일이 있었다.
  * `ping`의 version을 보고 배포본 세대를 확인할 수 있어야 한다.
  */
-var APP_VERSION = '0.41.0';
+var APP_VERSION = '0.42.0';
 
 /**
  * 인증이 필요 없는 action.
@@ -202,6 +202,8 @@ var ROUTES = {
 
   /** 현재 로그인 사용자 정보. 새로고침 시 세션 복원에 쓴다. */
   me: {
+    // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
+    batchable: true,
     access: ROLES.EMPLOYEE,
     allowPasswordChangePending: true,
     handler: function (payload, context) {
@@ -235,6 +237,8 @@ var ROUTES = {
 
   /** 본부 사전이 명부를 얼마나 덮고 있는지 점검한다. */
   checkOrgMapping: {
+    // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
+    batchable: true,
     handler: function () {
       return svc_checkOrgMappingCoverage();
     },
@@ -242,6 +246,8 @@ var ROUTES = {
 
   /** 본부 사전 전체를 돌려준다. (관리자 설정 화면용) */
   listOrgMapping: {
+    // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
+    batchable: true,
     handler: function () {
       return { rows: svc_listDivisionDictionary() };
     },
@@ -265,6 +271,8 @@ var ROUTES = {
 
   /** 계정 목록. 솔트·해시는 포함되지 않는다. */
   listAccounts: {
+    // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
+    batchable: true,
     handler: function () {
       return svc_listAccounts();
     },
@@ -308,6 +316,8 @@ var ROUTES = {
   // ── 집계·조회 (스텝 6) ────────────────────────────────────────
   /** 대시보드 상단 KPI 요약. 실청구 금액이 포함되므로 관리자 전용이다 (Q-9). */
   usageSummary: {
+    // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
+    batchable: true,
     // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
     guestReadable: true,
     handler: function (payload) {
@@ -317,6 +327,8 @@ var ROUTES = {
 
   /** 본부별 사용액. */
   spendByDivision: {
+    // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
+    batchable: true,
     // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
     guestReadable: true,
     handler: function (payload) {
@@ -326,6 +338,8 @@ var ROUTES = {
 
   /** 구독별 사용액. 등급 미해결분은 그룹 키로 담긴다. */
   spendBySubscription: {
+    // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
+    batchable: true,
     // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
     guestReadable: true,
     handler: function (payload) {
@@ -335,6 +349,8 @@ var ROUTES = {
 
   /** 모델별 사용액. */
   spendByModel: {
+    // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
+    batchable: true,
     // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
     guestReadable: true,
     handler: function (payload) {
@@ -344,6 +360,8 @@ var ROUTES = {
 
   /** 제품별 사용액. */
   spendByProduct: {
+    // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
+    batchable: true,
     // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
     guestReadable: true,
     handler: function (payload) {
@@ -359,6 +377,8 @@ var ROUTES = {
    * 임직원 화면에서 토글만 동작하지 않는다.
    */
   exchangeRate: {
+    // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
+    batchable: true,
     access: ROLES.EMPLOYEE,
     // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
     guestReadable: true,
@@ -383,10 +403,36 @@ var ROUTES = {
 
   /** 월별 추이. */
   spendTrend: {
+    // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
+    batchable: true,
     // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
     guestReadable: true,
     handler: function (payload) {
       return svc_getSpendTrend(payload);
+    },
+  },
+
+  /**
+   * 조회 여러 개를 **한 번의 실행으로** 처리한다.
+   *
+   * 왜 필요한가: 요청 하나하나가 비싸다.
+   * ① `/exec`는 **302 리다이렉트**를 거쳤 왕복이 두 번이고,
+   * ② GAS는 같은 사용자의 실행을 **줄 세우며**,
+   * ③ 실행마다 14,000줄짜리 스크립트를 새로 띄운다.
+   * 대시보드 한 화면이 6번을 그렇게 했다 — 캐시로는 줄 수 없고 **호출 수를**
+   * 줄여야 한다. 묶으면 `io_readAll` 캐시까지 공유돼 `_집계_월별`을 한 번만 읽는다.
+   *
+   * **하나가 실패해도 나머지는 돌려준다** — 그게 원래 쪼개 둔 이유였으므로
+   * 결과를 action별 봉투로 돌려 그 성질을 그대로 지킨다.
+   *
+   * **권한은 개별로 다시 본다.** 묶음에 넣었다고 검사를 건너뛰면,
+   * 손님(임시 공개)이 관리자 조회를 여기 실어 보내는 **우회로가** 된다.
+   * 쓰기 action은 `batchable`이 없어 통과하지 못한다 — 기본은 막힘이다.
+   */
+  batch: {
+    access: ACCESS_PUBLIC,
+    handler: function (payload, context) {
+      return svc_runBatch(payload, context);
     },
   },
 
@@ -396,6 +442,8 @@ var ROUTES = {
    * 남은 시간만 돌려주고 누가 열었는지는 담지 않는다 (§5.7).
    */
   guestAccess: {
+    // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
+    batchable: true,
     access: ACCESS_PUBLIC,
     handler: function () {
       return svc_getGuestAccess();
@@ -411,6 +459,8 @@ var ROUTES = {
 
   /** 본부 → 부서 → 개인 드릴다운. */
   drilldown: {
+    // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
+    batchable: true,
     // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
     guestReadable: true,
     handler: function (payload) {
@@ -469,6 +519,8 @@ var ROUTES = {
    * 대상 이메일은 서버가 세션으로 덮어쓰므로 타인 데이터가 나가지 않는다.
    */
   myUsage: {
+    // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
+    batchable: true,
     access: ROLES.EMPLOYEE,
     handler: function (payload, context) {
       return svc_getMyUsage(payload, context.session);
@@ -477,6 +529,8 @@ var ROUTES = {
 
   /** 최근 감사 로그. */
   recentAudit: {
+    // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
+    batchable: true,
     handler: function (payload) {
       return { entries: repo_readRecentAudit(lib_parseNumber(payload && payload.limit) || 50) };
     },
@@ -528,6 +582,8 @@ var ROUTES = {
 
   /** 부여·해지 대상을 **한 스냅샷에서** 갈라 돌려준다. (라이선스 화면용) */
   licenseCandidates: {
+    // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
+    batchable: true,
     handler: function () {
       return svc_listLicenseCandidates();
     },
