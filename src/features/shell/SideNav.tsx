@@ -71,7 +71,13 @@ export function SideNav({ role, allowedIds, activeId, onSelect, isOpen = false }
                       {item.label}
                       {isDisabled && <span className="side-nav__badge">준비중</span>}
                     </span>
-                    <span className="side-nav__item-description">{item.description}</span>
+                    {/*
+                      설명이 없으면 **아예 그리지 않는다.** 빈 문자열을 넣으면 빈 줄이 남아
+                      항목 간격이 제각각이 된다 — 설명 있는 항목과 없는 항목이 섞여 있기 때문이다.
+                    */}
+                    {item.description !== undefined && (
+                      <span className="side-nav__item-description">{item.description}</span>
+                    )}
                   </button>
                 </li>
               );

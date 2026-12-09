@@ -6,8 +6,13 @@ export type NavItem = {
   readonly id: string;
   /** 메뉴에 표시할 이름 */
   readonly label: string;
-  /** 한 줄 설명. 처음 쓰는 사람이 무엇을 하는 메뉴인지 알 수 있게 한다 */
-  readonly description: string;
+  /**
+   * 한 줄 설명. 처음 쓰는 사람이 무엇을 하는 메뉴인지 알 수 있게 한다.
+   *
+   * **선택이다.** 이름만으로 뜻이 분명한 메뉴에는 두지 않는다 — 설명이 줄마다 붙으면
+   * 그 자체가 배경이 되어 정작 설명이 필요한 메뉴에서도 아무도 안 읽는다.
+   */
+  readonly description?: string;
   /** 접근에 필요한 최소 역할 */
   readonly requiredRole: Role;
   /** 아직 구현되지 않았으면 true — `준비중`으로 표시하고 누를 수 없게 한다 */
@@ -61,19 +66,16 @@ export const NAV_SECTIONS: readonly NavSection[] = [
       {
         id: 'dashboard',
         label: '대시보드',
-        description: '사용량·비용 한눈에 보기',
         requiredRole: 'ADMIN',
       },
       {
         id: 'usage',
         label: '사용량 분석',
-        description: '구독별 개인 사용 내역 · 필터와 검색',
         requiredRole: 'ADMIN',
       },
       {
         id: 'audit',
         label: '감사 로그',
-        description: '누가 언제 무엇을 바꿨는지',
         requiredRole: 'ADMIN',
       },
     ],
