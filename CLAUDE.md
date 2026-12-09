@@ -12,7 +12,7 @@ Claude Code가 이 저장소에서 작업할 때 **항상 먼저 읽는 규칙 �
 npm ci                 # 의존성 (node 24 · npm 11)
 npm run verify         # lint + format:check + typecheck + test + gas:check  ← 커밋 전 필수
 npm run dev            # 로컬 개발 서버
-npm run gas:bundle     # gas/*.gs 51개 → dist/gas-bundle.gs (편집기에 붙여넣을 한 덩어리)
+npm run gas:bundle     # gas/*.gs 51개 → build-gas/gas-bundle.gs (편집기에 붙여넣을 한 덩어리)
 ```
 
 | 알아야 할 것       | 어디서 확인                                                                                                 |
@@ -865,6 +865,18 @@ npm run gas:bundle     # gas/*.gs 51개 → dist/gas-bundle.gs (편집기에 붙
   응답을 뒤 테스트가 그대로 써, "조회 중에는 로딩을 보여준다"가 첫 테스트에서만
   통과한다 — 실제로 그렇게 깨져서 알았다. `src/test/setup.ts`가 비운다.
 
+- Q-77 **GAS 번들은 `dist/` 밖에 만든다** (2026-12-09 사고)
+  붙여넣으러 갔더니 `dist/gas-bundle.gs`가 **없었다.** `vite build`는 `dist/`를
+  **통째로 비우고** 시작하므로(`emptyOutDir` 기본값), 웹 빌드를 한 번 돌릴 때마다
+  GAS 번들이 **조용히 사라진다.** `npm run verify`는 `gas:check`(검사)만 돌고
+  `gas:bundle`(생성)은 안 돌아서, 검증을 통과해도 파일은 돌아오지 않는다.
+  → `build-gas/gas-bundle.gs`로 옮겼다. 한 폴더를 두 빌드가 나눠 쓰는데
+  **한쪽이 폴더를 비우는** 구조였다.
+  `npm run build` 끝에 `gas:bundle`을 붙이는 쪽은 택하지 않았다 — 그러면 백엔드
+  번들이 **GitHub Pages에 같이 올라간다**(배포가 `dist`를 통째로 올린다).
+  저장소가 public이라 `gas/` 소스는 이미 공개돼 있어 새로 새는 비밀은 없지만,
+  사라지지 않게 하려다 **올릴 필요 없는 것을 올리게** 된다.
+
 ## 9. 이어서 할 일 (2026-12-09 종료 시점)
 
 ### 9.0 최근 3일 (2026-12-07~09) — 한눈에
@@ -984,7 +996,7 @@ KST로 맞추려다 하루를 잃어 $912가 사라졌던 일이 Q-53에 있다.
 
 #### (2) 번들 교체 + 재배포 후 편집기에서
 
-`dist/gas-bundle.gs` (**14,322줄 · `APP_VERSION 0.42.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
+`build-gas/gas-bundle.gs` (**14,322줄 · `APP_VERSION 0.42.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
 
 > **맨 먼저 두 가지** (2026-12-07 기준, 순서를 바꾸지 않는다):
 > `debug_upgradeHeaders()` → `debug_rebuildAllRollups()`.
@@ -1213,7 +1225,7 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
   같은 `_집계_월별`을 여러 번 읽어 그만큼 느렸다. ⚠️ **쓰고 나면 반드시
   `io_forgetCache()`를 부른다** — 안 부르면 같은 실행 안에서 **쓰기 전 값이 돌아온다.**
   캐시는 실행이 끝나면 사라지므로 요청 사이에는 남지 않는다.
-- **`gas/` 배포**: `npm run gas:bundle` → `dist/gas-bundle.gs`를 편집기에 붙여넣기.
+- **`gas/` 배포**: `npm run gas:bundle` → `build-gas/gas-bundle.gs`를 편집기에 붙여넣기.
   `clasp` 설정은 아직 안 함.
 - **라우터 미도입**: 화면이 13개로 늘었지만 여전히 `activeId`로 전환한다.
   주소로 공유할 일이 생기면 그 값이 그대로 경로가 된다.

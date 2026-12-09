@@ -5,13 +5,19 @@
  * 파일을 11번 만들지 않아도 되게 하기 위함이다.
  * GAS는 모든 파일을 한 전역 스코프로 합치므로, 합쳐도 동작은 동일하다.
  *
- * 사용: `npm run gas:bundle` → `dist/gas-bundle.gs`
+ * 사용: `npm run gas:bundle` → `build-gas/gas-bundle.gs`
+ *
+ * 왜 `dist/`가 아닌가: `vite build`가 `dist/`를 **통째로 비우고** 시작한다.
+ * 같은 폴더에 두면 웹 빌드를 한 번 돌릴 때마다 이 번들이 **조용히 사라진다** —
+ * 붙여넣으러 갔을 때서야 알게 된다. `dist/`는 GitHub Pages에 그대로 올라가므로
+ * 백엔드 번들을 거기 두지 않는 편이 맞기도 하다.
  */
 import { readdir, readFile, mkdir, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
 const GAS_DIR = 'gas';
-const OUT_FILE = join('dist', 'gas-bundle.gs');
+const OUT_DIR = 'build-gas';
+const OUT_FILE = join(OUT_DIR, 'gas-bundle.gs');
 
 /**
  * 디렉터리를 재귀 순회하며 `.gs` 파일 경로를 모은다.
@@ -63,7 +69,7 @@ async function main() {
     );
   }
 
-  await mkdir('dist', { recursive: true });
+  await mkdir(OUT_DIR, { recursive: true });
   await writeFile(OUT_FILE, parts.join('\n'), 'utf8');
 
   const lineCount = parts.join('\n').split('\n').length;
