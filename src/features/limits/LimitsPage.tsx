@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { applyLimitSync, previewLimitSync } from '../../api/limits';
 import { DataState } from '../../components/DataState';
+import { clearCache } from '../../hooks/response-cache';
 import { Panel } from '../../components/Panel';
 import { useAsyncData } from '../../hooks/use-async-data';
 import { formatCount, formatUsd } from '../../lib/format';
@@ -66,6 +67,8 @@ export function LimitsPage() {
     setError(null);
     try {
       setApplied(await applyLimitSync());
+      // 한도가 바뀜면 **한도 대비율이 전부** 바뀜다. 다른 메뉴의 캐시를 비운다.
+      clearCache();
       // 쓴 뒤에는 **다시 조회한다.** 화면에 옛 목록이 남으면 이미 처리한 칸을
       // 또 바꿔야 하는 것으로 읽힌다.
       preview.reload();

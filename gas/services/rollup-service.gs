@@ -273,6 +273,7 @@ function svc_replaceMonthRows_(sheetName, month, rows) {
       if (rowMonth !== '' && rowMonth !== month) kept.push(existing[i]);
     }
     sheet.getRange(2, 1, lastRow - 1, lastCol).clearContent();
+    io_forgetCache();
   }
 
   var combined = kept.concat(rows);
@@ -285,6 +286,7 @@ function svc_replaceMonthRows_(sheetName, month, rows) {
   }
 
   sheet.getRange(2, 1, combined.length, width).setValues(combined);
+  io_forgetCache();
 
   /*
     숫자 열의 서식을 매번 고정한다 (2026-12-04 사고).

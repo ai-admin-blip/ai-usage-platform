@@ -3,6 +3,7 @@ import { DataState } from '../../components/DataState';
 import { Panel } from '../../components/Panel';
 import { TabBar, type TabItem } from '../../components/TabBar';
 import { fetchDrilldown } from '../../api/usage';
+import { clearCache } from '../../hooks/response-cache';
 import { useAsyncData } from '../../hooks/use-async-data';
 import { formatCount, formatMonthLabel } from '../../lib/format';
 import { useCurrency } from '../currency/use-currency';
@@ -61,7 +62,7 @@ export function UsageAnalysisPage() {
   }, [month, setRateMonth]);
 
   const load = useCallback(() => fetchDrilldown(month, groupKey), [month, groupKey]);
-  const drilldown = useAsyncData(load);
+  const drilldown = useAsyncData(load, `drilldown:${month}:${groupKey}`);
 
   const people = useMemo(() => drilldown.data?.people ?? [], [drilldown.data]);
   const divisions = useMemo(() => listDivisions(people), [people]);
@@ -180,6 +181,8 @@ export function UsageAnalysisPage() {
               setIsRefreshing(true);
               void refreshMonth(month)
                 .then(() => {
+                  // 재집계했으니 다른 메뉴의 옥 숫자도 버린다 (대시보드·내보내기 포함).
+                  clearCache();
                   drilldown.reload();
                 })
                 .finally(() => {

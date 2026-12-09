@@ -30,7 +30,7 @@ export function CurrencyProvider({ children }: CurrencyProviderProps) {
   const [rateMonth, setRateMonth] = useState('');
 
   const load = useCallback(() => fetchExchangeRate(rateMonth), [rateMonth]);
-  const rate = useAsyncData(load);
+  const rate = useAsyncData(load, 'exchange-rate');
 
   const toggleCurrency = useCallback(() => {
     setCurrency((current) => {

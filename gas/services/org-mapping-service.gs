@@ -150,6 +150,7 @@ function svc_addDivision(division) {
   var sheet = ss_getSheet(SHEET_NAMES.ORG_MAPPING);
   var rowIndex = sheet.getLastRow() + 1;
   sheet.getRange(rowIndex, 1).setValue(name);
+  io_forgetCache();
   return { added: true, rowIndex: rowIndex };
 }
 
@@ -201,13 +202,16 @@ function svc_addOrgMapping(division, value, kind) {
   for (var col = start; col <= end; col++) {
     if (lib_cleanText(io_cell(values[target.rowIndex - 1], col)) === '') {
       sheet.getRange(target.rowIndex, col + 1).setValue(name);
+      io_forgetCache();
       return { added: true, column: col + 1 };
     }
   }
 
   // 빈 칸이 없다 → 그룹 안쪽(마지막 열 앞)에 열을 끼워 넣어 병합 헤더가 함께 늘어나게 한다.
   sheet.insertColumnBefore(end + 1);
+  io_forgetCache();
   sheet.getRange(target.rowIndex, end + 1).setValue(name);
+  io_forgetCache();
   return { added: true, column: end + 1 };
 }
 
@@ -232,6 +236,7 @@ function svc_removeOrgMapping(division, value, kind) {
   for (var col = start; col <= end; col++) {
     if (repo_orgKey(io_cell(values[target.rowIndex - 1], col)) === wanted) {
       sheet.getRange(target.rowIndex, col + 1).clearContent();
+      io_forgetCache();
       return { removed: true, column: col + 1 };
     }
   }

@@ -57,7 +57,7 @@ export function DashboardPage() {
     () => fetchSpendBySubscription(month, groupKey),
     [month, groupKey],
   );
-  const bySubscription = useAsyncData(loadBySubscription);
+  const bySubscription = useAsyncData(loadBySubscription, `subscription:${month}:${groupKey}`);
 
   /*
     선결제 구독 탭에서는 모델·제품 차트를 **요청수**로 잰다.

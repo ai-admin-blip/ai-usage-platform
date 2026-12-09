@@ -57,10 +57,14 @@ export function useDashboardData(month: string, groupKey: string, trendMonths = 
   const loadByProduct = useCallback(() => fetchSpendByProduct(month, groupKey), [month, groupKey]);
 
   return {
-    summary: useAsyncData(loadSummary),
-    trend: useAsyncData(loadTrend),
-    byDivision: useAsyncData(loadByDivision),
-    byModel: useAsyncData(loadByModel),
-    byProduct: useAsyncData(loadByProduct),
+    /*
+      캐시 키에 **조회 조건을 전부** 담는다. 하나라도 빠지면 달을 바꿨을 때 전 달 숫자가
+      그대로 떠 **틀린 숫자를 맞다고 믿게** 된다.
+    */
+    summary: useAsyncData(loadSummary, `summary:${month}:${groupKey}`),
+    trend: useAsyncData(loadTrend, `trend:${trendMonths}:${groupKey}`),
+    byDivision: useAsyncData(loadByDivision, `division:${month}:${groupKey}`),
+    byModel: useAsyncData(loadByModel, `model:${month}:${groupKey}`),
+    byProduct: useAsyncData(loadByProduct, `product:${month}:${groupKey}`),
   };
 }

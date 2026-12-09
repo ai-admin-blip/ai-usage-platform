@@ -226,6 +226,31 @@ function repo_buildActiveEmployeeMap() {
 }
 
 /**
+ * 재직자 **이메일만** 모아 돌려준다.
+ *
+ * `repo_buildActiveEmployeeMap()`과 나눠 둔 이유: 그쪽은 480행 각각에 대해
+ * **구독 8개의 좌석·한도·라이선스를 전부 조립한다.** "이 사람이 재직중인가"만
+ * 물으려고 그 전부를 만드는 것은 조회마다 더해지는 비용이다 — 드릴다운이 그렇게
+ * 부르고 있었고, 화면을 열 때마다 그 비용을 치렀다.
+ * @returns {Object<string, boolean>} 사내이메일 → true
+ */
+function repo_listActiveEmails() {
+  var values = io_readAll(SHEET_NAMES.ACTIVE_MEMBERS);
+  if (values.length < 3) return {};
+
+  var grouped = io_buildGroupedHeaderIndex(values[0], values[1]);
+  var base = repo_findBaseGroup_(grouped);
+  if (!base || base[MEMBER_ORG_HEADERS.EMAIL] === undefined) return {};
+
+  var emails = {};
+  for (var row = 2; row < values.length; row++) {
+    var email = lib_normalizeEmail(io_cell(values[row], base[MEMBER_ORG_HEADERS.EMAIL]));
+    if (email !== '') emails[email] = true;
+  }
+  return emails;
+}
+
+/**
  * 같은 구독의 등급 열이 동시에 채워진 행을 찾는다 (중복 집계 방지 검증).
  *
  * 한 사람이 Team Premium과 Standard를 동시에 가질 수 없다는 전제를 데이터가 지키는지 확인한다.
@@ -355,5 +380,6 @@ function repo_writeMemberColumn(subscriptionKey, headerName, valuesByRow) {
   }
 
   if (written > 0) range.setValues(current);
+  io_forgetCache();
   return { written: written, column: column };
 }

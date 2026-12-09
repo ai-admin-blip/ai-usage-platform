@@ -148,7 +148,7 @@ function svc_buildResignedLookup() {
 /**
  * 그 이메일이 퇴사자인지 본다.
  * @param {Object} lookup `svc_buildResignedLookup()` 결과
- * @param {Object<string, Object>} activeByEmail 재직자 색인
+ * @param {Object<string, *>} activeByEmail 재직자 이메일 색인 (값은 보지 않고 있는지만 묻는다)
  * @param {string} email 정규화된 이메일
  * @returns {boolean} 퇴사자면 true
  */

@@ -47,7 +47,8 @@ export function ExportsPage() {
   const [groupKey, setGroupKey] = useState('');
 
   const load = useCallback(() => fetchDrilldown(month, groupKey), [month, groupKey]);
-  const drilldown = useAsyncData(load);
+  // 사용량 분석과 **같은 키**를 쓴다 — 같은 조회라 한 쪽에서 받은 걸 다른 쪽이 그대로 쓴다.
+  const drilldown = useAsyncData(load, `drilldown:${month}:${groupKey}`);
 
   const people = useMemo(() => drilldown.data?.people ?? [], [drilldown.data]);
   // 화면과 **같은 함수**로 거른다. 따로 구현하면 파일과 화면이 서로 다른 행을 담는다.

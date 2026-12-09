@@ -270,6 +270,7 @@ function repo_replaceUsageMonth(sheetName, month, rows) {
   }
 
   sheet.getRange(sheet.getLastRow() + 1, 1, body.length, width).setValues(body);
+  io_forgetCache();
   // 숫자 칸에 날짜 서식이 걸려 있으면 다시 읽을 때 NaN이 된다 (2026-12-07 사고).
   repo_forceNumericFormat(sheetName, [
     USAGE_HEADERS.REQUESTS,

@@ -7,6 +7,7 @@ import {
 } from '../../api/org-mapping';
 import { DataState } from '../../components/DataState';
 import { Panel } from '../../components/Panel';
+import { clearCache } from '../../hooks/response-cache';
 import { useAsyncData } from '../../hooks/use-async-data';
 import { formatCount, formatPercent } from '../../lib/format';
 import type { MappingKind } from '../../types/org-mapping';
@@ -28,8 +29,8 @@ import './org-mapping.css';
 export function OrgMappingPage() {
   const loadCoverage = useCallback(() => fetchOrgCoverage(), []);
   const loadDictionary = useCallback(() => fetchDictionary(), []);
-  const coverage = useAsyncData(loadCoverage);
-  const dictionary = useAsyncData(loadDictionary);
+  const coverage = useAsyncData(loadCoverage, 'org:coverage');
+  const dictionary = useAsyncData(loadDictionary, 'org:dictionary');
 
   const [newDivision, setNewDivision] = useState('');
   const [pendingRemoval, setPendingRemoval] = useState<string | null>(null);
@@ -57,6 +58,11 @@ export function OrgMappingPage() {
       setMessage(null);
       try {
         await applyOrgMapping(change);
+        /*
+          쓰기 뒤에는 **캐시를 비운다.** 안 비우면 다른 메뉴가 옥 숫자를 보여줘
+          "눌렀는데 안 바뀐다"가 된다 — 실제로는 바뀜는데 화면만 낡은 것이라 더 나쁜다.
+        */
+        clearCache();
         setMessage(describe);
         setHasChanged(true);
         coverage.reload();

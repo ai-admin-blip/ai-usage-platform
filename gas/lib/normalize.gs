@@ -82,27 +82,6 @@ function lib_parseLicenseState(raw) {
 }
 
 /**
- * 날짜 값을 `YYYY-MM-DD`로 정규화한다.
- *
- * 명부 날짜가 `2025. 11. 11`처럼 공백이 섞인 문자열이라 `new Date()`에 그대로 넣으면
- * 환경에 따라 결과가 달라진다. 그래서 숫자만 뽑아 조립한다.
- * @param {*} raw 시트에서 읽은 원본 값
- * @returns {string|null} `YYYY-MM-DD` 또는 null
- */
-function lib_normalizeDate(raw) {
-  if (raw instanceof Date && !isNaN(raw.getTime())) {
-    return Utilities.formatDate(raw, 'Asia/Seoul', 'yyyy-MM-dd');
-  }
-
-  var matched = /(\d{4})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})/.exec(
-    String(raw === null || raw === undefined ? '' : raw),
-  );
-  if (!matched) return null;
-
-  return matched[1] + '-' + lib_pad2(matched[2]) + '-' + lib_pad2(matched[3]);
-}
-
-/**
  * 월 표기를 `YYYY-MM`으로 정규화한다.
  * @param {*} raw 시트에서 읽은 원본 값
  * @returns {string|null} `YYYY-MM` 또는 null

@@ -211,6 +211,7 @@ function repo_insertAccounts(accounts) {
 
   var target = ss_getSheet(SHEET_NAMES.ACCOUNTS);
   target.getRange(target.getLastRow() + 1, 1, rows.length, width).setValues(rows);
+  io_forgetCache();
   return rows.length;
 }
 
@@ -251,4 +252,5 @@ function repo_updateAccount(rowNumber, patch) {
   });
 
   range.setValues([row]);
+  io_forgetCache();
 }

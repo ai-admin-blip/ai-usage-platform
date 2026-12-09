@@ -137,11 +137,13 @@ function repo_putExchangeRate(entry) {
     var rowCurrency = lib_cleanText(io_cell(values[r], index[EXCHANGE_HEADERS.CURRENCY]), 'USD');
     if (rowMonth === entry.month && rowCurrency === EXCHANGE_CURRENCY_USD) {
       sheet.getRange(r + 1, 1, 1, width).setValues([row]);
+      io_forgetCache();
       return { action: 'updated', rowNumber: r + 1 };
     }
   }
 
   var target = sheet.getLastRow() + 1;
   sheet.getRange(target, 1, 1, width).setValues([row]);
+  io_forgetCache();
   return { action: 'inserted', rowNumber: target };
 }

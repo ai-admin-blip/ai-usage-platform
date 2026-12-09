@@ -130,3 +130,10 @@
     display: none;
   }
 }
+
+/* 화면 청크를 받는 동안. 자리만 잡고 조용히 둔다 — 보통 금방 끝난다. */
+.shell__loading {
+  padding: 24px 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}

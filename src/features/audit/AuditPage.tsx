@@ -34,7 +34,7 @@ const LIMIT_OPTIONS = [100, 300, 1000] as const;
 export function AuditPage() {
   const [limit, setLimit] = useState<number>(LIMIT_OPTIONS[0]);
   const load = useCallback(() => fetchRecentAudit(limit), [limit]);
-  const audit = useAsyncData(load);
+  const audit = useAsyncData(load, `audit:${limit}`);
 
   const [filter, setFilter] = useState<AuditFilter>(EMPTY_AUDIT_FILTER);
 

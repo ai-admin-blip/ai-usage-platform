@@ -62,6 +62,7 @@ function repo_appendAudit(entry, requestId) {
   repo_setIfPresent_(row, index, AUDIT_HEADERS.ERROR_MESSAGE, entry.errorMessage || '');
 
   sheet.getRange(sheet.getLastRow() + 1, 1, 1, width).setValues([row]);
+  io_forgetCache();
 }
 
 /**
@@ -112,6 +113,7 @@ function repo_appendAuditBatch(entries, requestId) {
   }
 
   sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, width).setValues(rows);
+  io_forgetCache();
   return rows.length;
 }
 

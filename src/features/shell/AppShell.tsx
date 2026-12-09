@@ -1,14 +1,39 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { DashboardPage } from '../dashboard/DashboardPage';
-import { UsageAnalysisPage } from '../usage/UsageAnalysisPage';
-import { LicensesPage } from '../licenses/LicensesPage';
-import { AccountsPage } from '../accounts/AccountsPage';
-import { AuditPage } from '../audit/AuditPage';
-import { OrgMappingPage } from '../org-mapping/OrgMappingPage';
-import { LimitsPage } from '../limits/LimitsPage';
-import { ExportsPage } from '../exports/ExportsPage';
-import { MyUsagePage } from '../me/MyUsagePage';
-import { SettingsPage } from '../settings/SettingsPage';
+
+/*
+  대시보드만 바로 넣고 나머지 화면은 **누를 때 받는다.**
+  화면이 10개가 되면서 처음 들어올 때 **안 볼 화면까지 전부** 받고 있었다.
+  대시보드를 빼두는 이유: 로그인 직후 반드시 보는 화면이라 쪼개면 오히려
+  빈 화면을 한 번 더 거친다.
+  첫 클릭 때 청크를 받지만 그 시간은 GAS 호출(1~3초)에 묻히고, 그다음부터는
+  브라우저가 가지고 있다.
+*/
+const UsageAnalysisPage = lazy(() =>
+  import('../usage/UsageAnalysisPage').then((m) => ({ default: m.UsageAnalysisPage })),
+);
+const LicensesPage = lazy(() =>
+  import('../licenses/LicensesPage').then((m) => ({ default: m.LicensesPage })),
+);
+const AccountsPage = lazy(() =>
+  import('../accounts/AccountsPage').then((m) => ({ default: m.AccountsPage })),
+);
+const AuditPage = lazy(() => import('../audit/AuditPage').then((m) => ({ default: m.AuditPage })));
+const OrgMappingPage = lazy(() =>
+  import('../org-mapping/OrgMappingPage').then((m) => ({ default: m.OrgMappingPage })),
+);
+const MyUsagePage = lazy(() =>
+  import('../me/MyUsagePage').then((m) => ({ default: m.MyUsagePage })),
+);
+const ExportsPage = lazy(() =>
+  import('../exports/ExportsPage').then((m) => ({ default: m.ExportsPage })),
+);
+const LimitsPage = lazy(() =>
+  import('../limits/LimitsPage').then((m) => ({ default: m.LimitsPage })),
+);
+const SettingsPage = lazy(() =>
+  import('../settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
 import { RequireAuth } from '../auth/RequireAuth';
 import { useAuth } from '../auth/use-auth';
 import { formatRole } from '../../lib/roles';
@@ -129,7 +154,19 @@ export function AppShell() {
             서버도 `myUsage`를 `EMPLOYEE`로 열어 두고 대상 이메일을 세션에서 강제한다.
           */}
           <RequireAuth requiredRole={roleForScreen(activeId)}>
-            {renderScreen(activeId, user === null ? '' : user.email)}
+            {/*
+              청크를 받는 동안 보여줄 것. 큰 스피너를 두지 않는 이유는
+              보통 수백 밀리초안에 끝나 **깜빡임만 남기기** 때문이다.
+            */}
+            <Suspense
+              fallback={
+                <p className="shell__loading" role="status">
+                  화면을 불러오는 중…
+                </p>
+              }
+            >
+              {renderScreen(activeId, user === null ? '' : user.email)}
+            </Suspense>
           </RequireAuth>
         </main>
       </div>

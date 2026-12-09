@@ -362,6 +362,7 @@ function repo_writeConfigValue(subscriptionKey, itemName, value) {
       if (lib_normalizeConfigKey(lib_cleanText(values[row][col])) !== wantedItem) continue;
       // 시트 좌표는 1부터. 값 칸은 항목 칸의 오른쪽이다.
       sheet.getRange(row + 1, col + 2).setValue(value);
+      io_forgetCache();
       return { row: row + 1, column: col + 2 };
     }
   }

@@ -44,7 +44,7 @@ export function MyUsagePage() {
   const [month, setMonth] = useState(() => resolveLatestMonth(new Date()));
 
   const load = useCallback(() => fetchMyUsage(month), [month]);
-  const usage = useAsyncData(load);
+  const usage = useAsyncData(load, `my-usage:${month}`);
 
   /*
     한도를 아는 구독만 모아 잔여를 센다. 모르는 구독을 0으로 끼워 넣으면

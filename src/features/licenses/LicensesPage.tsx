@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { applyLicenseChanges, fetchLicenseCandidates } from '../../api/licenses';
+import { clearCache } from '../../hooks/response-cache';
 import { DataState } from '../../components/DataState';
 import { Panel } from '../../components/Panel';
 import { useAsyncData } from '../../hooks/use-async-data';
@@ -51,6 +52,8 @@ export function LicensesPage() {
     setResult(null);
     try {
       const applied = await applyLicenseChanges(pending.action, pending.emails);
+      // 라이선스가 바뀜면 좌석·도입률도 바뀜다. 다른 메뉴의 캐시를 비운다.
+      clearCache();
       const verb = pending.action === 'revoke' ? '해지' : '부여';
       setResult(
         applied.failed.length === 0

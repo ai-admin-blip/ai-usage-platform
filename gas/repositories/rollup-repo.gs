@@ -245,6 +245,7 @@ function repo_forceNumericFormat(sheetName, numericHeaders) {
     // 헤더를 뺀 본문 전체. 행이 없어도 서식은 걸어 둬야 다음에 쓸 때 날짜로 안 바뀐다.
     var rows = Math.max(lastRow - 1, 1);
     sheet.getRange(2, col + 1, rows, 1).setNumberFormat('0.######');
+    io_forgetCache();
     fixed++;
   }
 

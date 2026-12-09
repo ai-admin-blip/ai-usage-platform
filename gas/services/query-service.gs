@@ -400,7 +400,13 @@ function svc_getDrilldown(payload) {
     명부가 바뀌면 화면이 바로 따라간다.
   */
   var resignedLookup = svc_buildResignedLookup();
-  var activeByEmail = repo_buildActiveEmployeeMap();
+  /*
+    **이메일만** 읽는다 (2026-12-09). 전에는 `repo_buildActiveEmployeeMap()`을 불렀는데,
+    그것은 480행 각각에 대해 구독 8개의 좌석·한도·라이선스를 전부 조립한다.
+    여기서 필요한 것은 "재직중인가" 하나뿐인데, 그 한 줄을 위해 명부 전체를
+    조립하는 비용을 **사용량 분석을 열 때마다** 치르고 있었다.
+  */
+  var activeByEmail = repo_listActiveEmails();
 
   for (var p = 0; p < people.length; p++) {
     var personKey = people[p].subscriptionKey + ROLLUP_KEY_SEPARATOR + people[p].email;

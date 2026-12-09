@@ -18,9 +18,40 @@
  * @throws {Error} 탭이 존재하지 않는 경우
  */
 function io_readAll(sheetName) {
+  if (IO_READ_CACHE[sheetName] !== undefined) return IO_READ_CACHE[sheetName];
+
   var sheet = ss_getSheet(sheetName);
-  if (sheet.getLastRow() === 0) return [];
-  return sheet.getDataRange().getValues();
+  var values = sheet.getLastRow() === 0 ? [] : sheet.getDataRange().getValues();
+  IO_READ_CACHE[sheetName] = values;
+  return values;
+}
+
+/**
+ * **이번 실행 안에서만** 사는 읽기 캐시.
+ *
+ * 왜 필요한가: 한 요청이 같은 탭을 여러 번 읽는다. `usageSummary` 하나가
+ * `_집계_월별`을 당월·전월로 두 번, `API연동`을 두 번 읽는 식이다. 그 탭들은 수천 행이라
+ * **같은 데이터를 다시 끌어오는 비용이 그대로 응답 시간**이 된다.
+ *
+ * 수명이 실행 하나라 **낡을 틈이 없다.** GAS는 요청마다 스크립트를 새로 띄우므로
+ * 이 객체도 매번 비어 있는 상태로 시작한다 — 시트를 고치면 다음 요청이 바로 새 값을 읽는다.
+ *
+ * ⚠️ **쓰기를 한 뒤에는 반드시 비운다** (`io_forgetCache`). 안 비우면 방금 쓴 탭을
+ * 같은 실행에서 다시 읽을 때 **옛 값이 돌아와** "썼는데 안 보인다"가 된다.
+ */
+var IO_READ_CACHE = {};
+
+/**
+ * 읽기 캐시를 비운다. 탭에 쓴 직후에 부른다.
+ * @param {string} [sheetName] 비울 탭. 생략하면 전부
+ * @returns {void}
+ */
+function io_forgetCache(sheetName) {
+  if (sheetName === undefined) {
+    IO_READ_CACHE = {};
+    return;
+  }
+  delete IO_READ_CACHE[sheetName];
 }
 
 /**
@@ -124,6 +155,7 @@ function io_ensureHeaders(sheetName, headers) {
   }
 
   sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+  io_forgetCache();
   sheet.setFrozenRows(1);
   return true;
 }
@@ -145,9 +177,13 @@ function io_replaceBody(sheetName, rows) {
   var lastRow = sheet.getLastRow();
   var lastCol = Math.max(sheet.getLastColumn(), 1);
   if (lastRow > 1) sheet.getRange(2, 1, lastRow - 1, lastCol).clearContent();
+  io_forgetCache();
 
+  io_forgetCache(sheetName);
   if (rows.length === 0) return 0;
+
   sheet.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
+  io_forgetCache();
   return rows.length;
 }
 
@@ -193,12 +229,16 @@ function io_upgradeHeaders(sheetName, headers) {
   var clearedRows = Math.max(0, lastRow - 1);
   if (clearedRows > 0) {
     sheet.getRange(2, 1, clearedRows, lastCol).clearContent();
+    io_forgetCache();
   }
   // 옛 헤더가 더 길었을 수 있으므로 1행 전체를 비운 뒤 새 헤더를 쓴다.
   sheet.getRange(1, 1, 1, lastCol).clearContent();
+  io_forgetCache();
   sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+  io_forgetCache();
   sheet.setFrozenRows(1);
 
+  io_forgetCache(sheetName);
   return { changed: true, clearedRows: clearedRows, before: before };
 }
 
@@ -244,6 +284,7 @@ function io_deleteRows(sheetName, rowNumbers) {
 
     var start = end - length + 1;
     sheet.deleteRows(start, length);
+    io_forgetCache();
     deleted += length;
     blocks++;
     index += length;
