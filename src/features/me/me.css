@@ -1,0 +1,70 @@
+/* 내 사용량 (임직원 포털). */
+
+.me__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.me__title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.me__subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  word-break: break-all;
+}
+
+.me__tiles {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+/* 모바일 퍼스트 — 넓어질 때 가로로 편다 (CLAUDE.md 4.8). */
+@media (min-width: 768px) {
+  .me__tiles {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.me__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.me__table th,
+.me__table td {
+  padding: 10px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.me__table thead th {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.me__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+  초과만 색을 쓴다. 검토 필요(80%)는 관리자가 조치할 기준이지
+  본인이 당장 할 일이 아니라, 여기서는 기호도 색도 두지 않는다 (Q-43).
+*/
+.me__ratio--over {
+  color: var(--color-danger);
+  font-weight: 600;
+}

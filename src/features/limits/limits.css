@@ -1,0 +1,146 @@
+/*
+  한도 관리.
+
+  경고색은 **반영 버튼과 `명부 밖` 알림에만** 쓴다. 전부 빨가면 경고가 배경이 되어
+  정작 위험한 버튼이 안 보인다 (Q-41과 같은 이유).
+*/
+
+.limits__header {
+  margin-bottom: 20px;
+}
+
+.limits__title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.limits__subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+.limits__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.limits__summary strong {
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.limits__summary--accent strong {
+  color: var(--color-danger);
+}
+
+.limits__note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+.limits__error {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--color-danger);
+}
+
+.limits__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.limits__table th,
+.limits__table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.limits__table thead th {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.limits__email {
+  font-weight: 400;
+  word-break: break-all;
+}
+
+.limits__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 바뀌기 전 값은 **지워질 값**이라 눈에서 뒤로 물린다. */
+.limits__before {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+
+.limits__after {
+  font-weight: 600;
+}
+
+.limits__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.limits__button {
+  /* 터치 대상 최소 44px (CLAUDE.md 4.8). */
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.limits__button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.limits__button--danger {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.limits__confirm {
+  padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg);
+}
+
+.limits__confirm-text {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* 좁은 화면에서는 가로 스크롤 대신 칸을 줄인다 — 열이 4개뿐이라 접을 필요가 없다. */
+@media (max-width: 479px) {
+  .limits__table th,
+  .limits__table td {
+    padding: 8px 6px;
+    font-size: 12px;
+  }
+}

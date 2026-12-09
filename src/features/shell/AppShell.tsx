@@ -5,12 +5,15 @@ import { LicensesPage } from '../licenses/LicensesPage';
 import { AccountsPage } from '../accounts/AccountsPage';
 import { AuditPage } from '../audit/AuditPage';
 import { OrgMappingPage } from '../org-mapping/OrgMappingPage';
+import { LimitsPage } from '../limits/LimitsPage';
+import { ExportsPage } from '../exports/ExportsPage';
+import { MyUsagePage } from '../me/MyUsagePage';
 import { SettingsPage } from '../settings/SettingsPage';
 import { RequireAuth } from '../auth/RequireAuth';
 import { useAuth } from '../auth/use-auth';
 import { formatRole } from '../../lib/roles';
 import { CurrencyToggle } from '../currency/CurrencyToggle';
-import { GUEST_NAV_IDS } from './nav-items';
+import { GUEST_NAV_IDS, roleForScreen } from './nav-items';
 import { SideNav } from './SideNav';
 import '../settings/settings.css';
 import './shell.css';
@@ -119,7 +122,13 @@ export function AppShell() {
             관리자 전용 화면은 여기서도 한 번 더 감싼다. 서버가 action마다 막고 있지만,
             임직원이 들어왔을 때 **빈 화면 대신 사유**를 보여주기 위함이다.
           */}
-          <RequireAuth requiredRole="ADMIN">
+          {/*
+            필요한 역할을 **화면별로** 가져온다. 전에는 전부 `ADMIN`으로 감쌀는데,
+            그러면 임직원은 `내 사용량`에도 **자기 데이터를 못 본다** — 메뉴는
+            보이는데 들어가면 `접근 권한 없음`이 뜨는 상태가 된다.
+            서버도 `myUsage`를 `EMPLOYEE`로 열어 두고 대상 이메일을 세션에서 강제한다.
+          */}
+          <RequireAuth requiredRole={roleForScreen(activeId)}>
             {renderScreen(activeId, user === null ? '' : user.email)}
           </RequireAuth>
         </main>
@@ -149,6 +158,12 @@ function renderScreen(activeId: string, currentEmail: string) {
       return <AuditPage />;
     case 'settings':
       return <SettingsPage />;
+    case 'limits':
+      return <LimitsPage />;
+    case 'exports':
+      return <ExportsPage />;
+    case 'my-usage':
+      return <MyUsagePage />;
     case 'org-mapping':
       return <OrgMappingPage />;
     default:

@@ -32,6 +32,28 @@ export type NavSection = {
  * 처음 쓰는 사람이 "여기서 뭘 눌러도 되는지" 판단하기 어렵다.
  * 특히 파괴적 액션(한도 감액·라이선스 해지)이 조회 메뉴 옆에 있으면 안 된다.
  */
+/**
+ * 화면 아이디 → 접근에 필요한 최소 역할.
+ *
+ * 셔이 화면을 감쌀 때 **화면별로** 써야 한다. 전에는 전부 `ADMIN`으로
+ * 감쌀는데, 그러면 임직원은 `내 사용량`에도 **자기 데이터를 못 본다** —
+ * 메뉴는 보이는데 들어가면 `접근 권한 없음`이 뜨는 상태가 된다.
+ *
+ * 메뉴 정의에서 꺼내 쓰므로 두 곳이 어긋날 일이 없다.
+ * ⚠️ 이것도 **화면 정리일 뿐 권한 통제가 아니다.** 실제 차단은 GAS가 한다 (§5.3).
+ * @param id 화면 식별자
+ * @returns 필요한 최소 역할. 목록에 없는 화면은 관리자 전용으로 본다
+ */
+export function roleForScreen(id: string): Role {
+  for (const section of NAV_SECTIONS) {
+    for (const item of section.items) {
+      if (item.id === id) return item.requiredRole;
+    }
+  }
+  // 모르는 화면은 **관리자 전용**으로 두는다. 서버 라우트와 같은 기본값이다.
+  return 'ADMIN';
+}
+
 export const NAV_SECTIONS: readonly NavSection[] = [
   {
     title: '조회',
@@ -64,7 +86,6 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         label: '한도 관리',
         description: '1인 한도 증액·감액',
         requiredRole: 'ADMIN',
-        isComingSoon: true,
       },
       {
         id: 'licenses',
@@ -95,7 +116,6 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         label: '내보내기',
         description: 'CSV · PDF · 구글시트',
         requiredRole: 'ADMIN',
-        isComingSoon: true,
       },
     ],
   },
@@ -107,7 +127,6 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         label: '내 사용량',
         description: '본인 사용량과 잔여 한도',
         requiredRole: 'EMPLOYEE',
-        isComingSoon: true,
       },
     ],
   },
