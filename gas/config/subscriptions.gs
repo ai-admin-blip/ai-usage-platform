@@ -615,3 +615,45 @@ function config_apiLimitItemIsSeatPrice(subscriptionKey) {
   }
   return false;
 }
+
+/**
+ * 그 구독이 **사람마다 다른 맞춤한도**를 쓰는지 알려준다.
+ *
+ * `config_groupHasCustomLimit`의 구독 단위 판이다. 그룹은 OR로 합치지만
+ * 여기서는 한 구독만 본다 — 개인 화면은 그룹이 아니라 구독 행을 다루기 때문이다.
+ *
+ * 쓰이는 곳이 둘이다:
+ *  1) 임직원 `내 사용량`의 KPI 타일 — 사용액과 한도를 **같은 구독 집합**에서 센다.
+ *     전에는 사용액만 전 구독 합계라, 선결제 좌석 요금($125)이 사용액에 섞이고
+ *     한도에는 안 섞여 **남은 한도가 음수**가 됐다 (Q-58은 한도 칸만 고쳤다).
+ *  2) 본부 내보내기 — 한도 대비율·제품 비중이 뜻을 갖는 구독만 담는다.
+ *
+ * 구독 키를 프론트에 박지 않고 여기서 가리는 이유: 구독이 늘거나 플랜이 바뀌면
+ * 레지스트리 한 줄만 고치면 된다. 화면에 박으면 고칠 곳이 갈린다 (CLAUDE.md §9.8).
+ * @param {string} subscriptionKey 구독 키 또는 그룹 키
+ * @returns {boolean} 맞춤한도를 쓰면 true
+ */
+function config_hasCustomLimit(subscriptionKey) {
+  var sub = config_findSubscription(subscriptionKey);
+  if (sub) return sub.hasCustomLimit === true;
+
+  // 등급을 가리지 못한 사용량은 **그룹 키**로 들어온다. 그룹 안의 구독으로 판정한다.
+  for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
+    if (SUBSCRIPTIONS[i].groupKey === subscriptionKey) {
+      return SUBSCRIPTIONS[i].hasCustomLimit === true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 맞춤한도를 쓰는 구독 키 전부. 지금은 Claude Enterprise 하나다.
+ * @returns {string[]} 구독 키 배열
+ */
+function config_customLimitSubscriptionKeys() {
+  var keys = [];
+  for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
+    if (SUBSCRIPTIONS[i].hasCustomLimit) keys.push(SUBSCRIPTIONS[i].key);
+  }
+  return keys;
+}

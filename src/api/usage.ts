@@ -9,7 +9,7 @@ import {
   usageSummarySchema,
   type DrilldownResult,
   type ExchangeRate,
-  type PersonUsage,
+  type MyUsageResult,
   type SpendGroupRow,
   type TrendPoint,
   type UsageSummary,
@@ -171,11 +171,6 @@ export async function fetchExchangeRate(month = ''): Promise<ExchangeRate> {
  * @returns 본인 사용량
  * @throws {GasRequestError} 조회 실패
  */
-export async function fetchMyUsage(month: string): Promise<{
-  month: string;
-  email: string;
-  spendUsd: number;
-  subscriptions: PersonUsage[];
-}> {
+export async function fetchMyUsage(month: string): Promise<MyUsageResult> {
   return callGas('myUsage', { month }, myUsageResponseSchema);
 }

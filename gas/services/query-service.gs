@@ -460,7 +460,73 @@ function svc_getMyUsage(payload, session) {
   var spendUsd = 0;
   for (var i = 0; i < rows.length; i++) spendUsd += rows[i].spendUsd;
 
-  return { month: month, email: email, spendUsd: spendUsd, subscriptions: rows };
+  return {
+    month: month,
+    email: email,
+    spendUsd: spendUsd,
+    headline: svc_myUsageHeadline_(rows),
+    subscriptions: rows,
+  };
+}
+
+/**
+ * KPI 타일(`이번 달 사용액`·`남은 한도`)이 반영할 구독만 골라 합친다.
+ *
+ * **왜 전 구독 합계를 쓰지 않는가**: 사용액과 한도의 구독 집합이 서로 달랐다.
+ * 한도는 좌석 요금인 구독을 이미 비우는데(Q-58) 사용액은 전부 더해서,
+ * 선결제 좌석 요금($125)이 사용액에만 섞였다. Claude Enterprise 한도 $50인
+ * 사람이 Team 좌석도 가지고 있으면 `$50 - ($50 + $125)`가 되어
+ * **남은 한도가 -$125**로 찍힌다. 뺄셈의 분자와 분모는 같은 집합이어야 한다.
+ *
+ * 고르는 기준이 `hasCustomLimit`인 이유: 타일이 답하는 질문이 "내 한도를 얼마나
+ * 썼나"라서, **사람마다 한도가 다른 구독**만 그 질문에 답할 수 있다. 선결제 좌석
+ * 요금은 많이 써도 적게 써도 같은 금액이라 사용률이 늘 100%가 된다.
+ * 구독 키를 여기 박지 않고 레지스트리에 묻는다 — 플랜이 바뀌면 한 줄만 고친다.
+ *
+ * `hasRows: false`를 따로 두는 이유: 그 달 그 구독 행이 없는 것과 **$0을 쓴 것**은
+ * 다르다. 좌석이 없는 사람에게 `$0 / 한도 $50`을 보여주면 받은 적 없는 한도를
+ * 가진 줄 안다. `null`은 0이 아니다 (CLAUDE.md §9.8).
+ *
+ * 구독별 내역 표는 **전 구독을 그대로** 보여준다 — 선결제 좌석도 본인 것이라
+ * 화면에서 지울 이유가 없다. 숨기는 게 아니라 타일의 분모를 맞추는 것이다.
+ * @param {Object[]} rows 그 사람의 그 달 개인 집계 행 전부
+ * @returns {{label: string, subscriptionKeys: string[], hasRows: boolean, spendUsd: number, limitUsd: (number|null), isUnlimited: boolean}} 타일에 쓸 값
+ */
+function svc_myUsageHeadline_(rows) {
+  var keys = config_customLimitSubscriptionKeys();
+  var labels = [];
+  for (var k = 0; k < keys.length; k++) labels.push(config_subscriptionLabel(keys[k]));
+
+  var headline = {
+    label: labels.join(' · '),
+    subscriptionKeys: keys,
+    hasRows: false,
+    spendUsd: 0,
+    limitUsd: null,
+    isUnlimited: false,
+  };
+
+  for (var i = 0; i < rows.length; i++) {
+    if (!config_hasCustomLimit(rows[i].subscriptionKey)) continue;
+
+    headline.hasRows = true;
+    headline.spendUsd += rows[i].spendUsd;
+
+    /*
+      무제한이 하나라도 있으면 **무제한으로 본다.** 숫자 한도와 더해 버리면
+      무제한이 그 숫자만큼으로 줄어, 한도를 다 쓴 것처럼 보인다 (Q-70).
+    */
+    if (rows[i].isUnlimited) {
+      headline.isUnlimited = true;
+      continue;
+    }
+    // `null`은 "한도 0"이 아니라 **모른다**이다. 0으로 접으면 전원이 초과로 보인다.
+    if (rows[i].limitUsd === null) continue;
+    headline.limitUsd = (headline.limitUsd === null ? 0 : headline.limitUsd) + rows[i].limitUsd;
+  }
+
+  if (headline.isUnlimited) headline.limitUsd = null;
+  return headline;
 }
 
 /**

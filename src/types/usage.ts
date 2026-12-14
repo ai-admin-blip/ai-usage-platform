@@ -322,10 +322,53 @@ export const exchangeRateSchema = z.object({
 /** 환율 정보. */
 export type ExchangeRate = z.infer<typeof exchangeRateSchema>;
 
+/**
+ * KPI 타일이 반영하는 구독의 합계. **서버가 고른다.**
+ *
+ * 사용액과 한도를 같은 구독 집합에서 세기 위한 칸이다. 전에는 사용액만 전 구독
+ * 합계라 선결제 좌석 요금이 섞여 **남은 한도가 음수**가 됐다.
+ *
+ * 어느 구독인지 프론트가 정하지 않는 이유: 구독 키를 화면에 박으면 플랜이 바뀔 때
+ * 고칠 곳이 갈린다. 서버 레지스트리가 유일한 기준이다 (CLAUDE.md §9.8).
+ */
+export const myUsageHeadlineSchema = z.object({
+  /** 화면에 밝힐 구독 이름 (예: `Claude Enterprise`) */
+  label: z.string(),
+  /** 실제로 더한 구독 키. 표시용이 아니라 근거다 */
+  subscriptionKeys: z.array(z.string()),
+  /**
+   * 그 달 그 구독의 행이 있었는지.
+   *
+   * `false`와 `spendUsd === 0`은 다르다 — 좌석이 없는 사람에게 `$0 / 한도 $50`을
+   * 보여주면 받은 적 없는 한도를 가진 줄 안다 (§9.8 — `null`은 0이 아니다).
+   */
+  hasRows: z.boolean(),
+  spendUsd: z.number(),
+  /** `null`은 한도 없음이 아니라 **모름**이다 (미배정·무제한·등급 미상) */
+  limitUsd: z.number().nullable(),
+  /** 한도가 `무제한`으로 적혀 있는지 (Q-4·Q-70) */
+  isUnlimited: z.boolean(),
+});
+
+/** KPI 타일에 쓸 합계. */
+export type MyUsageHeadline = z.infer<typeof myUsageHeadlineSchema>;
+
 /** 본인 사용량 응답 (임직원 포털). 실청구는 담기지 않는다. */
 export const myUsageResponseSchema = z.object({
   month: z.string(),
   email: z.string(),
+  /** 전 구독 합계. 표에는 그대로 쓰지만 KPI 타일은 `headline`을 쓴다 */
   spendUsd: z.number(),
+  /**
+   * KPI 타일이 반영할 구독의 합계.
+   *
+   * `optional`인 이유: GAS는 "붙여넣기 ≠ 배포"라(§9.2) 구버전 백엔드가 살아 있을 수
+   * 있다. 없으면 화면이 타일을 비우고 이유를 적는다 — 스키마가 통째로 실패해
+   * **화면이 안 뜨는 것**보다 낫다 (Q-71이 정확히 그 사고였다).
+   */
+  headline: myUsageHeadlineSchema.optional(),
   subscriptions: z.array(personUsageSchema),
 });
+
+/** 본인 사용량 결과. */
+export type MyUsageResult = z.infer<typeof myUsageResponseSchema>;
