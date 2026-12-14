@@ -975,9 +975,69 @@ npm run gas:bundle     # gas/*.gs 54개 → build-gas/gas-bundle.gs (편집기�
   나중에 만든 화면이 틀린** 모양이다. 새 화면을 「기존 화면처럼」 따라 할 때
   어느 화면을 봤느냐로 갈린다.
   `useState`로 한 번만 정한다 — 렌더마다 다시 세면 자정을 넘길 때 목록이 흔들린다.
+
   > **교훈**: Q-78과 같은 모양이다 (규칙은 §4.8에 있는데 표 9개가 안 따랐다).
   > 결정을 적어 두는 것만으로는 새 코드가 따르지 않는다. **테스트가 없으면
   > 규칙은 문서에만 있다** — 그래서 이번에는 두 화면 모두 월 목록 테스트를 붙였다.
+
+- Q-83 **퇴사자 명부 정리는 매일 찾고, 지우는 것은 사람이 누른다** (2026-12-14 확정)
+  Q-35가 만든 기능인데 **화면이 없어 편집기를 열어야만** 쓸 수 있었고, 그래서
+  아무도 안 불렀다. 퇴사자 한 명이 재직자 명부에 남으면 선결제 좌석 요금이 매달
+  $125씩 없는 비용으로 쌓이는데(Q-20), 그 사실을 알려 주는 것이 아무것도 없었다.
+  → 매일 08:30 트리거가 **찾기만 하고** 감사 로그에 남긴다. 지우는 것은 화면에서
+  확인을 거쳐 사람이 누른다 (§5.4).
+  **자동 삭제로 가지 않은 이유**: 명부 행을 지우면 사람이 손으로 채운 한도·라이선스
+  칸까지 통째로 날아가고 복구는 시트 버전 기록뿐이다. 퇴사자 명부에 이메일을 잘못
+  적으면 **멀쩡한 사람의 행이 새벽에 조용히 사라진다** — 아무도 보고 있지 않은
+  시간에 되돌릴 수 없는 일을 하지 않는다 (Q-40과 같은 판단).
+  **찾았을 때만 기록한다.** 매일 `0명`을 남기면 감사 로그가 그 줄로 덮여 정작
+  봐야 할 줄이 묻힌다. 액션 이름도 **지웠을 때(`명부정리`)와 다르게**(`명부정리필요`)
+  둔다 — 한 이름으로 섞이면 "매일 뭔가 지워지고 있다"로 읽힌다.
+  08:30인 이유: 좌석 동기화(08:50)·한도 동기화(09:00)보다 **먼저** 돈다. 명부에
+  남아 있는 퇴사자가 그 둘의 대상에 섞이기 전에 눈에 띄는 편이 낫다.
+
+  **맞추는 키는 이메일이고, 이름이 다르면 알리되 빼지 않는다.**
+  "이름과 이메일이 같을 때"가 더 안전해 보이지만 반대다 — 개명·오타·동명이인
+  접미(`김주연B`) 하나로 **안 지워지고 요금이 계속 쌓인다.** Q-35가 막으려던 바로
+  그 일이다. 그래서 판정은 이메일로 하고, 성명이 다른 행에는 **재직자 명부의 이름을
+  나란히 띄워** 사람이 누르기 전에 의심할 수 있게 했다. 건수는 맨 위에서 센다 (Q-46).
+  `repo_indexMemberNames`를 따로 만든 이유: `repo_indexMemberRows`의 반환 모양을
+  바꾸면 그걸 쓰는 한도 동기화가 **조용히 깨진다.** `io_readAll`이 한 실행 안에서
+  탭을 한 번만 읽어(§9.8) 따로 불러도 비용이 없다.
+
+- Q-84 **명부 사이의 값 이동은 열 위치가 아니라 헤더 이름으로 한다** (2026-12-14 확정)
+  "재직자 명부 L\~AF를 퇴사자 명부 L\~AE로 옮겨 달라"는 요청에서 **21칸 → 20칸**이라
+  한 칸이 모자랐다. 위치로 옮기면 그 칸부터 전부 밀려 **한도 값이 라이선스 칸에 들어간다.**
+  두 명부의 열 구성은 이미 구조적으로 다르다 — `부여월`은 재직자 쪽에만 있고(Q-29),
+  `비고`·`특이사항`도 한쪽에만 있다. 위치 대응은 앞으로도 성립하지 않는다.
+  → **(그룹, 헤더)로 맞춘다.** 통하는 칸이 없으면 **조용히 버리지 않고** `unmatchedCells`로
+  올려 화면이 「퇴사자 명부에 이 열을 추가하라」고 말한다. 버리면 한도 값이 어디로
+  갔는지 모른 채 사라지는데, 그게 위치로 옮길 때 나는 사고와 같다.
+  **A~K(조직·고용)는 옮기지 않는다.** 퇴사자 명부에는 퇴사일·마지막근무일이 따로 있고,
+  덮으면 **사람이 적어 둔 퇴사일이 지워진다.**
+  **라이선스 칸만 값을 바꿔 쓴다**: 재직자 `라이센스부여`(체크박스 TRUE) →
+  퇴사자 `라이센스상태` = **`해지됨`**. 그대로 옮기면 `lib_parseLicenseState`가 TRUE를
+  **부여됨**으로 읽어 해지된 좌석이 살아 있는 것으로 보인다 (Q-23·Q-34).
+  비어 있던 칸은 **비운 채로 둔다** — 일괄로 `해지됨`을 적으면 "미부여"와 같아진다.
+  **옮기기가 실패하면 지우지 않는다.** 옮기지 못한 값을 지우는 것은 "일부만 성공"이
+  아니라 그냥 데이터 유실이다 (Q-55와 같은 판단). 퇴사자 명부에 행이 없는 사람은
+  재직자 명부에 그대로 남고 화면이 이유를 적는다.
+  `docs/04-sheet-spec.md`가 **시트보다 늦는다**는 것이 이번 일의 전제였다(문서는 AD,
+  실제는 AF). 그래서 `debug_inspectRosterColumns()`가 두 명부의 **실제 열 구성을
+  나란히 찍고** 어느 칸이 어디로 가는지, 통하지 않는 칸이 무엇인지 보여준다.
+
+- Q-85 **퇴사일은 「오늘 하루」가 아니라 「오늘까지」로 본다** (2026-12-14 확정)
+  처음 요청은 "퇴사일이 **오늘**일 때"였는데, 그러면 **명부에 하루라도 늦게 적힌
+  사람과 그날 트리거가 실패한 날의 사람이 영영 안 잡힌다** — 좌석 요금은 그동안
+  계속 나간다. 명부에는 보통 **퇴사한 뒤에** 적으므로 그 경우가 예외가 아니라 기본이다.
+  → 퇴사일이 **오늘이거나 지난** 사람을 담고, **미래만 제외한다**(아직 재직 중).
+  제외한 수는 `futureCount`로 화면에 적는다 — 숫자가 안 맞는데 이유가 없으면
+  기능이 고장난 줄 안다.
+  **날짜를 못 읽으면 제외하지 않는다.** 빈 칸 하나가 사람을 조용히 숨기면 안 된다
+  (§9.8 — `null`은 0이 아니다). 화면에는 `미상`으로 적는다.
+  비교는 **`YYYY-MM-DD` 문자열**로 한다. 사전순이 곧 날짜순이라 시각·시간대가
+  끼어들지 않는다 — `Date`로 비교하면 자정 근처에서 하루가 밀린다 (Q-53이 같은
+  종류의 사고였다).
 
 ## 9. 이어서 할 일 (2026-12-14 종료 시점)
 
@@ -1000,6 +1060,16 @@ TSX를 같이 고쳐야 한다 (§9.6).
 **본부 내보내기가 생겼다** (Q-81). `시트_내보내기`에 등록된 본부별 시트로 그 달
 사용 현황을 쓴다. Q-73이 거절했던 「구글 시트 쓰기」인데, **탭 이름을 사람이 적지
 않기 때문에** 되돌렸다. 미리보기 → 확인 → 실행이고 감사 로그에 남는다.
+
+**명부 정리 화면이 생겼다** (Q-83). Q-35의 기능이 편집기에만 있어 아무도 안 불렀다.
+매일 08:30 트리거가 **찾기만** 하고, 지우는 것은 화면에서 확인을 거쳐 사람이 누른다.
+맞추는 키는 이메일이고 **이름이 다르면 알리되 빼지 않는다** — 빼면 개명 하나로
+안 지워지고 요금이 계속 쌓인다.
+
+**명부 정리 화면이 생겼다** (Q-83~Q-85). 퇴사자의 한도·라이선스를 퇴사자 명부로 **옮긴 뒤**
+지운다. 열은 **이름으로** 맞춘다 — 위치로 옮기면 두 명부의 열 구성이 달라 한 칸부터
+전부 밀린다. 라이선스 칸만 `해지됨`으로 바꿔 쓰고, 옮기지 못하면 **지우지 않는다.**
+매일 08:30 트리거는 **찾기만** 하고 지우는 것은 사람이 누른다.
 
 **조회 월이 전월에서 끊기던 것을 고쳤다** (Q-82). 12-09에 만든 두 화면이 Q-27을
 똑같이 빠뜨렸다 — Q-78과 같은 모양이라, 이번에는 테스트를 붙였다.
@@ -1064,7 +1134,7 @@ KST로 맞추려다 하루를 잃어 $912가 사라졌던 일이 Q-53에 있다.
 | 9 내보내기        | ✅ CSV · **본부별 시트 내보내기**(Q-81). 인쇄는 `Ctrl+P`                            |
 | 10 임직원 포털    | 🟢 `내 사용량` · **운영 런북**(`docs/07-runbook.md`) 완료. API 문서 ⬜              |
 
-- `npm run verify` 통과: lint · format · typecheck · **테스트 412건(23파일)** · GAS **54개 파일**
+- `npm run verify` 통과: lint · format · typecheck · **테스트 423건(24파일)** · GAS **54개 파일**
 - `src/lib` 커버리지 98% 선 (기준 80%)
 - 초기 번들 **gzip 약 99KB** (JS 96 + CSS 3.7). 화면은 누를 때 받고(1~4KB), recharts도 지연 로딩
 
@@ -1080,7 +1150,7 @@ KST로 맞추려다 하루를 잃어 $912가 사라졌던 일이 Q-53에 있다.
 
 > ⚠️ **GAS는 "붙여넣기 ≠ 배포"다.** 코드를 고칠 때마다 `APP_VERSION`을 올리고 `ping`의
 > version으로 배포본 세대를 확인한다. 이걸 빠뜨려 "비밀번호가 틀렸다"·"서버 응답이
-> 기대한 형태가 아닙니다"로 보이는 증상으로 두 번 돌았다. 현재 코드는 **0.43.0**.
+> 기대한 형태가 아닙니다"로 보이는 증상으로 두 번 돌았다. 현재 코드는 **0.45.0**.
 
 ### 9.3 🙋 다음 작업 — 사용자
 
@@ -1138,7 +1208,7 @@ URL 유무를 로그로 확인할 수 있다.
 
 #### (2) 번들 교체 + 재배포 후 편집기에서
 
-`build-gas/gas-bundle.gs` (**15,234줄 · `APP_VERSION 0.43.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
+`build-gas/gas-bundle.gs` (**15,840줄 · `APP_VERSION 0.45.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
 
 > **맨 먼저 두 가지** (2026-12-07 기준, 순서를 바꾸지 않는다):
 > `debug_upgradeHeaders()` → `debug_rebuildAllRollups()`.
@@ -1311,15 +1381,16 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
 
 ### 9.7 자동화 현황
 
-| 트리거                        | 주기           | 하는 일                                                                  |
-| ----------------------------- | -------------- | ------------------------------------------------------------------------ |
-| `trigger_refreshRollups`      | 매일 04:00 KST | 빠진 달 메우기 + 당월·전월 재집계                                        |
-| `trigger_collectExchangeRate` | 매달 1일 10:00 | 그 달 환율 수집 (주말이면 직전 영업일 역산)                              |
-| `trigger_syncClaudeEntLimits` | 매일 09:00 KST | Claude Ent 한도·라이선스 칸을 API에서 명부로 반영 (Q-37·Q-42)            |
-| `trigger_collectUsage`        | 매일 05:00 KST | Claude 로우데이터를 **당월·전월 둘 다** 다시 덮어쓴다 (Q-51·Q-55)        |
-| `trigger_syncClaudeEntSeats`  | 매일 08:50 KST | `할당시트수`를 API에서 받아 `API연동`에 쓴다. **도입률의 분모**다 (Q-38) |
+| 트리거                           | 주기           | 하는 일                                                                  |
+| -------------------------------- | -------------- | ------------------------------------------------------------------------ |
+| `trigger_refreshRollups`         | 매일 04:00 KST | 빠진 달 메우기 + 당월·전월 재집계                                        |
+| `trigger_collectExchangeRate`    | 매달 1일 10:00 | 그 달 환율 수집 (주말이면 직전 영업일 역산)                              |
+| `trigger_syncClaudeEntLimits`    | 매일 09:00 KST | Claude Ent 한도·라이선스 칸을 API에서 명부로 반영 (Q-37·Q-42)            |
+| `trigger_collectUsage`           | 매일 05:00 KST | Claude 로우데이터를 **당월·전월 둘 다** 다시 덮어쓴다 (Q-51·Q-55)        |
+| `trigger_syncClaudeEntSeats`     | 매일 08:50 KST | `할당시트수`를 API에서 받아 `API연동`에 쓴다. **도입률의 분모**다 (Q-38) |
+| `trigger_detectResignedInActive` | 매일 08:30 KST | 퇴사자가 재직자 명부에 남아 있는지 **찾기만** 한다. 지우지 않는다 (Q-83) |
 
-다섯 다 **실패를 `_감사로그`에 남긴다.** 트리거는 아무도 보고 있지 않아 그 기록이 유일한
+여섯 다 **실패를 `_감사로그`에 남긴다.** 트리거는 아무도 보고 있지 않아 그 기록이 유일한
 단서다. 업무 시간이 아니라 새벽에 도는 이유는 6분짜리 실행이 조회와 겹치면 느려지기 때문.
 
 **수집이 05:00인 이유**: 04:00 집계 뒤다. 수집이 먼저면 좋겠지만 둘이 겹치면 6분
@@ -1424,8 +1495,8 @@ ChatGPT 쪽은 이제 두 구독 모두 **좌석 요금이 전부**이고, 그�
 **수집은 라우트가 없다.** 트리거와 편집기 `debug_*`만 부른다 — 화면에서 누를 일이 없고,
 그 달 행을 지우는 작업이라 버튼으로 두면 손이 미끄러질 자리가 늘어난다.
 
-**화면이 아직 안 쓰는 액션 16개** (2026-12-07 실측): 점검·설정 3개(`verifySheets`
-`setupAutoSheets` `provisionEmployeeAccounts`), 명부 정리 2개,
+**화면이 아직 안 쓰는 액션 14개** (2026-12-14 갱신): 점검·설정 3개(`verifySheets`
+`setupAutoSheets` `provisionEmployeeAccounts`), ~~명부 정리 2개~~ ✅ 화면 생김(Q-83),
 API 연동 6개, 집계 4개, 환율 2개. 전부 **편집기 `debug_*`가 대신 부르고 있다.**
 → 한도 관리 화면은 **백엔드가 이미 있고 화면만 없다.** 서버부터 쓰지 말 것.
 
@@ -1433,22 +1504,22 @@ API 연동 6개, 집계 4개, 환율 2개. 전부 **편집기 `debug_*`가 대�
 
 `npm run gas:bundle` 결과를 붙여넣고 **재배포한 뒤** 편집기 드롭다운에서 고른다.
 
-| 파일                           | 함수                                                                                                                                                                                                           |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gas/debug.gs`                 | `debug_connection` `debug_verifySheets` `debug_setupAutoSheets`                                                                                                                                                |
-| `gas/debug-auth.gs`            | `debug_setupPepper` `debug_bootstrapAdmin` `debug_selfTestAuth` `debug_inspectAccounts` `debug_recentAudit` `debug_benchmarkPasswordHash`                                                                      |
-| `gas/debug-rollup.gs`          | `debug_rebuildRollups(month)` `debug_rebuildAllRollups` **`debug_repairRollups`** `debug_installRollupTrigger` `debug_inspectSummary(month)` `debug_inspectUsageMonths` `debug_upgradeHeaders`                 |
-| `gas/debug-prepaid.gs`         | **`debug_inspectPrepaidSeats`** · **`debug_inspectPrepaidSeatsPrevMonth`** — 좌석·단가 분포·근거·계약 대조·탭별 합계. ⚠️ 편집기 실행 버튼은 **인자를 못 넘긴다**                                               |
-| `gas/debug-admin-api.gs`       | 🔴 **`debug_verifyAdminApi`** — 멤버·한도 조회가 실제로 되는지. **아무것도 바꾸지 않는다**                                                                                                                     |
-| `gas/debug-roster.gs`          | `debug_inspectRoster` (읽기 전용) · 🔴 **`debug_deleteResignedFromActiveRoster`** — 되돌릴 수 없다                                                                                                             |
-| `gas/debug-limit-sync.gs`      | `debug_previewLimitSync` (쓰지 않음) · `debug_syncLimits` · `debug_installLimitSyncTrigger`                                                                                                                    |
-| `gas/debug-license.gs`         | `debug_previewSeatSync` · `debug_syncSeats` · **`debug_installSeatSyncTrigger`** · `debug_inspectResignedLicenses` · 🔴 **`debug_revokeResignedLicenses`**                                                     |
-| `gas/debug-exchange.gs`        | `debug_verifyExchangeApi` `debug_backfillExchangeRates` `debug_installExchangeTrigger` `debug_inspectExchangeRates`                                                                                            |
-| `gas/debug-inspect.gs`         | `debug_checkOrgMapping` `debug_inspectOrgMapping` `debug_inspectMembers` `debug_inspectUsage` `debug_inspectApiConfig` **`debug_inspectUsageColumns`**                                                         |
-| `gas/debug-analytics.gs`       | **`debug_verifyAnalyticsApi`** — 응답 모양·`product` 값·금액 단위·일자 커버리지를 한 번에 찍는다. **아무것도 바꾸지 않는다** (금액 탐침이 이어서 돈다)                                                         |
-| `gas/debug-collect.gs`         | `debug_previewUsageCollect` (쓰지 않음) · 🔴 **`debug_collectUsage`** — 그 달 행을 지우고 다시 쓴다 · `debug_installCollectTrigger`                                                                            |
-| `gas/debug-coverage.gs`        | **`debug_inspectRollupCoverage(month)`** — 로우 → 월별 → 개인을 나란히 센다. 화면 탭별·달별 커버리지도 찍는다. **읽기 전용**                                                                                   |
-| `gas/debug-division-export.gs` | `debug_previewDivisionExport` · `debug_previewDivisionExportPrevMonth` (둘 다 쓰지 않음) · 🔴 **`debug_exportDivisions`** · 🔴 `debug_exportDivisionsPrevMonth` — **다른 스프레드시트**의 탭을 덮어쓴다 (Q-81) |
+| 파일                           | 함수                                                                                                                                                                                                                                                                                               |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gas/debug.gs`                 | `debug_connection` `debug_verifySheets` `debug_setupAutoSheets`                                                                                                                                                                                                                                    |
+| `gas/debug-auth.gs`            | `debug_setupPepper` `debug_bootstrapAdmin` `debug_selfTestAuth` `debug_inspectAccounts` `debug_recentAudit` `debug_benchmarkPasswordHash`                                                                                                                                                          |
+| `gas/debug-rollup.gs`          | `debug_rebuildRollups(month)` `debug_rebuildAllRollups` **`debug_repairRollups`** `debug_installRollupTrigger` `debug_inspectSummary(month)` `debug_inspectUsageMonths` `debug_upgradeHeaders`                                                                                                     |
+| `gas/debug-prepaid.gs`         | **`debug_inspectPrepaidSeats`** · **`debug_inspectPrepaidSeatsPrevMonth`** — 좌석·단가 분포·근거·계약 대조·탭별 합계. ⚠️ 편집기 실행 버튼은 **인자를 못 넘긴다**                                                                                                                                   |
+| `gas/debug-admin-api.gs`       | 🔴 **`debug_verifyAdminApi`** — 멤버·한도 조회가 실제로 되는지. **아무것도 바꾸지 않는다**                                                                                                                                                                                                         |
+| `gas/debug-roster.gs`          | `debug_inspectRoster` (읽기 전용) · 🔴 **`debug_deleteResignedFromActiveRoster`** — 되돌릴 수 없다 · `debug_installRosterDetectTrigger` (매일 08:30 탐지, Q-83) · **`debug_inspectRosterColumns`** (두 명부 열 대조, 읽기 전용, Q-84) · `debug_installRosterDetectTrigger` (매일 08:30 탐지, Q-83) |
+| `gas/debug-limit-sync.gs`      | `debug_previewLimitSync` (쓰지 않음) · `debug_syncLimits` · `debug_installLimitSyncTrigger`                                                                                                                                                                                                        |
+| `gas/debug-license.gs`         | `debug_previewSeatSync` · `debug_syncSeats` · **`debug_installSeatSyncTrigger`** · `debug_inspectResignedLicenses` · 🔴 **`debug_revokeResignedLicenses`**                                                                                                                                         |
+| `gas/debug-exchange.gs`        | `debug_verifyExchangeApi` `debug_backfillExchangeRates` `debug_installExchangeTrigger` `debug_inspectExchangeRates`                                                                                                                                                                                |
+| `gas/debug-inspect.gs`         | `debug_checkOrgMapping` `debug_inspectOrgMapping` `debug_inspectMembers` `debug_inspectUsage` `debug_inspectApiConfig` **`debug_inspectUsageColumns`**                                                                                                                                             |
+| `gas/debug-analytics.gs`       | **`debug_verifyAnalyticsApi`** — 응답 모양·`product` 값·금액 단위·일자 커버리지를 한 번에 찍는다. **아무것도 바꾸지 않는다** (금액 탐침이 이어서 돈다)                                                                                                                                             |
+| `gas/debug-collect.gs`         | `debug_previewUsageCollect` (쓰지 않음) · 🔴 **`debug_collectUsage`** — 그 달 행을 지우고 다시 쓴다 · `debug_installCollectTrigger`                                                                                                                                                                |
+| `gas/debug-coverage.gs`        | **`debug_inspectRollupCoverage(month)`** — 로우 → 월별 → 개인을 나란히 센다. 화면 탭별·달별 커버리지도 찍는다. **읽기 전용**                                                                                                                                                                       |
+| `gas/debug-division-export.gs` | `debug_previewDivisionExport` · `debug_previewDivisionExportPrevMonth` (둘 다 쓰지 않음) · 🔴 **`debug_exportDivisions`** · 🔴 `debug_exportDivisionsPrevMonth` — **다른 스프레드시트**의 탭을 덮어쓴다 (Q-81)                                                                                     |
 
 > ⚠️ `debug_upgradeHeaders()`는 **헤더가 바뀐 탭의 본문을 비운다.** 그래야 중간에 열이
 > 끼어들었을 때 모든 행이 한 칸씩 밀리는 사고를 막는다. 비운 뒤에는 반드시
@@ -1470,6 +1541,7 @@ API 연동 6개, 집계 4개, 환율 2개. 전부 **편집기 `debug_*`가 대�
 | **설정**        | `src/features/settings/`    | ✅ 임시 공개 열기·잠금 (Q-68)            |
 | **한도 관리**   | `src/features/limits/`      | ✅ 명부·API 비교 → 확인 → 반영 (Q-74)    |
 | **내보내기**    | `src/features/exports/`     | ✅ CSV · **본부 내보내기** (Q-81)        |
+| **명부 정리**   | `src/features/roster/`      | ✅ 옮기고 → 확인 → 삭제 (Q-83·Q-84)      |
 | **내 사용량**   | `src/features/me/`          | ✅ 본인 사용액·잔여 한도 (임직원도 접근) |
 
 > §3의 폴더 구조가 **전부 생겼다** (2026-12-09). 운영 런북도 끝났다 (2026-12-14).
