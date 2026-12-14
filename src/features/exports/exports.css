@@ -61,3 +61,100 @@
   line-height: 1.6;
   color: var(--color-text-muted);
 }
+
+/* ── 본부 내보내기 ───────────────────────────────────────────────── */
+
+/*
+  경고색은 **덮어쓰는 버튼에만** 쓴다. 전부 빨가면 경고가 배경이 되어
+  정작 위험한 버튼이 눈에 안 띈다 (Q-41).
+*/
+.exports__button--danger {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.exports__button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.exports__confirm {
+  padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg);
+}
+
+.exports__confirm-text {
+  margin: 0 0 12px;
+  font-size: var(--font-size-base);
+  line-height: 1.6;
+}
+
+.exports__error {
+  margin: 0 0 12px;
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
+}
+
+/* 못 나가는 본부·실패한 본부. 접지 않고 그 자리에 적는다 (Q-46). */
+.exports__warn {
+  color: var(--color-danger);
+}
+
+.exports__table {
+  width: 100%;
+  margin-bottom: 16px;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.exports__table th,
+.exports__table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.exports__table thead th {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.exports__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 대상 URL이 없는 본부. 행을 지우지 않고 **표시를 단다** — 지우면 못 받는 사실도 사라진다. */
+.exports__tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-danger);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+  color: var(--color-danger);
+}
+
+.exports__report {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+
+.exports__report-title {
+  margin: 0 0 8px;
+  font-size: var(--font-size-base);
+  font-weight: 700;
+}
+
+.exports__results {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: var(--font-size-sm);
+  line-height: 1.8;
+}

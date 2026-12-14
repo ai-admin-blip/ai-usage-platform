@@ -21,7 +21,7 @@
  * 편집기로 만든 계정이 웹앱에서는 "비밀번호 불일치"로 거부되는 일이 있었다.
  * `ping`의 version을 보고 배포본 세대를 확인할 수 있어야 한다.
  */
-var APP_VERSION = '0.42.0';
+var APP_VERSION = '0.43.0';
 
 /**
  * 인증이 필요 없는 action.
@@ -465,6 +465,32 @@ var ROUTES = {
     guestReadable: true,
     handler: function (payload) {
       return svc_getDrilldown(payload);
+    },
+  },
+
+  /**
+   * 본부 내보내기 **미리보기**. 아무것도 쓰지 않는다.
+   *
+   * 실행과 같은 함수로 재료를 만든다 — 미리보기가 보여준 숫자와 실제로 쓰이는
+   * 숫자가 다르면 확인 단계의 뜻이 사라진다.
+   */
+  previewDivisionExport: {
+    // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
+    batchable: true,
+    handler: function (payload) {
+      return svc_previewDivisionExport(payload);
+    },
+  },
+
+  /**
+   * 🔴 본부별 시트에 실제로 쓴다. **다른 스프레드시트의 탭을 덮어쓴다.**
+   *
+   * `batchable`을 적지 않는다 — 묶음에는 조회만 들어간다 (Q-75).
+   * `confirm` 없이 부르면 미리보기만 돌려주고 아무것도 쓰지 않는다 (§5.4).
+   */
+  exportDivisions: {
+    handler: function (payload, context) {
+      return svc_exportDivisions(payload, context.session, context.requestId);
     },
   },
 

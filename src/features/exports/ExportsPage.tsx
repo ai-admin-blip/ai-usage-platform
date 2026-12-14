@@ -8,8 +8,9 @@ import { buildCsv, downloadCsv } from '../../lib/csv';
 import { formatCount, formatMonthLabel } from '../../lib/format';
 import { countResigned, countUnmatched, filterPeople } from '../../lib/person-filter';
 import { EMPTY_PERSON_FILTER } from '../../lib/person-filter';
-import { resolveLatestMonth } from '../../lib/usage-metrics';
+import { resolveCurrentMonth, resolveLatestMonth } from '../../lib/usage-metrics';
 import { MonthPicker } from '../dashboard/MonthPicker';
+import { DivisionExportPanel } from './DivisionExportPanel';
 import './exports.css';
 
 /** CSV 머리글. 화면 표와 **같은 순서**로 둔다 — 둘을 나란히 놓고 대조하게 된다. */
@@ -37,13 +38,23 @@ const CSV_HEADERS = [
  * 몇 행이 빠졌는지 **파일을 만들기 전에** 적는다: 합계가 대시보드와 어긋나는 것은
  * 괜찮지만 **왜 어긋나는지 모르는 것**은 괜찮지 않다.
  *
- * 구글 시트로 내보내는 버튼을 두지 않은 이유: 그러려면 코드가 탭을 새로 만들어야 하는데,
- * **코드는 탭을 만들지 않는다**(§10.5) — 오타 난 탭 이름이 조용히 새 탭으로 생겨
- * 원본이 비어 보이기 때문이다. CSV를 받아 시트로 열면 같은 일을 사람이 통제하며 한다.
+ * **본부 내보내기**는 아래 패널이 맡는다 (`DivisionExportPanel`). `시트_내보내기`에
+ * 등록된 본부별 시트로 보내는 것이라, 여기 CSV와 달리 **대상이 정해져 있고 쓰기다.**
+ * 그래서 확인 단계를 따로 둔다.
+ *
+ * 탭 이름을 코드가 짓는 것을 §10.5가 경계하는데(오타 난 이름이 새 탭으로 생긴다),
+ * 여기서는 **월에서 결정적으로** 만들어 같은 달이면 반드시 같은 탭을 덮어쓴다.
+ * 사람이 이름을 적는 자리가 없다.
  * @returns 내보내기 화면
  */
 export function ExportsPage() {
-  const [month, setMonth] = useState(() => resolveLatestMonth(new Date()));
+  /*
+    목록의 상한은 **당월**이고 기본 선택만 전월이다 (Q-27). 둘을 같은 함수로 두면
+    이번 달 집계를 아예 고를 수 없다 — 트리거가 당월을 매일 다시 집계하므로 데이터는 있다.
+    `useState`로 한 번만 정하는 이유: 렌더마다 다시 세면 자정을 넘길 때 목록이 흔들린다.
+  */
+  const [latestMonth] = useState(resolveCurrentMonth);
+  const [month, setMonth] = useState(resolveLatestMonth);
   const [groupKey, setGroupKey] = useState('');
 
   const load = useCallback(() => fetchDrilldown(month, groupKey), [month, groupKey]);
@@ -89,14 +100,12 @@ export function ExportsPage() {
       <header className="exports__header">
         <div>
           <h1 className="exports__title">내보내기</h1>
-          <p className="exports__subtitle">화면에 보이는 그대로 CSV로 받거나 인쇄합니다</p>
+          <p className="exports__subtitle">
+            화면에 보이는 그대로 CSV로 받거나, 본부별 시트로 내보냅니다
+          </p>
         </div>
         <div className="exports__actions no-print">
-          <MonthPicker
-            value={month}
-            latestMonth={resolveLatestMonth(new Date())}
-            onChange={setMonth}
-          />
+          <MonthPicker value={month} latestMonth={latestMonth} onChange={setMonth} />
         </div>
       </header>
 
@@ -146,29 +155,26 @@ export function ExportsPage() {
             <button type="button" className="exports__button" onClick={download}>
               CSV 내려받기
             </button>
-            {/*
-              PDF를 따로 만들지 않고 **브라우저 인쇄**를 쓴다. 라이브러리로 PDF를 그리면
-              화면과 다른 글꼴·다른 줄바꿈이 나와 "화면과 같은 것"이라는 약속이 깨진다.
-              인쇄 스타일은 이미 모든 화면에 있다 (CLAUDE.md 4.8 — 필터·버튼을 숨기고 표를 편다).
-            */}
-            <button
-              type="button"
-              className="exports__button"
-              onClick={() => {
-                window.print();
-              }}
-            >
-              인쇄 · PDF로 저장
-            </button>
           </div>
 
+          {/*
+            인쇄 버튼을 없애도 **인쇄는 그대로 된다** — 모든 화면에 `@media print`
+            스타일이 있어 `Ctrl+P`가 필터·버튼을 숨기고 표를 편다 (§4.8).
+            버튼만 사라지면 인쇄가 안 되는 줄 알기 때문에 적어 둔다.
+          */}
           <p className="exports__note">
-            구글 시트로 바로 쓰는 버튼은 두지 않았습니다 — 코드가 탭을 새로 만들면 오타 난 이름이
-            조용히 새 탭으로 생겨 원본이 비어 보입니다 (§10.5). 받은 CSV를 시트에서 열면 같은 일을
-            직접 보면서 할 수 있습니다.
+            PDF로 받으려면 <strong>Ctrl+P</strong>(Mac은 ⌘P)로 인쇄하세요 — 필터와 버튼은 자동으로
+            빠집니다.
           </p>
         </DataState>
       </Panel>
+
+      {/*
+        본부 내보내기는 **구독 탭을 타지 않는다.** 담기는 구독을 서버가 레지스트리로
+        정하기 때문이다 — 탭을 바꿀 때마다 보고서 내용이 달라지면, 본부장이 받은
+        보고서가 어느 구독 기준인지 보낸 사람도 알 수 없게 된다.
+      */}
+      <DivisionExportPanel month={month} />
     </div>
   );
 }
