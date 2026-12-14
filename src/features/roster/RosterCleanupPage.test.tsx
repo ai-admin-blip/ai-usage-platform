@@ -1,0 +1,162 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { renderWithProviders } from '../../test/render-with-providers';
+import { RosterCleanupPage } from './RosterCleanupPage';
+import { applyRosterCleanup, fetchResignedInActive } from '../../api/roster';
+import type { ResignedInActive } from '../../types/roster';
+
+vi.mock('../../api/roster');
+
+const TARGETS: ResignedInActive = {
+  activeCount: 480,
+  resignedCount: 12,
+  nameMismatchCount: 1,
+  // 퇴사일이 아직 오지 않아 제외된 사람. 아직 재직 중이다.
+  futureCount: 1,
+  rows: [
+    {
+      email: 'gone@thesmc.co.kr',
+      name: '홍길동',
+      activeName: '홍길동',
+      nameMatches: true,
+      activeRowNumbers: [42],
+      leftRowNumbers: [3],
+      leftDate: '2026. 12. 1',
+      // 좌석이 남아 있으면 그게 그대로 매달 나가는 돈이다 (Q-20).
+      seatKeys: ['claude-team-premium'],
+    },
+    {
+      email: 'renamed@thesmc.co.kr',
+      name: '김주연B',
+      activeName: '김주연',
+      nameMatches: false,
+      activeRowNumbers: [77, 78],
+      // 퇴사자 명부에 행이 없다 → 옮길 곳이 없어 지우지도 않는다.
+      leftRowNumbers: [],
+      leftDate: '',
+      seatKeys: [],
+    },
+  ],
+};
+
+describe('RosterCleanupPage', () => {
+  beforeEach(() => {
+    vi.mocked(fetchResignedInActive).mockResolvedValue(TARGETS);
+    vi.mocked(applyRosterCleanup).mockResolvedValue({
+      deletedRows: 1,
+      people: TARGETS.rows,
+      skipped: false,
+      movedCells: 12,
+      movedRows: 1,
+      moveFailures: [
+        { email: 'renamed@thesmc.co.kr', name: '김주연B', reason: '퇴사자 명부 행을 찾지 못함' },
+      ],
+      unmatchedCells: [{ rowNumber: 3, group: 'Claude Team Premium', header: '부여월' }],
+    });
+  });
+
+  it('이름이 달라도 대상에서 빼지 않고 표시만 단다', async () => {
+    renderWithProviders(<RosterCleanupPage />);
+
+    // 맞추는 키는 이메일이다. 이름으로 빼면 개명·오타 하나로 좌석 요금이 계속 쌓인다 (Q-35).
+    const row = await screen.findByRole('rowheader', { name: /김주연B/ });
+    expect(row).toHaveTextContent('재직자 명부: 김주연');
+    expect(screen.getByText(/성명이 다릅니다/)).toBeInTheDocument();
+  });
+
+  it('좌석이 남은 사람 수를 맨 위에서 센다 — 그게 매달 나가는 돈이다', async () => {
+    renderWithProviders(<RosterCleanupPage />);
+    expect(await screen.findByText(/매달 요금이 계상됩니다/)).toBeInTheDocument();
+  });
+
+  it('확인을 거치지 않으면 지우지 않는다', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<RosterCleanupPage />);
+
+    await user.click(await screen.findByRole('button', { name: /옮기고 지우기/ }));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(applyRosterCleanup).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    expect(applyRosterCleanup).not.toHaveBeenCalled();
+  });
+
+  it('확인하면 지우고 재집계가 필요하다고 알린다', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<RosterCleanupPage />);
+
+    await user.click(await screen.findByRole('button', { name: /옮기고 지우기/ }));
+    await user.click(screen.getByRole('button', { name: '옮기고 지운다' }));
+
+    await waitFor(() => {
+      expect(applyRosterCleanup).toHaveBeenCalled();
+    });
+    // 지우면 과거 달 좌석 요금이 빠진다. 말하지 않으면 숫자가 왜 바뀌었는지 모른다.
+    const done = await screen.findByRole('status');
+    expect(done).toHaveTextContent('12칸');
+    expect(done).toHaveTextContent('재집계해주세요');
+  });
+
+  it('지운 뒤 목록을 다시 조회한다 — 옛 목록이 남으면 또 지우려 한다', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<RosterCleanupPage />);
+
+    await user.click(await screen.findByRole('button', { name: /옮기고 지우기/ }));
+    await user.click(screen.getByRole('button', { name: '옮기고 지운다' }));
+
+    await waitFor(() => {
+      expect(vi.mocked(fetchResignedInActive).mock.calls.length).toBeGreaterThan(1);
+    });
+  });
+
+  it('지울 것이 없으면 그렇게 말한다', async () => {
+    vi.mocked(fetchResignedInActive).mockResolvedValue({
+      ...TARGETS,
+      rows: [],
+      nameMismatchCount: 0,
+      futureCount: 0,
+    });
+    renderWithProviders(<RosterCleanupPage />);
+
+    expect(await screen.findByText(/지울 것이 없습니다/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /옮기고 지우기/ })).not.toBeInTheDocument();
+  });
+
+  it('옮길 곳이 없는 사람은 행에 표시를 단다 — 지우지 않기 때문이다', async () => {
+    renderWithProviders(<RosterCleanupPage />);
+    // 옮기지 못한 값을 지우는 것은 "일부만 성공"이 아니라 그냥 데이터 유실이다.
+    expect(await screen.findByText('옮길 곳 없음')).toBeInTheDocument();
+  });
+
+  it('퇴사일이 미래라 제외된 인원을 알린다', async () => {
+    renderWithProviders(<RosterCleanupPage />);
+    // 숫자가 안 맞는데 이유가 화면에 없으면 기능이 고장난 줄 안다.
+    expect(await screen.findByText(/아직 오지 않은/)).toBeInTheDocument();
+  });
+
+  it('퇴사일을 못 읽어도 제외하지 않고 미상으로 적는다', async () => {
+    renderWithProviders(<RosterCleanupPage />);
+    // 빈 칸 하나가 사람을 조용히 숨기면 안 된다.
+    expect(await screen.findByRole('rowheader', { name: /김주연B/ })).toBeInTheDocument();
+    expect(screen.getByText('미상')).toBeInTheDocument();
+  });
+
+  it('옮기지 못한 사람과 통하지 않은 칸을 결과에 남긴다', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<RosterCleanupPage />);
+
+    await user.click(await screen.findByRole('button', { name: /옮기고 지우기/ }));
+    await user.click(screen.getByRole('button', { name: '옮기고 지운다' }));
+
+    // 조용히 버리면 한도 값이 어디로 갔는지 모른 채 사라진다.
+    expect(await screen.findByText(/재직자 명부에 그대로/)).toBeInTheDocument();
+    expect(screen.getByText(/Claude Team Premium · 부여월/)).toBeInTheDocument();
+  });
+
+  it('자동으로 지워지지 않는다는 것을 화면에 적는다', async () => {
+    renderWithProviders(<RosterCleanupPage />);
+    // 자동으로 지워지는 줄 알면 이 화면을 안 열고, 안 열면 요금이 계속 쌓인다.
+    expect(await screen.findByText(/직접 눌러야 합니다/)).toBeInTheDocument();
+  });
+});

@@ -16,8 +16,16 @@
  * 권한만 빠진 사람은 재직자 명부에 남아야 한다.
  */
 
-/** 감사 로그에 남길 액션 이름. */
+/** 감사 로그에 남길 액션 이름 — 실제로 지웠을 때. */
 var ROSTER_CLEANUP_ACTION = '명부정리';
+
+/**
+ * 감사 로그에 남길 액션 이름 — **찾기만** 했을 때.
+ *
+ * 지운 것과 **다른 이름을 쓰는 이유**: 감사 로그에서 한 이름으로 섞이면
+ * "매일 뭔가 지워지고 있다"로 읽힌다. 탐지는 아무것도 바꾸지 않는다.
+ */
+var ROSTER_CLEANUP_DETECT_ACTION = '명부정리필요';
 
 /**
  * 퇴사자 명부에 있으면서 **재직자 명부에도 남아 있는** 사람을 찾는다. 읽기 전용이다.
@@ -28,10 +36,16 @@ var ROSTER_CLEANUP_ACTION = '명부정리';
  */
 function svc_findResignedInActive() {
   var activeIndex = repo_indexMemberRows(SHEET_NAMES.ACTIVE_MEMBERS);
+  var activeNames = repo_indexMemberNames(SHEET_NAMES.ACTIVE_MEMBERS);
+  var leftIndex = repo_indexMemberRows(SHEET_NAMES.LEFT_MEMBERS);
   var resigned = repo_listLeftEmployees();
+  var today = svc_todayDateKey_();
 
   var rows = [];
   var seen = {};
+  var nameMismatchCount = 0;
+  var futureCount = 0;
+
   for (var i = 0; i < resigned.length; i++) {
     var email = resigned[i].email;
     if (seen[email]) continue;
@@ -40,16 +54,46 @@ function svc_findResignedInActive() {
     var activeRows = activeIndex[email];
     if (!activeRows) continue;
 
+    /*
+      **퇴사일이 오늘보다 뒤면 아직 재직 중이다.** 미리 적어 둔 행이라 건드리지 않는다.
+
+      「오늘인 날만」으로 좁히지 않는 이유 (2026-12-14 확정): 명부에는 보통 **퇴사한
+      뒤에** 적는다. 그날 하루만 보면 하루라도 늦게 적힌 사람과, 그날 트리거가 실패한
+      날의 사람이 **영영 안 잡힌다** — 좌석 요금은 그동안 계속 나간다.
+      날짜를 못 읽으면 **제외하지 않는다.** 빈 칸 하나가 사람을 조용히 숨기면 안 된다.
+    */
+    var leftKey = svc_dateKey_(resigned[i].leftDate);
+    if (leftKey !== '' && leftKey > today) {
+      futureCount += 1;
+      continue;
+    }
+
     // 퇴사자에게 남아 있는 좌석. 이게 그대로 과다 계상 금액이다.
     var seatKeys = [];
     for (var s = 0; s < resigned[i].seats.length; s++) {
       seatKeys.push(resigned[i].seats[s].subscriptionKey);
     }
 
+    /*
+      **이름이 다르면 알린다 — 다르다고 빼지는 않는다** (2026-12-14 확정).
+      맞추는 키는 이메일이다 (Q-35: 성명은 동명이인이 있고 `김주연B`처럼 접미가
+      붙으며 부서·직책은 바뀐다). 이름까지 같아야 지우게 하면 개명·오타 하나로
+      **안 지워지고 좌석 요금이 매달 계속 쌓인다** — Q-35가 막으려던 바로 그 일이다.
+      그래서 판정은 이메일로 하고, 사람이 눌러야 하는 자리에 **의심할 거리**만 올린다.
+    */
+    var activeName = activeNames[email] || '';
+    var nameMatches = lib_cleanText(activeName) === lib_cleanText(resigned[i].name);
+    if (!nameMatches) nameMismatchCount += 1;
+
     rows.push({
       email: email,
       name: resigned[i].name,
+      activeName: activeName,
+      nameMatches: nameMatches,
       activeRowNumbers: activeRows,
+      // 값을 옮겨 넣을 퇴사자 명부 행. 없으면 옮기지 못한다 — 그 사실을 화면이 말한다.
+      leftRowNumbers: leftIndex[email] || [],
+      leftDate: resigned[i].leftDate,
       seatKeys: seatKeys,
     });
   }
@@ -58,7 +102,106 @@ function svc_findResignedInActive() {
     rows: rows,
     activeCount: Object.keys(activeIndex).length,
     resignedCount: resigned.length,
+    // 화면이 「확인이 필요한 건수」를 맨 위에서 셀 수 있게 미리 센다 (Q-46과 같은 판단).
+    nameMismatchCount: nameMismatchCount,
+    /*
+      퇴사일이 미래라 이번에 건너뛴 사람 수. **세어서 알린다** — 숫자가 안 맞는데
+      이유가 화면에 없으면 기능이 고장난 줄 안다.
+    */
+    futureCount: futureCount,
   };
+}
+
+/**
+ * 오늘 날짜를 비교용 키(`YYYY-MM-DD`)로 돌려준다.
+ *
+ * KST로 고정하는 이유: 스크립트 시간대가 바뀌어도 「오늘」의 뜻이 흔들리면 안 된다.
+ * @returns {string} `YYYY-MM-DD`
+ */
+function svc_todayDateKey_() {
+  return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
+}
+
+/**
+ * 명부의 날짜 값을 비교용 키(`YYYY-MM-DD`)로 바꾼다.
+ *
+ * 문자열로 비교하는 이유: `YYYY-MM-DD`는 **사전순이 곧 날짜순**이라 시각·시간대가
+ * 끼어들지 않는다. `Date`로 바꿔 비교하면 자정 근처에서 하루가 밀린다 (Q-53이
+ * 같은 종류의 사고였다 — 시간대를 맞추려다 하루를 잃었다).
+ *
+ * 시트의 날짜가 `2025. 11. 11` 같은 **문자열**로도 들어온다 (`docs/04-sheet-spec.md`).
+ * @param {*} raw 시트에서 읽은 값
+ * @returns {string} `YYYY-MM-DD`. 읽지 못하면 빈 문자열
+ */
+function svc_dateKey_(raw) {
+  if (raw instanceof Date && !isNaN(raw.getTime())) {
+    return Utilities.formatDate(raw, 'Asia/Seoul', 'yyyy-MM-dd');
+  }
+
+  var matched = /(\d{4})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})/.exec(
+    String(raw === null || raw === undefined ? '' : raw),
+  );
+  if (!matched) return '';
+
+  var month = matched[2].length === 1 ? '0' + matched[2] : matched[2];
+  var day = matched[3].length === 1 ? '0' + matched[3] : matched[3];
+  return matched[1] + '-' + month + '-' + day;
+}
+
+/**
+ * 겹치는 사람이 있는지 **매일 확인만 한다.** 아무것도 지우지 않는다.
+ *
+ * 왜 탐지만 하는가: 명부 행을 지우는 것은 되돌릴 수 없고, 사람이 손으로 채운
+ * 한도·라이선스 칸까지 통째로 날아간다 (§5.4). 퇴사자 명부에 이메일을 잘못 적으면
+ * **멀쩡한 사람의 행이 새벽에 조용히 사라진다** — 아무도 보고 있지 않은 시간에
+ * 그런 일이 일어나게 두지 않는다 (Q-40과 같은 판단).
+ *
+ * 왜 그래도 매일 도는가: 안 돌면 **아무도 안 부른다.** 퇴사자 한 명이 재직자 명부에
+ * 남아 있으면 선결제 좌석 요금이 매달 $125씩 없는 비용으로 쌓이는데(Q-20),
+ * 그 사실을 알려 주는 것이 지금은 아무것도 없었다.
+ *
+ * **찾았을 때만 기록한다.** 매일 「0명」을 남기면 감사 로그가 그 줄로 덮여
+ * 정작 봐야 할 줄이 묻힌다.
+ * @returns {void}
+ */
+function trigger_detectResignedInActive() {
+  var found;
+  try {
+    found = svc_findResignedInActive();
+  } catch (e) {
+    // 탐지 자체가 실패하면 **실패로 남긴다.** 감사 로그 화면이 실패를 맨 위에서 센다 (Q-46).
+    repo_tryAppendAudit(
+      {
+        actor: '(트리거)',
+        action: ROSTER_CLEANUP_DETECT_ACTION,
+        result: AUDIT_RESULT.FAILURE,
+        errorMessage: String(e && e.message ? e.message : e),
+      },
+      'roster-detect',
+    );
+    return;
+  }
+
+  if (found.rows.length === 0) return;
+
+  var emails = [];
+  for (var i = 0; i < found.rows.length; i++) {
+    // 사내 이메일을 그대로 찍지 않는다 (§5.7). 명부에서 찾기에는 충분하게 남긴다.
+    emails.push(lib_maskEmail(found.rows[i].email));
+  }
+
+  repo_tryAppendAudit(
+    {
+      actor: '(트리거)',
+      action: ROSTER_CLEANUP_DETECT_ACTION,
+      result: AUDIT_RESULT.SUCCESS,
+      before: found.rows.length + '명이 양쪽 명부에 모두 있음',
+      after:
+        emails.join(', ') +
+        (found.nameMismatchCount > 0 ? ' · 이름 불일치 ' + found.nameMismatchCount + '명' : ''),
+    },
+    'roster-detect',
+  );
 }
 
 /**
@@ -88,8 +231,20 @@ function svc_removeResignedFromActive(payload, session, requestId) {
   }
 
   var actor = (session && session.email) || '(편집기)';
+
+  /*
+    **지우기 전에 옮긴다.** 순서를 바꾸면 되돌릴 방법이 없다 — 행이 사라진 뒤에는
+    한도·라이선스·부여월 값이 어디에도 남지 않는다 (시트 버전 기록 말고는).
+    옮기기가 실패해도 **지우지 않는다**: 옮기지 못한 값을 지우는 것은
+    "일부만 성공"이 아니라 그냥 데이터 유실이다 (Q-55와 같은 판단).
+  */
+  var moved = svc_moveMemberBlocksToLeft_(found.rows);
+
   var rowNumbers = [];
   for (var i = 0; i < found.rows.length; i++) {
+    // 옮기지 못한 사람은 **지우지 않는다.** 왜 남았는지는 결과에 담겨 화면이 말한다.
+    if (moved.failedEmails[found.rows[i].email]) continue;
+
     for (var r = 0; r < found.rows[i].activeRowNumbers.length; r++) {
       rowNumbers.push(found.rows[i].activeRowNumbers[r]);
     }
@@ -101,7 +256,10 @@ function svc_removeResignedFromActive(payload, session, requestId) {
         action: ROSTER_CLEANUP_ACTION,
         targetEmail: found.rows[i].email,
         before: '재직자 명부 ' + found.rows[i].activeRowNumbers.join(',') + '행',
-        after: '삭제 (퇴사자 명부에 존재)',
+        after:
+          '삭제 (퇴사자 명부에 존재) · 구독 블록 ' +
+          (moved.cellsByEmail[found.rows[i].email] || 0) +
+          '칸 이동',
         result: '성공',
       },
       requestId,
@@ -109,5 +267,125 @@ function svc_removeResignedFromActive(payload, session, requestId) {
   }
 
   var deleted = repo_deleteActiveMemberRows(rowNumbers);
-  return { deletedRows: deleted.deleted, people: found.rows, skipped: false };
+  return {
+    deletedRows: deleted.deleted,
+    people: found.rows,
+    skipped: false,
+    movedCells: moved.writtenCells,
+    movedRows: moved.writtenRows,
+    // 옮기지 못한 사람과 이유. 이들은 재직자 명부에 **그대로 남아 있다.**
+    moveFailures: moved.failures,
+    // 퇴사자 명부에 통하는 칸이 없어 못 넣은 값. 조용히 버리지 않는다.
+    unmatchedCells: moved.unmatched,
+  };
+}
+
+/**
+ * 재직자 명부의 구독 블록을 퇴사자 명부의 같은 사람 행으로 옮긴다.
+ *
+ * **그룹·헤더 이름으로 맞춘다** (2026-12-14 확정). 위치(L~AF → L~AE)로 옮기지 않는
+ * 이유: 두 명부의 열 구성이 이미 다르다 — `부여월`은 재직자 쪽에만 있고(Q-29),
+ * `비고`·`특이사항`도 한쪽에만 있을 수 있다. 한 칸만 어긋나도 그 뒤가 전부 밀려
+ * **한도 값이 라이선스 칸에 들어간다.**
+ *
+ * 조직·고용 정보(A~K)는 옮기지 않는다 — 퇴사자 명부에는 퇴사일·마지막근무일이
+ * 따로 있고, 덮으면 **사람이 적어 둔 퇴사일이 지워진다.**
+ * @param {Object[]} rows `svc_findResignedInActive()`가 찾은 사람들
+ * @returns {Object} 옮긴 결과와 실패 목록
+ */
+function svc_moveMemberBlocksToLeft_(rows) {
+  var updates = [];
+  var failures = [];
+  var failedEmails = {};
+  var cellsByEmail = {};
+
+  for (var i = 0; i < rows.length; i++) {
+    var person = rows[i];
+
+    if (person.leftRowNumbers.length === 0) {
+      // 퇴사자 명부에 행이 없으면 옮길 곳이 없다. 이 사람은 지우지도 않는다.
+      failedEmails[person.email] = true;
+      failures.push({
+        email: person.email,
+        name: person.name,
+        reason: '퇴사자 명부 행을 찾지 못함',
+      });
+      continue;
+    }
+
+    /*
+      재직자 명부에 같은 이메일이 여러 행이면 **첫 행만** 옮긴다. 뒤 행으로 덮으면
+      어느 값이 남는지가 읽는 순서에 달리는데, 그건 사람이 보고 고칠 문제다.
+      지우는 것은 그대로 전부 지운다 — 중복 행을 남길 이유가 없다.
+    */
+    var blocks = repo_readMemberBlocks(SHEET_NAMES.ACTIVE_MEMBERS, person.activeRowNumbers[0]);
+    var mapped = svc_mapBlocksForLeftRoster_(blocks);
+    cellsByEmail[person.email] = mapped.cellCount;
+
+    updates.push({ rowNumber: person.leftRowNumbers[0], blocks: mapped.blocks });
+  }
+
+  if (updates.length === 0) {
+    return {
+      writtenCells: 0,
+      writtenRows: 0,
+      unmatched: [],
+      failures: failures,
+      failedEmails: failedEmails,
+      cellsByEmail: cellsByEmail,
+    };
+  }
+
+  var written = repo_writeMemberBlocks(SHEET_NAMES.LEFT_MEMBERS, updates);
+  return {
+    writtenCells: written.writtenCells,
+    writtenRows: written.writtenRows,
+    unmatched: written.unmatched,
+    failures: failures,
+    failedEmails: failedEmails,
+    cellsByEmail: cellsByEmail,
+  };
+}
+
+/**
+ * 재직자 명부에서 읽은 블록을 **퇴사자 명부가 쓰는 말로** 바꾼다.
+ *
+ * 두 가지를 바꾼다:
+ *  1) 헤더 이름 — 재직자는 `라이센스부여`, 퇴사자는 `라이센스상태`다 (Q-23).
+ *  2) 값 — 체크박스 `TRUE`를 그대로 넣으면 파서가 **부여됨**으로 읽어
+ *     (`lib_parseLicenseState`) 해지된 좌석이 살아 있는 것으로 보인다 (Q-34).
+ *     부여돼 있던 칸만 **`해지됨`**으로 적고, 비어 있던 칸은 **비운 채로 둔다** —
+ *     `해지됨`을 일괄로 적으면 "미부여"와 "해지됨"이 같아진다 (Q-23).
+ * @param {Object<string, Object<string, *>>} blocks 재직자 명부에서 읽은 값
+ * @returns {{blocks: Object, cellCount: number}} 바꾼 값과 칸 수
+ */
+function svc_mapBlocksForLeftRoster_(blocks) {
+  var out = {};
+  var cellCount = 0;
+
+  for (var groupName in blocks) {
+    if (!Object.prototype.hasOwnProperty.call(blocks, groupName)) continue;
+    var headers = blocks[groupName];
+
+    for (var headerName in headers) {
+      if (!Object.prototype.hasOwnProperty.call(headers, headerName)) continue;
+
+      var value = headers[headerName];
+      var target = headerName;
+
+      if (
+        headerName === MEMBER_LICENSE_ACTIVE_HEADER ||
+        headerName === MEMBER_LICENSE_LEFT_HEADER
+      ) {
+        target = MEMBER_LICENSE_LEFT_HEADER;
+        value = lib_parseLicenseState(value) === 'granted' ? MEMBER_LICENSE_REVOKED_VALUE : '';
+      }
+
+      if (!out[groupName]) out[groupName] = {};
+      out[groupName][target] = value;
+      cellCount++;
+    }
+  }
+
+  return { blocks: out, cellCount: cellCount };
 }

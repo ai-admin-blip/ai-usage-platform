@@ -1,0 +1,152 @@
+/* 명부 정리. */
+
+.roster__header {
+  margin-bottom: 16px;
+}
+
+.roster__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+}
+
+.roster__subtitle {
+  margin: 4px 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.roster__facts {
+  margin: 0 0 16px;
+  padding-left: 18px;
+  font-size: var(--font-size-sm);
+  line-height: 1.7;
+  color: var(--color-text-muted);
+}
+
+.roster__facts strong {
+  color: var(--color-text);
+}
+
+/* 좌석이 남아 있는 사람과 이름이 다른 사람. 접지 않고 맨 위에 적는다 (Q-46). */
+.roster__warn {
+  color: var(--color-danger);
+}
+
+.roster__warn strong {
+  color: var(--color-danger);
+}
+
+.roster__table {
+  width: 100%;
+  margin-bottom: 16px;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.roster__table th,
+.roster__table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.roster__table thead th {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+/* 공백 없는 긴 사내이메일이 칸을 밀어내지 않게 한다 (Q-78). */
+.roster__email {
+  word-break: break-all;
+}
+
+.roster__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.roster__muted {
+  color: var(--color-text-muted);
+}
+
+/* 성명이 다를 때 다는 표시. 행을 빼지 않고 **의심할 거리만** 올린다. */
+.roster__tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--color-danger);
+  background: var(--color-bg);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+  color: var(--color-danger);
+}
+
+.roster__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.roster__button {
+  /* 터치 대상 최소 44px (CLAUDE.md §4.8). */
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-base);
+  cursor: pointer;
+}
+
+.roster__button:hover {
+  border-color: var(--color-text-muted);
+}
+
+.roster__button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 경고색은 **지우는 버튼에만** 쓴다. 전부 빨가면 경고가 배경이 된다 (Q-41). */
+.roster__button--danger {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.roster__confirm {
+  padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg);
+}
+
+.roster__confirm-text {
+  margin: 0 0 12px;
+  font-size: var(--font-size-base);
+  line-height: 1.6;
+}
+
+.roster__error {
+  margin: 0 0 12px;
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
+}
+
+.roster__done {
+  margin: 16px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+}
+
+.roster__note {
+  margin: 14px 0 0;
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}

@@ -29,6 +29,23 @@ var MEMBER_ORG_HEADERS = {
  */
 var MEMBER_SEAT_GRANTED_HEADER = '부여월';
 
+/**
+ * 라이선스 칸의 헤더 이름 — **두 명부가 다르다** (Q-23).
+ *
+ * 재직자는 체크박스(`TRUE`)라 오타가 안 나고, 퇴사자는 `해지됨` 텍스트라
+ * **「미부여」와 「해지됨」이 구분된다.** `FALSE`로 통일하면 둘이 같아진다.
+ */
+var MEMBER_LICENSE_ACTIVE_HEADER = '라이센스부여';
+/** 퇴사자 명부의 라이선스 칸 헤더. */
+var MEMBER_LICENSE_LEFT_HEADER = '라이센스상태';
+/**
+ * 퇴사자 명부에 적는 해지 표기.
+ *
+ * `TRUE`를 그대로 옮기면 `lib_parseLicenseState`가 **부여됨**으로 읽어
+ * 해지된 좌석이 살아 있는 것으로 보인다 (Q-34).
+ */
+var MEMBER_LICENSE_REVOKED_VALUE = '해지됨';
+
 /** 명부 1행의 그룹 헤더 이름 (탭마다 다르다). */
 var MEMBER_BASE_GROUPS = ['재직자명부', '퇴사자명부'];
 /** 입퇴사 정보 그룹 헤더 이름. */
@@ -153,7 +170,9 @@ function repo_buildSeats_(row, grouped, fallbackEmail) {
     var licenseState = lib_parseLicenseState(
       io_cell(
         row,
-        group['라이센스상태'] !== undefined ? group['라이센스상태'] : group['라이센스부여'],
+        group[MEMBER_LICENSE_LEFT_HEADER] !== undefined
+          ? group[MEMBER_LICENSE_LEFT_HEADER]
+          : group[MEMBER_LICENSE_ACTIVE_HEADER],
       ),
     );
 
@@ -316,6 +335,41 @@ function repo_indexMemberRows(sheetName) {
 }
 
 /**
+ * 명부의 **사내이메일 → 성명** 색인을 만든다.
+ *
+ * `repo_indexMemberRows`와 나눠 둔 이유: 그쪽은 행 번호 배열을 돌려주는데, 반환
+ * 모양을 바꾸면 이미 그걸 쓰는 한도 동기화(`svc_syncLimits`)가 조용히 깨진다.
+ * `io_readAll`이 한 실행 안에서 탭을 한 번만 읽으므로(§9.8) 따로 불러도 비용이 없다.
+ *
+ * `repo_listActiveEmployees()`를 쓰지 않는 이유: 그것은 480행 각각에 대해 구독 8개의
+ * 좌석·한도·라이선스를 전부 조립한다. 이름 하나를 얻으려고 치를 비용이 아니다.
+ * @param {string} sheetName 명부 탭 이름
+ * @returns {Object<string, string>} 사내이메일 → 성명
+ * @throws {Error} 명부 기본 그룹을 찾지 못한 경우
+ */
+function repo_indexMemberNames(sheetName) {
+  var values = io_readAll(sheetName);
+  if (values.length < 3) return {};
+
+  var grouped = io_buildGroupedHeaderIndex(values[0], values[1]);
+  var baseGroup = repo_findBaseGroup_(grouped);
+  if (!baseGroup) {
+    throw new Error(sheetName + ': 명부 기본 그룹(재직자명부/퇴사자명부)을 찾을 수 없습니다.');
+  }
+  var emailCol = grouped[baseGroup][MEMBER_ORG_HEADERS.EMAIL];
+  var nameCol = grouped[baseGroup][MEMBER_ORG_HEADERS.NAME];
+
+  var names = {};
+  for (var row = 2; row < values.length; row++) {
+    var email = lib_normalizeEmail(io_cell(values[row], emailCol));
+    if (email === '') continue;
+    // 같은 이메일이 여러 행이면 **먼저 나온 이름**을 쓴다. 결정적이어야 비교가 흔들리지 않는다.
+    if (names[email] === undefined) names[email] = lib_cleanText(io_cell(values[row], nameCol));
+  }
+  return names;
+}
+
+/**
  * 재직자 명부에서 행들을 지운다. **되돌릴 수 없다.**
  *
  * 호출 전에 `svc_findResignedInActive()`로 무엇이 지워질지 확인하고, 감사 로그를 남긴다
@@ -382,4 +436,115 @@ function repo_writeMemberColumn(subscriptionKey, headerName, valuesByRow) {
   if (written > 0) range.setValues(current);
   io_forgetCache();
   return { written: written, column: column };
+}
+
+/**
+ * 명부 한 행에서 **구독 블록 전체**를 그룹·헤더 이름으로 읽는다.
+ *
+ * 기본 그룹(`재직자명부`/`퇴사자명부`)과 `입퇴사 리스트 공유`는 **뺀다.** 조직·고용
+ * 정보는 양쪽 명부가 각자의 값을 가지고 있어야 하고, 특히 퇴사일·마지막근무일은
+ * 재직자 명부에 아예 없다. 그 둘을 덮으면 **사람이 적어 둔 퇴사일이 지워진다.**
+ *
+ * 열 위치가 아니라 이름으로 읽는 이유: 두 명부의 열 구성이 이미 다르다
+ * (`부여월`이 재직자 쪽에만 있고, `비고`·`특이사항`도 한쪽에만 있을 수 있다).
+ * 위치로 옮기면 **한 칸부터 전부 밀려** 한도 값이 라이선스 칸에 들어간다.
+ * @param {string} sheetName 명부 탭 이름
+ * @param {number} rowNumber 시트 행 번호 (1부터)
+ * @returns {Object<string, Object<string, *>>} 그룹 → (헤더 → 값)
+ * @throws {Error} 명부 기본 그룹을 찾지 못한 경우
+ */
+function repo_readMemberBlocks(sheetName, rowNumber) {
+  var values = io_readAll(sheetName);
+  if (rowNumber < 3 || rowNumber > values.length) return {};
+
+  var grouped = io_buildGroupedHeaderIndex(values[0], values[1]);
+  var baseGroup = repo_findBaseGroup_(grouped);
+  if (!baseGroup) {
+    throw new Error(sheetName + ': 명부 기본 그룹(재직자명부/퇴사자명부)을 찾을 수 없습니다.');
+  }
+
+  var row = values[rowNumber - 1];
+  var blocks = {};
+
+  for (var groupName in grouped) {
+    if (!Object.prototype.hasOwnProperty.call(grouped, groupName)) continue;
+    if (groupName === baseGroup || groupName === MEMBER_HR_GROUP) continue;
+
+    var headers = grouped[groupName];
+    for (var headerName in headers) {
+      if (!Object.prototype.hasOwnProperty.call(headers, headerName)) continue;
+      if (!blocks[groupName]) blocks[groupName] = {};
+      blocks[groupName][headerName] = io_cell(row, headers[headerName]);
+    }
+  }
+  return blocks;
+}
+
+/**
+ * 명부의 여러 행에 값을 써 넣는다. **그룹·헤더 이름으로 칸을 찾는다.**
+ *
+ * 한 사람당 `setValues` **한 번**으로 쓴다. 칸마다 쓰면 왕복이 칸 수만큼 늘어
+ * 6분 제한에 닿는다 (CLAUDE.md §2 제약 6).
+ *
+ * **통하는 칸이 없으면 조용히 버리지 않고 `unmatched`로 올린다.** 버리면 한도 값이
+ * 어디로 갔는지 모른 채 사라진다 — 그게 위치로 옮길 때 나는 사고다.
+ *
+ * ⚠️ 행 하나를 통째로 되쓰므로 **실행 중 사람이 같은 행을 고치면 덮어쓴다.**
+ * 화면에서 누를 때 도는 작업이라 그 점을 알고 불러야 한다.
+ * @param {string} sheetName 명부 탭 이름
+ * @param {{rowNumber: number, blocks: Object<string, Object<string, *>>}[]} updates 행별 쓸 값
+ * @returns {{writtenCells: number, writtenRows: number, unmatched: Object[]}} 결과
+ * @throws {Error} 명부 기본 그룹을 찾지 못한 경우
+ */
+function repo_writeMemberBlocks(sheetName, updates) {
+  if (updates.length === 0) return { writtenCells: 0, writtenRows: 0, unmatched: [] };
+
+  var sheet = ss_getSheet(sheetName);
+  var values = io_readAll(sheetName);
+  var grouped = io_buildGroupedHeaderIndex(values[0], values[1]);
+
+  var writtenCells = 0;
+  var writtenRows = 0;
+  var unmatched = [];
+
+  for (var u = 0; u < updates.length; u++) {
+    var rowNumber = updates[u].rowNumber;
+    if (rowNumber < 3 || rowNumber > values.length) continue;
+
+    // 스냅샷을 복사해 메모리에서 고친 뒤, 건드린 범위만 되쓴다.
+    var row = values[rowNumber - 1].slice();
+    var minCol = -1;
+    var maxCol = -1;
+
+    var blocks = updates[u].blocks;
+    for (var groupName in blocks) {
+      if (!Object.prototype.hasOwnProperty.call(blocks, groupName)) continue;
+      var headers = blocks[groupName];
+
+      for (var headerName in headers) {
+        if (!Object.prototype.hasOwnProperty.call(headers, headerName)) continue;
+
+        var col = grouped[groupName] === undefined ? undefined : grouped[groupName][headerName];
+        if (col === undefined) {
+          unmatched.push({ rowNumber: rowNumber, group: groupName, header: headerName });
+          continue;
+        }
+
+        row[col] = headers[headerName];
+        if (minCol === -1 || col < minCol) minCol = col;
+        if (col > maxCol) maxCol = col;
+        writtenCells++;
+      }
+    }
+
+    if (minCol === -1) continue;
+    sheet
+      .getRange(rowNumber, minCol + 1, 1, maxCol - minCol + 1)
+      .setValues([row.slice(minCol, maxCol + 1)]);
+    writtenRows++;
+  }
+
+  // 쓰고 나면 반드시 캐시를 버린다 — 안 그러면 같은 실행 안에서 **쓰기 전 값**이 돌아온다.
+  io_forgetCache();
+  return { writtenCells: writtenCells, writtenRows: writtenRows, unmatched: unmatched };
 }

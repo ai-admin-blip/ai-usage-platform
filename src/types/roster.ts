@@ -1,0 +1,104 @@
+import { z } from 'zod';
+
+/**
+ * 명부 정리 타입.
+ *
+ * 퇴사자 명부에 있으면서 **재직자 명부에도 남아 있는** 사람을 찾아 지운다 (Q-35).
+ * 집계는 재직자 명부만 읽으므로, 행이 남아 있으면 선결제 좌석 요금이 매달 계속 계상된다.
+ */
+
+/** 양쪽 명부에 모두 있는 사람 한 명. */
+export const resignedInActiveRowSchema = z.object({
+  email: z.string(),
+  /** 퇴사자 명부의 성명 */
+  name: z.string(),
+  /** 재직자 명부의 성명. 비어 있을 수 있다 */
+  activeName: z.string(),
+  /**
+   * 두 명부의 성명이 같은지.
+   *
+   * **다르다고 대상에서 빼지 않는다.** 맞추는 키는 이메일이다 (Q-35 — 성명은
+   * 동명이인이 있고 부서·직책은 바뀐다). 이름까지 같아야 지우게 하면 개명·오타
+   * 하나로 안 지워지고 좌석 요금이 매달 쌓인다. 대신 화면이 확인하라고 띄운다.
+   */
+  nameMatches: z.boolean(),
+  /** 재직자 명부에서 지울 행 번호. 한 사람이 여러 행일 수 있다 */
+  activeRowNumbers: z.array(z.number()),
+  /**
+   * 값을 옮겨 넣을 퇴사자 명부 행 번호.
+   *
+   * 비어 있으면 **옮길 곳이 없어 지우지도 않는다** — 지우면 한도·라이선스 값이
+   * 어디에도 남지 않는다.
+   */
+  leftRowNumbers: z.array(z.number()),
+  /** 퇴사자 명부의 퇴사일 (원문 그대로). 비어 있을 수 있다 */
+  leftDate: z.string(),
+  /** 아직 남아 있는 좌석. 이것이 그대로 과다 계상 금액이다 */
+  seatKeys: z.array(z.string()),
+});
+
+/** 양쪽 명부에 모두 있는 사람. */
+export type ResignedInActiveRow = z.infer<typeof resignedInActiveRowSchema>;
+
+/** 명부 정리 대상 조회 결과. */
+export const resignedInActiveSchema = z.object({
+  rows: z.array(resignedInActiveRowSchema),
+  /** 재직자 명부 인원 */
+  activeCount: z.number(),
+  /** 퇴사자 명부 인원 */
+  resignedCount: z.number(),
+  /** 성명이 다른 건수. 화면이 맨 위에서 센다 */
+  nameMismatchCount: z.number(),
+  /**
+   * 퇴사일이 **미래라서** 이번에 제외된 사람 수.
+   *
+   * 세어서 알리는 이유: 숫자가 안 맞는데 이유가 화면에 없으면 기능이 고장난 줄 안다.
+   * 날짜를 읽지 못한 사람은 제외하지 않는다 — 빈 칸이 사람을 조용히 숨기면 안 된다.
+   */
+  futureCount: z.number(),
+});
+
+/** 명부 정리 대상. */
+export type ResignedInActive = z.infer<typeof resignedInActiveSchema>;
+
+/** 퇴사자 명부에 통하는 칸이 없어 옮기지 못한 값 하나. */
+export const unmatchedCellSchema = z.object({
+  rowNumber: z.number(),
+  group: z.string(),
+  header: z.string(),
+});
+
+/** 옮기지 못해 **지우지도 않은** 사람. */
+export const moveFailureSchema = z.object({
+  email: z.string(),
+  name: z.string(),
+  reason: z.string(),
+});
+
+/** 명부 정리 실행 결과. */
+export const rosterCleanupReportSchema = z.object({
+  deletedRows: z.number(),
+  people: z.array(resignedInActiveRowSchema),
+  /** `confirm` 없이 불려 **아무것도 지우지 않은** 경우 true */
+  skipped: z.boolean(),
+  /** 퇴사자 명부로 옮긴 칸 수 */
+  movedCells: z.number().optional(),
+  /** 값을 받은 퇴사자 명부 행 수 */
+  movedRows: z.number().optional(),
+  /**
+   * 옮기지 못해 **지우지도 않은** 사람. 재직자 명부에 그대로 남아 있다.
+   *
+   * 지우기 전에 옮기고, 옮기지 못하면 지우지 않는다 — 옮기지 못한 값을 지우는 것은
+   * "일부만 성공"이 아니라 그냥 데이터 유실이다.
+   */
+  moveFailures: z.array(moveFailureSchema).optional(),
+  /**
+   * 퇴사자 명부에 통하는 칸이 없어 **넣지 못한** 값.
+   *
+   * 조용히 버리지 않는다 — 버리면 한도 값이 어디로 갔는지 모른 채 사라진다.
+   */
+  unmatchedCells: z.array(unmatchedCellSchema).optional(),
+});
+
+/** 명부 정리 결과. */
+export type RosterCleanupReport = z.infer<typeof rosterCleanupReportSchema>;

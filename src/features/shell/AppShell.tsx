@@ -34,6 +34,9 @@ const LimitsPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('../settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 );
+const RosterCleanupPage = lazy(() =>
+  import('../roster/RosterCleanupPage').then((m) => ({ default: m.RosterCleanupPage })),
+);
 import { RequireAuth } from '../auth/RequireAuth';
 import { useAuth } from '../auth/use-auth';
 import { formatRole } from '../../lib/roles';
@@ -203,6 +206,8 @@ function renderScreen(activeId: string, currentEmail: string) {
       return <MyUsagePage />;
     case 'org-mapping':
       return <OrgMappingPage />;
+    case 'roster':
+      return <RosterCleanupPage />;
     default:
       return <DashboardPage />;
   }

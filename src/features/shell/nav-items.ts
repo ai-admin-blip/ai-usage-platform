@@ -102,6 +102,16 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         requiredRole: 'ADMIN',
       },
       {
+        id: 'roster',
+        label: '명부 정리',
+        /*
+          설명을 다는 이유: 이름만으로는 무엇을 "정리"하는지 알 수 없고,
+          **되돌릴 수 없는 삭제**가 있는 메뉴라 눌러 보고 알게 하면 안 된다.
+        */
+        description: '퇴사자를 재직자 명부에서 걷어내기',
+        requiredRole: 'ADMIN',
+      },
+      {
         id: 'settings',
         label: '설정',
         description: '임시 공개 열기·잠그기',
@@ -116,7 +126,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
       {
         id: 'exports',
         label: '내보내기',
-        description: 'CSV · PDF · 구글시트',
+        description: 'CSV · 본부별 시트',
         requiredRole: 'ADMIN',
       },
     ],
