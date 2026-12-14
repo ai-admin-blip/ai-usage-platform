@@ -176,3 +176,63 @@ function trigger_syncClaudeEntSeats() {
     );
   }
 }
+
+/**
+ * 부여 대상 목록을 **아무것도 바꾸지 않고** 찍는다 (Q-86).
+ *
+ * 화면과 같은 함수를 부르므로, 특정 인원이 화면에 안 보일 때 **어디서 걸러졌는지**를
+ * 여기서 가린다. 세 가지 중 하나다: 이미 멤버 / 대기 초대 / 그룹사 도메인 아님.
+ *
+ * 이메일은 `lib_maskEmail`로 가린다 — 로그는 복사돼 어디로든 간다 (§5.7).
+ * 대신 아이디 앞 두 글자가 남아 명부에서 찾기에는 충분하다.
+ * @returns {void}
+ */
+function debug_inspectGrantCandidates() {
+  var result = svc_listLicenseCandidates();
+
+  Logger.log('=== 부여 대상 (Q-86) ===');
+  Logger.log(
+    '조직 멤버: ' + result.memberCount + '명 / 대기 초대: ' + result.pendingInvites.length + '건',
+  );
+  Logger.log(
+    '계약 좌석: ' +
+      (result.seatTotal === null ? '설정 없음' : result.seatTotal + '석') +
+      ' / 초대 가능: ' +
+      (result.seatRemaining === null ? '알 수 없음' : result.seatRemaining + '석'),
+  );
+  Logger.log(
+    '그룹사 도메인(' +
+      LICENSE_GRANT_DOMAINS.join(', ') +
+      ')이 아니라 제외: ' +
+      result.outsideDomain +
+      '명',
+  );
+  Logger.log('부여 대상: ' + result.toGrant.length + '명 (입사월 내림차순)');
+
+  /*
+    전부 찍지 않고 30명에서 끊는다. 수십 명이 나오는 목록이라 전부 찍으면 로그가
+    잘려 **앞부분이 사라진다** — 정렬이 최근 입사자 순이므로 앞 30명이 찾던 사람이다.
+  */
+  var limit = Math.min(result.toGrant.length, 30);
+  for (var i = 0; i < limit; i++) {
+    var row = result.toGrant[i];
+    var seats = row.hasRosterSeat
+      ? '명부에 좌석 있음'
+      : row.otherSeats.length === 0
+        ? '구독 없음 ← 신규'
+        : row.otherSeats.join(' · ');
+    Logger.log(
+      '  ' +
+        (row.joinedAt === '' ? '(입사월 미상)' : row.joinedAt) +
+        ' · ' +
+        row.name +
+        ' · ' +
+        lib_maskEmail(row.email) +
+        ' · ' +
+        seats,
+    );
+  }
+  if (result.toGrant.length > limit) {
+    Logger.log('  … 그 외 ' + (result.toGrant.length - limit) + '명 (화면에서 전부 보인다)');
+  }
+}

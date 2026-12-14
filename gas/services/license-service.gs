@@ -17,6 +17,21 @@
 var LICENSE_ACTION = { GRANT: '라이선스부여', REVOKE: '라이선스해제' };
 
 /**
+ * 부여 대상으로 볼 **그룹사 이메일 도메인** (Q-86).
+ *
+ * 자회사 도메인도 담는다. Claude Enterprise 조직은 본사 전용이 아니라 **그룹사가
+ * 함께 쓴다** — `socialmc`·`dadecomm` 이메일이 이미 사용량에 찍히고 있다(§9.5 실측).
+ * 본사만 담으면 그 사람들에게는 좌석을 줄 방법이 화면에 없다.
+ *
+ * 명부 `소속법인`이 아니라 **도메인**으로 거르는 이유: 법인 칸은 사람이 적어 비거나
+ * 표기가 흔들리지만, 이메일은 계정 식별자라 틀리면 로그인부터 안 된다.
+ *
+ * 그래도 **아무 도메인이나 받지는 않는다.** 명부에 외부 협력사 이메일이 섞여도
+ * 그쪽에 사내 좌석을 내주지 않는다 — 늘리려면 이 목록에 한 줄 더한다.
+ */
+var LICENSE_GRANT_DOMAINS = ['thesmc.co.kr', 'socialmc.co.kr', 'dadecomm.co.kr', '3rabbits.com'];
+
+/**
  * 퇴사자 명부에 있으면서 **아직 Claude 라이선스가 살아 있는** 사람을 찾는다. 읽기 전용이다.
  *
  * 명부가 아니라 **API를 기준으로** 판정하는 이유: 명부의 라이선스 칸은 사람이 적는 사본이고,
@@ -210,7 +225,11 @@ function svc_grantClaudeLicense(payload, session, requestId) {
  *
  * 대기 중인 초대를 부여 대상에서 빼는 이유: 초대는 이미 보냈고 **좌석도 먹고 있다**(Q-38).
  * 다시 초대하면 `invite_already_exists`로 실패하고, 화면에는 "안 됐다"로만 보인다.
- * @returns {{toRevoke: Object[], toGrant: Object[], pendingInvites: Object[], memberCount: number}} 대상 목록
+ *
+ * 부여 대상은 **그룹사 도메인 재직자 전원**이다 (Q-86) — 명부의 Claude Ent 칸이 비어 있어도
+ * 담는다. 그 칸을 조건으로 두면 새로 입사한 사람이 영영 안 보인다.
+ * @returns {{toRevoke: Object[], toGrant: Object[], pendingInvites: Object[], memberCount: number,
+ *   seatTotal: number|null, seatRemaining: number|null, outsideDomain: number}} 대상 목록
  * @throws {Error} 멤버·초대 조회에 실패한 경우
  */
 function svc_listLicenseCandidates() {
@@ -255,33 +274,109 @@ function svc_listLicenseCandidates() {
     });
   }
 
-  // ② 부여 대상 — 재직자 명부에 Claude Ent 좌석이 적혀 있는데 멤버도 초대도 아니다.
+  /*
+    ② 부여 대상 — **그룹사 도메인 재직자 중 멤버도 초대도 아닌 사람 전부** (Q-86).
+
+    전에는 명부의 Claude Ent 칸(L·M열)이 채워진 사람만 담았다. 그 칸은 사람이 적는
+    것이고 09:00 동기화도 **이미 멤버인 사람**의 칸만 채우므로(Q-42), **새로 입사한
+    사람은 어느 화면에도 나타나지 않았다.** 아무도 "이 사람 아직 아무것도 없다"를
+    말해 주지 않는다.
+
+    대신 두 가지를 행에 실어 **왜 비었는지**를 구분할 수 있게 한다:
+      - `otherSeats` — 다른 구독 좌석. Claude Team으로 옮긴 사람(Q-29)은 **일부러**
+        Ent를 뗀 것이라 부여하면 안 된다. 목록에서 빼지 않고 표시만 하는 이유는
+        빼는 판정을 코드가 하면 진짜 신규 입사자까지 같이 사라지기 때문이다.
+      - `hasRosterSeat` — 명부가 좌석을 적어 둔 사람. 이쪽은 "어긋남"이라 더 급하다.
+
+    입사월 내림차순으로 정렬한다. 목록이 수십 명이 되는데 **찾는 사람은 보통 가장
+    최근 입사자**다. 이름순으로 두면 매번 전체를 훑어야 한다.
+  */
   var toGrant = [];
   var active = repo_listActiveEmployees();
+  var outsideDomain = 0;
   for (var a = 0; a < active.length; a++) {
     var person = active[a];
     if (memberByEmail[person.email] || pendingByEmail[person.email]) continue;
 
-    var hasSeat = false;
-    for (var s = 0; s < person.seats.length; s++) {
-      if (person.seats[s].subscriptionKey === 'claude-ent') hasSeat = true;
+    if (!svc_isCompanyEmail_(person.email)) {
+      outsideDomain++;
+      continue;
     }
-    if (!hasSeat) continue;
+
+    var otherSeats = [];
+    var hasRosterSeat = false;
+    for (var s = 0; s < person.seats.length; s++) {
+      var seatKey = person.seats[s].subscriptionKey;
+      if (seatKey === 'claude-ent') {
+        hasRosterSeat = true;
+        continue;
+      }
+      var sub = config_findSubscription(seatKey);
+      var label = sub ? sub.label : seatKey;
+      if (otherSeats.indexOf(label) === -1) otherSeats.push(label);
+    }
 
     toGrant.push({
       email: person.email,
       name: person.name,
       division: lib_cleanText(person.org.division, '미지정'),
       department: lib_cleanText(person.org.department, '미지정'),
+      joinedAt: person.joinedMonth || '',
+      otherSeats: otherSeats,
+      hasRosterSeat: hasRosterSeat,
     });
   }
+  toGrant.sort(svc_compareGrantCandidates_);
+
+  /*
+    잔여석을 함께 보낸다 (Q-86).
+
+    빈 좌석이 없으면 초대는 **좌석을 사지 않고 400**이 난다 (Q-39). 목록이 수십 명인데
+    잔여석이 열 몇 석이면 전체 선택이 대부분 실패로 끝나는데, 화면에 숫자가 없으면
+    그게 코드 문제로 보인다. 대기 초대도 좌석을 먹으므로 함께 뺀다 (Q-38).
+    계약 좌석수를 못 찾으면 `null`이다 — 0으로 접으면 "자리가 없다"는 뜻이 된다 (§9.8).
+  */
+  var seatTotal = repo_getSubscriptionSeatTotal('claude-ent');
+  var seatRemaining = seatTotal === null ? null : seatTotal - members.users.length - pending.length;
 
   return {
     toRevoke: toRevoke,
     toGrant: toGrant,
     pendingInvites: pending,
     memberCount: members.users.length,
+    seatTotal: seatTotal,
+    seatRemaining: seatRemaining,
+    outsideDomain: outsideDomain,
   };
+}
+
+/**
+ * 그룹사 도메인 이메일인지. 대소문자는 `lib_normalizeEmail`이 이미 낮췄다.
+ * @param {string} email 사내이메일
+ * @returns {boolean} 그룹사 도메인이면 true
+ */
+function svc_isCompanyEmail_(email) {
+  var at = String(email || '').lastIndexOf('@');
+  if (at === -1) return false;
+  return LICENSE_GRANT_DOMAINS.indexOf(email.slice(at + 1)) !== -1;
+}
+
+/**
+ * 부여 대상 정렬 — 최근 입사자가 위로.
+ *
+ * 입사월을 모르는 사람은 **방향과 무관하게 뒤로** 보낸다 (§9.8). 빈 값을 가장 오래된
+ * 날짜로 치면 명부가 덜 채워진 사람이 목록 끝에 몰려 "오래된 사람"처럼 보인다.
+ * @param {Object} a 앞 행
+ * @param {Object} b 뒤 행
+ * @returns {number} 정렬 순서
+ */
+function svc_compareGrantCandidates_(a, b) {
+  if (a.joinedAt !== b.joinedAt) {
+    if (a.joinedAt === '') return 1;
+    if (b.joinedAt === '') return -1;
+    return a.joinedAt < b.joinedAt ? 1 : -1;
+  }
+  return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
 }
 
 /**

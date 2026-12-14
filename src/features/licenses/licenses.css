@@ -186,3 +186,41 @@
     align-self: auto;
   }
 }
+
+/*
+  잔여석 안내 (Q-86). 고른 인원이 잔여석을 넘으면 경고색으로 바뀐다 —
+  빈 좌석이 없으면 초대가 400으로 실패하기 때문이다 (Q-39).
+*/
+.licenses__seats {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.licenses__seats--short {
+  color: var(--color-warn);
+  font-weight: 600;
+}
+
+/*
+  보유 구독 칸의 표시. `없음`은 값이 비었다는 뜻이 아니라 "아직 아무것도 없다"는 신호다.
+  배경색 대신 테두리를 쓰는 이유: 토큰이 라이트/다크 두 벌뿐이라 연한 배경을 새로
+  만들면 한쪽 테마에서 글자가 묻힌다 (§9.8 — 색은 눈으로 고르지 않는다).
+*/
+.license-table__tag {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid currentcolor;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.license-table__tag--new {
+  color: var(--color-ok);
+}
+
+.license-table__tag--drift {
+  color: var(--color-warn);
+}

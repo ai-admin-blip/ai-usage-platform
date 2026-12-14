@@ -31,10 +31,34 @@ const CANDIDATES: LicenseCandidates = {
   ],
   toGrant: [
     {
+      // 아무 구독도 없는 사람 = 찾던 신규 입사자 (Q-86)
       email: 'new1@thesmc.co.kr',
       name: '신입',
       division: 'AI Labs',
       department: 'AI Labs팀',
+      joinedAt: '2026-12',
+      otherSeats: [],
+      hasRosterSeat: false,
+    },
+    {
+      // 자회사 도메인도 담는다 — Claude Ent 조직을 그룹사가 함께 쓴다 (Q-86)
+      email: 'sub1@socialmc.co.kr',
+      name: '자회사신입',
+      division: '소셜기획본부',
+      department: '기획 2실',
+      joinedAt: '2026-11',
+      otherSeats: [],
+      hasRosterSeat: false,
+    },
+    {
+      // Claude Team으로 옮긴 사람 — 목록에는 남기고 표시만 한다 (Q-29)
+      email: 'moved@thesmc.co.kr',
+      name: '이동자',
+      division: '소셜기획본부',
+      department: '기획 1실',
+      joinedAt: '2024-03',
+      otherSeats: ['Claude Team Premium'],
+      hasRosterSeat: false,
     },
   ],
   pendingInvites: [
@@ -47,6 +71,9 @@ const CANDIDATES: LicenseCandidates = {
     },
   ],
   memberCount: 399,
+  seatTotal: 420,
+  seatRemaining: 20,
+  outsideDomain: 7,
 };
 
 describe('LicensesPage', () => {
@@ -59,7 +86,7 @@ describe('LicensesPage', () => {
     renderWithProviders(<LicensesPage />);
 
     expect(await screen.findByText('해지 대상 2명')).toBeInTheDocument();
-    expect(screen.getByText('부여 대상 1명')).toBeInTheDocument();
+    expect(screen.getByText('부여 대상 3명')).toBeInTheDocument();
   });
 
   it('대기 중인 초대가 좌석을 차지한다고 알린다', async () => {
@@ -138,7 +165,7 @@ describe('LicensesPage', () => {
   it('초대가 좌석 등급을 고를 수 없다는 것을 알린다', async () => {
     // Q-39: 화면에서 기대를 만들지 않는다.
     renderWithProviders(<LicensesPage />);
-    await screen.findByText('부여 대상 1명');
+    await screen.findByText('부여 대상 3명');
 
     expect(screen.getByText(/남는 좌석 중 가장 낮은 등급/)).toBeInTheDocument();
   });
@@ -176,5 +203,68 @@ describe('LicensesPage', () => {
     await user.click(within(dialog).getByRole('button', { name: '실행' }));
 
     expect(await screen.findByRole('status')).toHaveTextContent('scim_managed');
+  });
+});
+
+describe('LicensesPage — 부여 대상 (Q-86)', () => {
+  beforeEach(() => {
+    vi.mocked(fetchLicenseCandidates).mockResolvedValue(CANDIDATES);
+    vi.mocked(applyLicenseChanges).mockResolvedValue({ done: 1, failed: [], skipped: false });
+  });
+
+  it('구독이 하나도 없는 사람은 보유 구독을 `없음`으로 적는다', async () => {
+    renderWithProviders(<LicensesPage />);
+
+    // `—`로 두면 "모른다"로 읽히는데, 여기서는 "아직 아무것도 안 받았다"는 신호다.
+    const row = await screen.findByRole('row', { name: /^신입/ });
+    expect(row).toHaveTextContent('없음');
+    expect(row).toHaveTextContent('2026-12');
+  });
+
+  it('자회사 도메인 재직자도 부여 대상에 담는다', async () => {
+    renderWithProviders(<LicensesPage />);
+
+    // 본사만 담으면 그 사람들에게 좌석을 줄 방법이 화면에 없다 (Q-86).
+    const row = await screen.findByRole('row', { name: /자회사신입/ });
+    expect(row).toHaveTextContent('sub1@socialmc.co.kr');
+  });
+
+  it('다른 구독을 쓰는 사람은 목록에 남기고 구독 이름을 적는다', async () => {
+    renderWithProviders(<LicensesPage />);
+
+    // 빼면 진짜 신규 입사자까지 같이 사라진다 — 판정은 사람이 한다.
+    const row = await screen.findByRole('row', { name: /이동자/ });
+    expect(row).toHaveTextContent('Claude Team Premium');
+  });
+
+  it('초대할 수 있는 잔여석을 표 위에 보여준다', async () => {
+    renderWithProviders(<LicensesPage />);
+
+    expect(await screen.findByText(/초대할 수 있는 좌석/)).toHaveTextContent('20석');
+  });
+
+  it('고른 인원이 잔여석을 넘으면 경고한다', async () => {
+    vi.mocked(fetchLicenseCandidates).mockResolvedValue({ ...CANDIDATES, seatRemaining: 1 });
+    const user = userEvent.setup();
+    renderWithProviders(<LicensesPage />);
+
+    await user.click(await screen.findByRole('checkbox', { name: '신입 선택' }));
+    await user.click(screen.getByRole('checkbox', { name: '이동자 선택' }));
+
+    // 빈 좌석이 없으면 초대는 400으로 실패한다 (Q-39). 누르기 전에 말해야 한다.
+    expect(screen.getByText(/초대할 수 있는 좌석/)).toHaveTextContent('넘는 인원은 실패합니다');
+  });
+
+  it('구버전 백엔드가 잔여석을 안 보내면 그 줄만 비우고 표는 그린다', async () => {
+    vi.mocked(fetchLicenseCandidates).mockResolvedValue({
+      ...CANDIDATES,
+      seatTotal: undefined,
+      seatRemaining: undefined,
+    });
+    renderWithProviders(<LicensesPage />);
+
+    // 스키마가 통째로 실패해 화면이 안 뜨는 것보다 낫다 (Q-71).
+    expect(await screen.findByRole('row', { name: /^신입/ })).toBeInTheDocument();
+    expect(screen.queryByText(/초대할 수 있는 좌석/)).not.toBeInTheDocument();
   });
 });

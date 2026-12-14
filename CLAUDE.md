@@ -1039,6 +1039,41 @@ npm run gas:bundle     # gas/*.gs 54개 → build-gas/gas-bundle.gs (편집기�
   끼어들지 않는다 — `Date`로 비교하면 자정 근처에서 하루가 밀린다 (Q-53이 같은
   종류의 사고였다).
 
+- Q-86 **부여 대상은 사내 도메인 재직자 전원이다 — 명부 칸을 조건으로 두면 새 입사자가 안 보인다** (2026-12-14 확정)
+  12월 입사자가 명부에 추가됐는데 라이선스 화면 어디에도 안 떴다. 「부여 대상」이
+  재직자 명부의 **Claude Ent 칸(L·M열)이 채워진 사람**만 담고 있었기 때문이다.
+  그 칸을 채우는 것은 사람이고, 09:00 한도 동기화는 **이미 API 멤버인 사람**의 칸만
+  채운다 (Q-42). 그래서 **아무도 아직 손대지 않은 사람**은 어느 화면에도 나타나지
+  않는다 — "이 사람 아직 아무것도 없다"를 말해 주는 것이 시스템에 없었다.
+  → 멤버도 대기 초대도 아닌 **그룹사 도메인 재직자 전원**을 담는다
+  (`thesmc` · `socialmc` · `dadecomm` · `3rabbits`).
+  **자회사도 담는다**: Claude Enterprise 조직은 본사 전용이 아니라 그룹사가 함께 쓴다 —
+  `socialmc`·`dadecomm` 이메일이 **이미 사용량에 찍히고 있다**(§9.5의 "명부 밖 14건").
+  처음엔 본사만 담았는데, 그러면 그 사람들에게 좌석을 줄 방법이 화면에 없다.
+  그래도 **아무 도메인이나 받지는 않는다** — 명부에 외부 협력사 이메일이 섞여도
+  사내 좌석을 내주지 않는다. 늘리려면 `LICENSE_GRANT_DOMAINS`에 한 줄 더한다.
+  명부 `소속법인`이 아니라 이메일을 보는 것은, 법인 칸은 사람이 적어 비거나 표기가
+  흔들리지만 **이메일은 계정 식별자라 틀리면 로그인부터 안 되기** 때문이다.
+  **거른 수를 센다**(`outsideDomain`) — 조용히 빠지면 왜 없는지 모른다.
+  목록이 수십 명이 되므로 **잃기 쉬운 것 셋을 지켰다**:
+  ① **왜 비었는지를 행에 적는다.** `보유 구독`이 `없음`이면 아직 아무것도 못 받은
+  사람(찾던 신규 입사자)이고, `Claude Team`이 적혀 있으면 **일부러 Ent를 뗀 사람**일
+  수 있다 (Q-29). 그 사람을 코드가 빼지 않는 이유: 빼는 판정을 코드가 하면 **진짜
+  신규 입사자까지 같이 사라진다.** 목록에 남기고 사람이 고른다.
+  `없음`을 `—`로 쓰지 않는다 — `—`는 "모른다"인데 여기서는 "아직 없다"가 신호다 (§9.8).
+  ② **입사월 내림차순.** 찾는 사람은 보통 가장 최근 입사자다. 이름순이면 매번 전체를
+  훑어야 한다. 입사월 미상은 방향과 무관하게 뒤로 보낸다.
+  ③ **잔여석을 표 위에 적는다.** 빈 좌석이 없으면 초대는 좌석을 사지 않고 **400**이
+  난다 (Q-39). 대기 초대도 좌석을 먹으므로 함께 뺀다 (Q-38). 고른 인원이 잔여석을
+  넘으면 누르기 전에 경고한다 — 숫자가 없으면 그 실패가 **코드 문제처럼 보인다.**
+  계약 좌석수를 못 찾으면 `null`이다. 0으로 접으면 "자리가 없다"가 된다 (§9.8).
+  `seatTotal`·`seatRemaining`은 **선택 칸**이다 — 구버전 백엔드가 살아 있어도
+  그 줄만 비우고 표는 그린다 (Q-71·Q-80과 같은 이유).
+
+  > 이 결정은 Q-61과 같은 모양이다. 거기서도 **입구의 조건 하나가** 행을 통째로
+  > 버리고 있었고, 증상은 "매칭이 안 된다"로 보였다. 조건을 좁힐 때는 **그 조건이
+  > 거짓인 행이 어디에서 드러나는지**를 같이 만들어야 한다.
+
 ## 9. 이어서 할 일 (2026-12-14 종료 시점)
 
 ### 9.0 오늘 (2026-12-14) — 한눈에
@@ -1070,6 +1105,12 @@ TSX를 같이 고쳐야 한다 (§9.6).
 지운다. 열은 **이름으로** 맞춘다 — 위치로 옮기면 두 명부의 열 구성이 달라 한 칸부터
 전부 밀린다. 라이선스 칸만 `해지됨`으로 바꿔 쓰고, 옮기지 못하면 **지우지 않는다.**
 매일 08:30 트리거는 **찾기만** 하고 지우는 것은 사람이 누른다.
+
+**새 입사자가 라이선스 화면에 안 뜨던 것을 고쳤다** (Q-86). 「부여 대상」이 명부의
+Claude Ent 칸이 채워진 사람만 담고 있었는데, 그 칸을 채우는 건 사람이라 **아무도
+아직 손대지 않은 사람은 어느 화면에도 없었다.** 이제 사내 도메인 재직자 전원을 담고,
+왜 비었는지(`보유 구독`)와 잔여석을 함께 보여준다. 자회사 도메인도 담는다 —
+그 사람들도 같은 Claude Enterprise 조직을 쓴다.
 
 **조회 월이 전월에서 끊기던 것을 고쳤다** (Q-82). 12-09에 만든 두 화면이 Q-27을
 똑같이 빠뜨렸다 — Q-78과 같은 모양이라, 이번에는 테스트를 붙였다.
@@ -1134,7 +1175,7 @@ KST로 맞추려다 하루를 잃어 $912가 사라졌던 일이 Q-53에 있다.
 | 9 내보내기        | ✅ CSV · **본부별 시트 내보내기**(Q-81). 인쇄는 `Ctrl+P`                            |
 | 10 임직원 포털    | 🟢 `내 사용량` · **운영 런북**(`docs/07-runbook.md`) 완료. API 문서 ⬜              |
 
-- `npm run verify` 통과: lint · format · typecheck · **테스트 423건(24파일)** · GAS **54개 파일**
+- `npm run verify` 통과: lint · format · typecheck · **테스트 429건(24파일)** · GAS **54개 파일**
 - `src/lib` 커버리지 98% 선 (기준 80%)
 - 초기 번들 **gzip 약 99KB** (JS 96 + CSS 3.7). 화면은 누를 때 받고(1~4KB), recharts도 지연 로딩
 
@@ -1150,7 +1191,7 @@ KST로 맞추려다 하루를 잃어 $912가 사라졌던 일이 Q-53에 있다.
 
 > ⚠️ **GAS는 "붙여넣기 ≠ 배포"다.** 코드를 고칠 때마다 `APP_VERSION`을 올리고 `ping`의
 > version으로 배포본 세대를 확인한다. 이걸 빠뜨려 "비밀번호가 틀렸다"·"서버 응답이
-> 기대한 형태가 아닙니다"로 보이는 증상으로 두 번 돌았다. 현재 코드는 **0.45.0**.
+> 기대한 형태가 아닙니다"로 보이는 증상으로 두 번 돌았다. 현재 코드는 **0.46.0**.
 
 ### 9.3 🙋 다음 작업 — 사용자
 
@@ -1208,7 +1249,7 @@ URL 유무를 로그로 확인할 수 있다.
 
 #### (2) 번들 교체 + 재배포 후 편집기에서
 
-`build-gas/gas-bundle.gs` (**15,840줄 · `APP_VERSION 0.45.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
+`build-gas/gas-bundle.gs` (**15,996줄 · `APP_VERSION 0.46.0`**) 붙여넣고 **재배포**한 뒤 순서대로.
 
 > **맨 먼저 두 가지** (2026-12-07 기준, 순서를 바꾸지 않는다):
 > `debug_upgradeHeaders()` → `debug_rebuildAllRollups()`.
@@ -1513,7 +1554,7 @@ API 연동 6개, 집계 4개, 환율 2개. 전부 **편집기 `debug_*`가 대�
 | `gas/debug-admin-api.gs`       | 🔴 **`debug_verifyAdminApi`** — 멤버·한도 조회가 실제로 되는지. **아무것도 바꾸지 않는다**                                                                                                                                                                                                         |
 | `gas/debug-roster.gs`          | `debug_inspectRoster` (읽기 전용) · 🔴 **`debug_deleteResignedFromActiveRoster`** — 되돌릴 수 없다 · `debug_installRosterDetectTrigger` (매일 08:30 탐지, Q-83) · **`debug_inspectRosterColumns`** (두 명부 열 대조, 읽기 전용, Q-84) · `debug_installRosterDetectTrigger` (매일 08:30 탐지, Q-83) |
 | `gas/debug-limit-sync.gs`      | `debug_previewLimitSync` (쓰지 않음) · `debug_syncLimits` · `debug_installLimitSyncTrigger`                                                                                                                                                                                                        |
-| `gas/debug-license.gs`         | `debug_previewSeatSync` · `debug_syncSeats` · **`debug_installSeatSyncTrigger`** · `debug_inspectResignedLicenses` · 🔴 **`debug_revokeResignedLicenses`**                                                                                                                                         |
+| `gas/debug-license.gs`         | `debug_previewSeatSync` · `debug_syncSeats` · **`debug_installSeatSyncTrigger`** · `debug_inspectResignedLicenses` · 🔴 **`debug_revokeResignedLicenses`** · **`debug_inspectGrantCandidates`** (부여 대상이 어디서 걸러졌는지, 읽기 전용, Q-86)                                                   |
 | `gas/debug-exchange.gs`        | `debug_verifyExchangeApi` `debug_backfillExchangeRates` `debug_installExchangeTrigger` `debug_inspectExchangeRates`                                                                                                                                                                                |
 | `gas/debug-inspect.gs`         | `debug_checkOrgMapping` `debug_inspectOrgMapping` `debug_inspectMembers` `debug_inspectUsage` `debug_inspectApiConfig` **`debug_inspectUsageColumns`**                                                                                                                                             |
 | `gas/debug-analytics.gs`       | **`debug_verifyAnalyticsApi`** — 응답 모양·`product` 값·금액 단위·일자 커버리지를 한 번에 찍는다. **아무것도 바꾸지 않는다** (금액 탐침이 이어서 돈다)                                                                                                                                             |

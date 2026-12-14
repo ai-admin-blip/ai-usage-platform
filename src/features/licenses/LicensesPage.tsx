@@ -36,6 +36,15 @@ export function LicensesPage() {
   const toGrant = useMemo(() => candidates.data?.toGrant ?? [], [candidates.data]);
   const pendingInvites = candidates.data?.pendingInvites ?? [];
 
+  /*
+    `?? null`로 받는 이유: 구버전 백엔드는 이 칸을 보내지 않는다(§9.2). `undefined`와
+    `null`을 한 값으로 접어야 아래 분기가 "모른다" 하나만 다루면 된다. 0으로 접지
+    않는다 — "잔여석을 모른다"와 "자리가 없다"는 다른 말이다 (§9.8).
+  */
+  const seatRemaining = candidates.data?.seatRemaining ?? null;
+  const seatTotal = candidates.data?.seatTotal ?? null;
+  const isSeatShort = seatRemaining !== null && grantSelected.size > seatRemaining;
+
   const toggle = useCallback(
     (setter: (next: ReadonlySet<string>) => void, current: ReadonlySet<string>, email: string) => {
       const next = new Set(current);
@@ -147,7 +156,7 @@ export function LicensesPage() {
 
       <Panel
         title={`부여 대상 ${formatCount(toGrant.length, '명')}`}
-        description="명부에는 좌석이 있는데 조직 멤버가 아닌 사람"
+        description="그룹사 도메인 재직자 중 조직 멤버도 대기 초대도 아닌 사람"
       >
         <DataState
           isLoading={candidates.isLoading}
@@ -157,10 +166,27 @@ export function LicensesPage() {
           onRetry={candidates.reload}
         >
           <>
+            {/*
+              잔여석을 표 위에 둔다 (Q-86). 빈 좌석이 없으면 초대는 좌석을 사지 않고
+              400이 난다 (Q-39). 목록이 수십 명인데 숫자가 없으면 전체 선택이 대부분
+              실패로 끝나고, 그게 코드 문제처럼 보인다.
+            */}
+            {seatRemaining !== null && (
+              <p
+                className={
+                  isSeatShort ? 'licenses__seats licenses__seats--short' : 'licenses__seats'
+                }
+              >
+                초대할 수 있는 좌석 <strong>{formatCount(seatRemaining, '석')}</strong>
+                {seatTotal !== null && ` (계약 ${formatCount(seatTotal, '석')})`}
+                {isSeatShort && ' — 고른 인원이 잔여석보다 많습니다. 넘는 인원은 실패합니다.'}
+              </p>
+            )}
             <LicenseTable
               rows={toGrant}
               selected={grantSelected}
               showLeftAt={false}
+              showGrantInfo
               caption="부여 대상 목록"
               onToggle={(email) => toggle(setGrantSelected, grantSelected, email)}
               onToggleAll={() =>
@@ -182,6 +208,15 @@ export function LicensesPage() {
               <span className="licenses__hint">
                 초대는 <strong>남는 좌석 중 가장 낮은 등급</strong>으로 들어갑니다. 등급을
                 지정하려면 콘솔에서 해야 합니다. 빈 좌석이 없으면 실패합니다.
+              </span>
+              {/*
+                Q-29: Claude Team으로 옮긴 사람은 일부러 Ent를 뗀 것이다. 목록에서 빼지
+                않는 이유는 그 판정을 코드가 하면 진짜 신규 입사자까지 같이 사라지기
+                때문이다 — 대신 표에 적고 여기서 한 번 더 말한다.
+              */}
+              <span className="licenses__hint">
+                <strong>보유 구독</strong>이 적힌 사람은 다른 구독으로 옮겼을 수 있습니다. 비어 있는
+                사람(<strong>없음</strong>)이 아직 아무것도 받지 않은 사람입니다.
               </span>
             </div>
           </>

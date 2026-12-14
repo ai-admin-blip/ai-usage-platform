@@ -13,6 +13,8 @@ type LicenseTableProps = {
   readonly onToggleAll: () => void;
   /** 퇴사일 열을 보일지 (해지 목록에만 있다) */
   readonly showLeftAt: boolean;
+  /** 입사월·보유 구독 열을 보일지 (부여 목록에만 있다) */
+  readonly showGrantInfo?: boolean;
   /** 표 설명 (스크린 리더용) */
   readonly caption: string;
 };
@@ -32,6 +34,7 @@ type LicenseTableProps = {
  * @param props.onToggle 체크 토글
  * @param props.onToggleAll 전체 토글
  * @param props.showLeftAt 퇴사일 열 표시 여부
+ * @param props.showGrantInfo 입사월·보유 구독 열 표시 여부
  * @param props.caption 표 설명
  * @returns 대상 표
  */
@@ -41,6 +44,7 @@ export function LicenseTable({
   onToggle,
   onToggleAll,
   showLeftAt,
+  showGrantInfo = false,
   caption,
 }: LicenseTableProps) {
   const selectableRows = rows.filter((row) => isSelectable(row));
@@ -66,6 +70,8 @@ export function LicenseTable({
           <th scope="col">본부</th>
           <th scope="col">부서</th>
           {showLeftAt && <th scope="col">퇴사일</th>}
+          {showGrantInfo && <th scope="col">입사월</th>}
+          {showGrantInfo && <th scope="col">보유 구독</th>}
         </tr>
       </thead>
       <tbody>
@@ -94,12 +100,34 @@ export function LicenseTable({
               <td>{row.division}</td>
               <td>{row.department}</td>
               {showLeftAt && <td>{row.leftAt === '' ? '—' : (row.leftAt ?? '—')}</td>}
+              {showGrantInfo && <td>{row.joinedAt === '' ? '—' : (row.joinedAt ?? '—')}</td>}
+              {showGrantInfo && <td>{renderSeats(row)}</td>}
             </tr>
           );
         })}
       </tbody>
     </table>
   );
+}
+
+/**
+ * 보유 구독 칸 — **비어 있다는 사실 자체가 신호다** (Q-86).
+ *
+ * 아무 구독도 없으면 `없음`이라고 **적는다.** `—`로 두면 "값을 모른다"로 읽히는데,
+ * 여기서는 "아직 아무것도 안 받았다" = 찾던 신규 입사자라는 뜻이다 (§9.8).
+ * 명부에 Claude Ent 칸이 적혀 있는 사람은 **어긋남**이라 따로 표시한다.
+ * @param row 부여 대상 한 명
+ * @returns 보유 구독 표기
+ */
+function renderSeats(row: LicenseCandidate) {
+  if (row.hasRosterSeat === true) {
+    return <span className="license-table__tag license-table__tag--drift">명부에 좌석 있음</span>;
+  }
+  const seats = row.otherSeats ?? [];
+  if (seats.length === 0) {
+    return <span className="license-table__tag license-table__tag--new">없음</span>;
+  }
+  return seats.join(' · ');
 }
 
 /** API로 해지할 수 없는 역할. 문서상 `DELETE /users/{id}`가 400을 돌려준다. */
