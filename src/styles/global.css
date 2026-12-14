@@ -28,7 +28,7 @@ html {
    * 한때 13px까지 내렸다가 되돌렸다 — 넘치던 원인은 글자가 아니라
    * 표였고(아래 `table` 블록), 글자를 줄이는 것으로는 고쳐지지 않았다.
    */
-  font-size: 81.25%;
+  font-size: 93.75%;
 }
 
 body {
@@ -97,7 +97,7 @@ input[type='checkbox'] {
    * 읽히는 크기가 우선이고, 좀은 화면의 넘침을 이유로 여기까지 줄일 일은 없다.
    */
   html {
-    font-size: 87.5%;
+    font-size: 100%;
   }
 
   .container {
