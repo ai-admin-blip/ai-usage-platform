@@ -35,12 +35,18 @@
   --space-6: 1.5rem;
   --space-8: 2rem;
 
-  /* 타이포 */
+  /*
+   * 타이포 — 전부 `rem`이다. 크기 조절은 여기가 아니라 `global.css`의
+   * 루트 `font-size` 한 군데에서 한다 — 토큰마다 미디어 쿼리를 달면
+   * 같은 규칙이 여섯 군데로 갈라져 한 곳만 고치고 어긋나게 된다.
+   */
   --font-sans: 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif;
+  --font-size-xs: 0.75rem;
   --font-size-sm: 0.8125rem;
   --font-size-base: 0.875rem;
   --font-size-lg: 1.125rem;
   --font-size-xl: 1.375rem;
+  --font-size-2xl: 1.75rem;
 
   /* 모양 */
   --radius-sm: 4px;

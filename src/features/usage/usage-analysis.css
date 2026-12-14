@@ -183,7 +183,7 @@
 
 .usage-table__email {
   display: block;
-  font-size: 0.75rem;
+  font-size: var(--font-size-xs);
   color: var(--color-text-muted);
 }
 
@@ -372,7 +372,7 @@
 */
 @media (max-width: 1023px) {
   .usage-table {
-    font-size: 0.75rem;
+    font-size: var(--font-size-xs);
   }
 
   .usage-table th,
@@ -405,7 +405,7 @@
 /* 비중 기준을 밝히는 한 줄. 표 밖에 두어 가로 스크롤에 끌려가지 않게 한다. */
 .usage-table__legend {
   margin: 8px 0 0;
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   line-height: 1.5;
   color: var(--color-text-muted, #6b7280);
 }

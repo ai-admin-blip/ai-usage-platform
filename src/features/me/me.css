@@ -11,13 +11,13 @@
 
 .me__title {
   margin: 0;
-  font-size: 22px;
+  font-size: var(--font-size-xl);
   font-weight: 700;
 }
 
 .me__subtitle {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: var(--font-size-sm);
   color: var(--color-text-muted);
   word-break: break-all;
 }
@@ -39,7 +39,7 @@
 .me__table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--font-size-sm);
 }
 
 .me__table th,
@@ -50,7 +50,7 @@
 }
 
 .me__table thead th {
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   font-weight: 600;
 }

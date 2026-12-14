@@ -24,7 +24,7 @@
 .stat-tile__value {
   margin: 0;
   /* 히어로 수치는 크게. 비례 숫자(기본)를 쓰고 표에서만 tabular-nums로 맞춘다. */
-  font-size: 1.75rem;
+  font-size: var(--font-size-2xl);
   font-weight: 700;
   line-height: 1.2;
   color: var(--color-text);

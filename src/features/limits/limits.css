@@ -11,13 +11,13 @@
 
 .limits__title {
   margin: 0;
-  font-size: 22px;
+  font-size: var(--font-size-xl);
   font-weight: 700;
 }
 
 .limits__subtitle {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: var(--font-size-sm);
   line-height: 1.6;
   color: var(--color-text-muted);
 }
@@ -29,7 +29,7 @@
   margin: 0 0 14px;
   padding: 0;
   list-style: none;
-  font-size: 13px;
+  font-size: var(--font-size-sm);
   color: var(--color-text-muted);
 }
 
@@ -44,21 +44,21 @@
 
 .limits__note {
   margin: 12px 0 0;
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   line-height: 1.6;
   color: var(--color-text-muted);
 }
 
 .limits__error {
   margin: 0 0 12px;
-  font-size: 13px;
+  font-size: var(--font-size-sm);
   color: var(--color-danger);
 }
 
 .limits__table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--font-size-sm);
 }
 
 .limits__table th,
@@ -69,7 +69,7 @@
 }
 
 .limits__table thead th {
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   font-weight: 600;
 }
@@ -108,7 +108,7 @@
   border-radius: 8px;
   background: var(--color-surface);
   color: var(--color-text);
-  font-size: 14px;
+  font-size: var(--font-size-base);
   cursor: pointer;
 }
 
@@ -132,7 +132,7 @@
 
 .limits__confirm-text {
   margin: 0 0 12px;
-  font-size: 14px;
+  font-size: var(--font-size-base);
   line-height: 1.6;
 }
 
@@ -141,6 +141,6 @@
   .limits__table th,
   .limits__table td {
     padding: 8px 6px;
-    font-size: 12px;
+    font-size: var(--font-size-xs);
   }
 }
