@@ -5,6 +5,33 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
     <title>AI 사용량 관리</title>
+
+    <!--
+      파비콘·썸네일 이미지는 `public/`에 둔다. 파일이 없으면 아이콘만
+      안 보일 뿐 빌드는 깨지지 않는다.
+
+      `%BASE_URL%`를 쓰는 이유: Vite는 번들한 자산에만 base를 붙이고
+      `public/` 자산의 `/…` 경로는 **그대로 둔다.** Pages는
+      `/ai-usage-platform/` 하위로 서빙되므로 그대로 두면 도메인 루트를
+      찾아가 **404**가 된다. 이 토큰은 빌드 시 실제 base로 치환된다.
+    -->
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="%BASE_URL%favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="%BASE_URL%apple-touch-icon.png" />
+
+    <!--
+      og:image만 **절대 URL**인 이유: 슬랙·카카오톡 같은 링크 미리보기 수집기는
+      우리 페이지 밖에서 이미지를 따로 받아 가므로 상대 경로를 풀지 못한다.
+      배포 주소가 바뀌면 이 줄도 같이 바꿔야 한다.
+    -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="AI 사용량 관리" />
+    <meta property="og:description" content="사내 AI 구독의 사용량·비용·한도·라이선스 관리" />
+    <meta
+      property="og:image"
+      content="https://ai-admin-blip.github.io/ai-usage-platform/og-image.png"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
     <div id="root"></div>

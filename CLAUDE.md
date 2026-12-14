@@ -117,7 +117,8 @@ npm run gas:bundle     # gas/*.gs 51개 → build-gas/gas-bundle.gs (편집기�
 │  ├─ 02-data-model.md       # 논리 모델(장래 DB 이전 기준)
 │  ├─ 03-roadmap.md          # 스텝 1~10
 │  ├─ 04-sheet-spec.md       # ★ 시트 실제 구조 (구현 기준)
-│  └─ 05-org-mapping.md      # 본부 자동 매칭 설계
+│  ├─ 05-org-mapping.md      # 본부 자동 매칭 설계
+│  └─ 06-brand-assets.md     # 파비콘·썸네일 규격 (파일은 `public/`)
 ├─ legacy/                   # 기존 GAS 코드(읽기 전용 참고)
 ├─ gas/                      # Apps Script 소스 (clasp 관리)
 │  ├─ main.gs                # doGet/doPost 라우팅만
