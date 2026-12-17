@@ -57,13 +57,21 @@ export function LicenseTable({
       <thead>
         <tr>
           <th scope="col" className="license-table__check">
-            <input
-              type="checkbox"
-              checked={isAllSelected}
-              onChange={onToggleAll}
-              aria-label="전체 선택"
-              disabled={selectableRows.length === 0}
-            />
+            {/*
+              `label`로 감싸는 이유: 터치 대상 44px(§4.8)을 **칸이** 맡고 네모 자체는
+              보통 크기로 둔다. 전에는 `input`에 직접 44px를 걸어(`global.css`)
+              모바일에서 네모가 글자보다 커 보였다 — `label`을 누르면 안의 입력이
+              토글되므로 탭 영역은 그대로다 (Q-87).
+            */}
+            <label className="license-table__hit">
+              <input
+                type="checkbox"
+                checked={isAllSelected}
+                onChange={onToggleAll}
+                aria-label="전체 선택"
+                disabled={selectableRows.length === 0}
+              />
+            </label>
           </th>
           <th scope="col">성명</th>
           <th scope="col">이메일</th>
@@ -80,13 +88,15 @@ export function LicenseTable({
           return (
             <tr key={row.email} className={canSelect ? undefined : 'license-table__row--locked'}>
               <td className="license-table__check">
-                <input
-                  type="checkbox"
-                  checked={selected.has(row.email)}
-                  onChange={() => onToggle(row.email)}
-                  disabled={!canSelect}
-                  aria-label={`${row.name} 선택`}
-                />
+                <label className="license-table__hit">
+                  <input
+                    type="checkbox"
+                    checked={selected.has(row.email)}
+                    onChange={() => onToggle(row.email)}
+                    disabled={!canSelect}
+                    aria-label={`${row.name} 선택`}
+                  />
+                </label>
               </td>
               <th scope="row">
                 {row.name}

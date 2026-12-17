@@ -11,6 +11,10 @@ export type NavItem = {
    *
    * **선택이다.** 이름만으로 뜻이 분명한 메뉴에는 두지 않는다 — 설명이 줄마다 붙으면
    * 그 자체가 배경이 되어 정작 설명이 필요한 메뉴에서도 아무도 안 읽는다.
+   *
+   * 2026-12-17에 `관리` 묶음에서 전부 걷어냈다 (Q-87). 일곱 줄 중 여섯에 설명이
+   * 붙어 있어 **설명이 기본이 되어 버렸고**, 그러면 위 문단이 말하는 효과가 사라진다.
+   * 남은 것은 `내보내기`(두 경로를 나열한다)와 `내 사용량`뿐이다.
    */
   readonly description?: string;
   /** 접근에 필요한 최소 역할 */
@@ -86,41 +90,31 @@ export const NAV_SECTIONS: readonly NavSection[] = [
       {
         id: 'limits',
         label: '한도 관리',
-        description: '1인 한도 증액·감액',
         requiredRole: 'ADMIN',
       },
       {
         id: 'licenses',
         label: '라이선스',
-        description: '좌석 부여·해지',
         requiredRole: 'ADMIN',
       },
       {
         id: 'org-mapping',
         label: '조직 매핑',
-        description: '본부·부서 추가와 삭제',
         requiredRole: 'ADMIN',
       },
       {
         id: 'roster',
         label: '명부 정리',
-        /*
-          설명을 다는 이유: 이름만으로는 무엇을 "정리"하는지 알 수 없고,
-          **되돌릴 수 없는 삭제**가 있는 메뉴라 눌러 보고 알게 하면 안 된다.
-        */
-        description: '퇴사자를 재직자 명부에서 걷어내기',
         requiredRole: 'ADMIN',
       },
       {
         id: 'settings',
         label: '설정',
-        description: '임시 공개 열기·잠그기',
         requiredRole: 'ADMIN',
       },
       {
         id: 'accounts',
         label: '계정 관리',
-        description: '계정 발급·비밀번호 초기화',
         requiredRole: 'ADMIN',
       },
       {

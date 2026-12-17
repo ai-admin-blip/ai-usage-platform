@@ -67,11 +67,33 @@
 .license-table__check {
   width: var(--touch-target-min);
   text-align: center;
+  padding: 0;
 }
 
-.license-table__check input {
+/*
+  탭 영역은 **칸이** 맡는다 (Q-87). `label`을 누르면 안의 입력이 토글되므로
+  44px를 지키면서 네모만 작게 둘 수 있다.
+*/
+.license-table__hit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-target-min);
+  min-height: var(--touch-target-min);
+  cursor: pointer;
+}
+
+/*
+  `global.css`가 모든 체크박스에 44px를 걸어 둬서 **네모 자체가 그 크기로 그려졌다.**
+  `width`/`height`만 적으면 `min-*`이 이겨 안 줄어든다 — 둘 다 풀어야 한다.
+  `usage-filters__checkbox`가 이미 같은 이유로 같은 해제를 하고 있다.
+*/
+.license-table__hit input {
   width: 1.125rem;
   height: 1.125rem;
+  min-width: auto;
+  min-height: auto;
+  margin: 0;
 }
 
 .license-table__email {
