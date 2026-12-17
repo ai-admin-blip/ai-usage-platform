@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { applyRosterCleanup, fetchResignedInActive } from '../../api/roster';
 import { DataState } from '../../components/DataState';
 import { Panel } from '../../components/Panel';
@@ -30,22 +30,83 @@ import './roster.css';
  *
  * **퇴사일이 미래인 사람은 제외한다** — 아직 재직 중이다. 「오늘 하루」로 좁히지
  * 않는 이유: 명부에는 보통 퇴사한 뒤에 적어서, 하루라도 늦으면 영영 안 잡힌다.
+ *
+ * **사람을 골라 지운다** (Q-87). 전부 아니면 아무것도가 아니다 — 한 사람만 급하거나
+ * 한 사람만 미심쩍은 경우가 보통이고, 그때 전체 버튼뿐이면 **아무것도 못 누른다.**
+ * 옮길 곳이 없는 사람은 체크를 막는다: 눌러 놓고 실패를 보는 것보다 처음부터 못
+ * 고르게 하는 편이 낫다 (Q-41). 단 **목록에서 숨기지는 않는다** — 그 사람도 좌석이
+ * 남아 있다.
  * @returns 명부 정리 화면
  */
 export function RosterCleanupPage() {
   const load = useCallback(() => fetchResignedInActive(), []);
   const targets = useAsyncData(load, 'roster-cleanup');
 
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [isConfirming, setIsConfirming] = useState(false);
   const [isApplying, setIsApplying] = useState(false);
   const [report, setReport] = useState<RosterCleanupReport | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const data = targets.data ?? null;
+  const rows = useMemo(() => data?.rows ?? [], [data]);
+  const seatHolders = rows.filter((row) => row.seatKeys.length > 0).length;
+
+  /*
+    구버전 백엔드는 이 칸을 보내지 않는다 (§9.2). 그때는 체크박스를 아예 그리지 않고
+    예전처럼 전부 지운다 — 고른 척하고 전원이 지워지는 것이 가장 나쁘다 (Q-87).
+  */
+  const canSelect = data?.supportsSelection === true;
+
+  /*
+    옮길 곳이 없는 사람은 **고를 수 없다.** 서버도 그 사람은 옮기지도 지우지도
+    않으므로, 고르게 두면 눌러 놓고 실패를 보게 된다 (Q-41과 같은 판단).
+    대신 목록에서 숨기지 않는다 — 그 사람도 좌석이 남아 있다.
+  */
+  const selectableEmails = useMemo(
+    () => rows.filter((row) => row.leftRowNumbers.length > 0).map((row) => row.email),
+    [rows],
+  );
+  const chosen = useMemo(
+    () => (canSelect ? selectableEmails.filter((email) => selected.has(email)) : selectableEmails),
+    [canSelect, selectableEmails, selected],
+  );
+  const isAllSelected = selectableEmails.length > 0 && chosen.length === selectableEmails.length;
+
+  /*
+    확인 창에 적을 이름. 많으면 앞 다섯만 적고 나머지는 수로 접는다 — 전부 늘어놓으면
+    확인 창이 표만큼 길어져 **정작 아래 버튼이 화면 밖으로 밀린다.**
+  */
+  const chosenNames = useMemo(() => {
+    const names = rows.filter((row) => chosen.includes(row.email)).map((row) => row.name);
+    if (names.length <= 5) return names.join(', ');
+    return `${names.slice(0, 5).join(', ')} 외 ${formatCount(names.length - 5, '명')}`;
+  }, [rows, chosen]);
+
+  const toggle = useCallback((email: string) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(email)) next.delete(email);
+      else next.add(email);
+      return next;
+    });
+  }, []);
+
+  const toggleAll = useCallback(() => {
+    setSelected((current) => (current.size > 0 ? new Set() : new Set(selectableEmails)));
+  }, [selectableEmails]);
+
   const apply = useCallback(async (): Promise<void> => {
     setIsApplying(true);
     setError(null);
     try {
-      setReport(await applyRosterCleanup());
+      /*
+        고를 수 없는 백엔드면 **아무것도 보내지 않는다.** 구버전은 `emails`를 모르고
+        전원을 지우는데, 그때 화면이 "선택한 2명"이라고 말해 두면 말과 결과가
+        어긋난다. 보내지 않으면 화면도 「전부」라고 말하고 있으므로 일치한다.
+      */
+      setReport(await applyRosterCleanup(canSelect ? chosen : undefined));
+      setSelected(new Set());
       // 명부가 바뀌면 **과거 달 좌석 요금이 전부** 바뀐다. 다른 메뉴의 캐시를 비운다.
       clearCache();
       // 지운 뒤 다시 조회한다. 화면에 옛 목록이 남으면 이미 지운 사람을 또 지우려 한다.
@@ -56,11 +117,7 @@ export function RosterCleanupPage() {
       setIsApplying(false);
       setIsConfirming(false);
     }
-  }, [targets]);
-
-  const data = targets.data ?? null;
-  const rows = data?.rows ?? [];
-  const seatHolders = rows.filter((row) => row.seatKeys.length > 0).length;
+  }, [targets, chosen, canSelect]);
 
   return (
     <div className="roster">
@@ -137,6 +194,19 @@ export function RosterCleanupPage() {
                 <caption className="visually-hidden">양쪽 명부에 모두 있는 사람</caption>
                 <thead>
                   <tr>
+                    {canSelect && (
+                      <th scope="col" className="roster__check">
+                        <label className="roster__hit">
+                          <input
+                            type="checkbox"
+                            checked={isAllSelected}
+                            onChange={toggleAll}
+                            aria-label="전체 선택"
+                            disabled={selectableEmails.length === 0}
+                          />
+                        </label>
+                      </th>
+                    )}
                     <th scope="col">성명</th>
                     <th scope="col">사내이메일</th>
                     <th scope="col">퇴사일</th>
@@ -149,6 +219,19 @@ export function RosterCleanupPage() {
                 <tbody>
                   {rows.map((row) => (
                     <tr key={row.email}>
+                      {canSelect && (
+                        <td className="roster__check">
+                          <label className="roster__hit">
+                            <input
+                              type="checkbox"
+                              checked={selected.has(row.email)}
+                              onChange={() => toggle(row.email)}
+                              disabled={row.leftRowNumbers.length === 0}
+                              aria-label={`${row.name} 선택`}
+                            />
+                          </label>
+                        </td>
+                      )}
                       <th scope="row">
                         {row.name}
                         {/*
@@ -204,8 +287,20 @@ export function RosterCleanupPage() {
               {isConfirming ? (
                 <div className="roster__confirm" role="alertdialog" aria-label="명부 정리 확인">
                   <p className="roster__confirm-text">
-                    {formatCount(rows.length, '명')}의 한도·라이선스를 퇴사자 명부로 옮긴 뒤, 재직자
-                    명부에서 그 행을 지웁니다. <strong>되돌릴 수 없습니다.</strong> 계속할까요?
+                    {/*
+                      확인 창에 **고른 사람의 이름을 적는다.** 숫자만 적으면 체크를
+                      잘못 눌렀을 때 마지막으로 되돌아볼 자리가 없다 — 되돌릴 수 없는
+                      작업이라 여기가 마지막 관문이다 (§5.4).
+                    */}
+                    {canSelect ? (
+                      <>
+                        <strong>{chosenNames}</strong>
+                      </>
+                    ) : (
+                      formatCount(rows.length, '명')
+                    )}
+                    의 한도·라이선스를 퇴사자 명부로 옮긴 뒤, 재직자 명부에서 그 행을 지웁니다.{' '}
+                    <strong>되돌릴 수 없습니다.</strong> 계속할까요?
                   </p>
                   <div className="roster__buttons">
                     <button
@@ -230,10 +325,24 @@ export function RosterCleanupPage() {
                 <button
                   type="button"
                   className="roster__button roster__button--danger"
+                  disabled={chosen.length === 0}
                   onClick={() => setIsConfirming(true)}
                 >
-                  {formatCount(rows.length, '명')} 옮기고 지우기
+                  {canSelect
+                    ? `선택한 ${formatCount(chosen.length, '명')} 옮기고 지우기`
+                    : `${formatCount(rows.length, '명')} 옮기고 지우기`}
                 </button>
+              )}
+
+              {/*
+                고를 수 없는 백엔드라는 것을 **적는다.** 체크박스만 안 보이면
+                기능이 고장난 줄 알고, 모른 채 누르면 전원이 지워진다.
+              */}
+              {!canSelect && (
+                <p className="roster__note roster__warn">
+                  이 버튼은 <strong>위 목록 전원</strong>을 지웁니다. 사람을 골라 지우려면 GAS를
+                  재배포해주세요.
+                </p>
               )}
             </>
           )}

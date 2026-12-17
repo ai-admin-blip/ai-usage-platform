@@ -26,9 +26,15 @@ export async function fetchResignedInActive(): Promise<ResignedInActive> {
  *
  * `confirm: true`를 보내야 지운다 — 서버도 없으면 대상만 돌려준다 (§5.4).
  * 지운 내역은 **지우기 전에** 감사 로그에 남는다.
+ *
+ * ⚠️ `emails`는 서버가 `supportsSelection`을 보낼 때만 넘긴다 (Q-87). 구버전
+ * 백엔드는 이 칸을 **모르고 전원을 지우므로**, 모르면 아예 보내지 않고 화면도
+ * 「전부 지우기」로 말한다 — 화면이 말한 것과 서버가 한 일이 달라지면 안 된다.
+ * @param emails 지울 사람의 사내이메일. 생략하면 **대상 전원**
  * @returns 지운 결과
  * @throws {GasRequestError} 권한 부족·기록 실패 등
  */
-export async function applyRosterCleanup(): Promise<RosterCleanupReport> {
-  return callGas('cleanupActiveRoster', { confirm: true }, rosterCleanupReportSchema);
+export async function applyRosterCleanup(emails?: readonly string[]): Promise<RosterCleanupReport> {
+  const payload = emails === undefined ? { confirm: true } : { confirm: true, emails: [...emails] };
+  return callGas('cleanupActiveRoster', payload, rosterCleanupReportSchema);
 }

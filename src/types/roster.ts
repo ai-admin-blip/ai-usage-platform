@@ -56,6 +56,16 @@ export const resignedInActiveSchema = z.object({
    * 날짜를 읽지 못한 사람은 제외하지 않는다 — 빈 칸이 사람을 조용히 숨기면 안 된다.
    */
   futureCount: z.number(),
+  /**
+   * 서버가 **고른 사람만** 지울 수 있는지 (Q-87).
+   *
+   * **선택 칸이다.** GAS는 "붙여넣기 ≠ 배포"라(§9.2) 구버전이 살아 있을 수 있는데,
+   * 구버전은 `emails`를 모르고 **전원을 지운다** — 되돌릴 수 없는 작업에서 가장
+   * 나쁜 실패다. 그래서 화면은 이 칸이 `true`일 때만 체크박스를 그리고, 없으면
+   * 전부 지우는 예전 버튼으로 돌아간다. 필수로 두면 스키마가 통째로 실패해
+   * **화면이 아예 안 뜬다** (Q-71).
+   */
+  supportsSelection: z.boolean().optional(),
 });
 
 /** 명부 정리 대상. */
@@ -98,6 +108,8 @@ export const rosterCleanupReportSchema = z.object({
    * 조용히 버리지 않는다 — 버리면 한도 값이 어디로 갔는지 모른 채 사라진다.
    */
   unmatchedCells: z.array(unmatchedCellSchema).optional(),
+  /** 실제로 대상이 된 인원. 화면이 고른 수와 맞춰 본다 */
+  selectedCount: z.number().optional(),
 });
 
 /** 명부 정리 결과. */

@@ -150,3 +150,36 @@
   line-height: 1.6;
   color: var(--color-text-muted);
 }
+
+/*
+  체크박스 열 (Q-87). 탭 영역 44px는 **칸이** 맡고 네모는 보통 크기로 둔다 —
+  `global.css`가 모든 체크박스에 44px를 걸어 둬서 풀어 줘야 한다 (`min-*`이 이긴다).
+*/
+.roster__check {
+  width: var(--touch-target-min);
+  padding: 0;
+  text-align: center;
+}
+
+.roster__hit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-target-min);
+  min-height: var(--touch-target-min);
+  cursor: pointer;
+}
+
+.roster__hit input {
+  width: 1.125rem;
+  height: 1.125rem;
+  min-width: auto;
+  min-height: auto;
+  margin: 0;
+}
+
+/* 옮길 곳이 없어 고를 수 없는 행. 흐리게 두되 **숨기지 않는다** — 좌석은 남아 있다. */
+.roster__hit input:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}

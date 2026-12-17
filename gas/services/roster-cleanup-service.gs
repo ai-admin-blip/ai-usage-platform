@@ -109,6 +109,15 @@ function svc_findResignedInActive() {
       이유가 화면에 없으면 기능이 고장난 줄 안다.
     */
     futureCount: futureCount,
+    /*
+      화면이 **사람을 골라** 지울 수 있는 백엔드인지 알리는 표시 (Q-87).
+
+      GAS는 "붙여넣기 ≠ 배포"라(§9.2) 구버전이 살아 있을 수 있다. 화면이 고른
+      이메일을 보내도 구버전은 그 칸을 **모르고 전원을 지운다** — 되돌릴 수 없는
+      작업에서 가장 나쁜 실패다. 그래서 화면은 이 표시가 있을 때만 체크박스를
+      그리고, 없으면 전부 지우는 예전 버튼으로 돌아간다.
+    */
+    supportsSelection: true,
   };
 }
 
@@ -212,11 +221,14 @@ function trigger_detectResignedInActive() {
  *
  * **지운 행을 감사 로그에 먼저 남기고 지운다.** 순서를 바꾸면 지우는 데 성공하고 로그에
  * 실패했을 때 무엇을 지웠는지 아무 데도 남지 않는다.
- * @param {{confirm: boolean}} payload `confirm: true`여야 실행한다
+ * `payload.emails`를 주면 **그 사람만** 지운다 (Q-87). 생략하면 전부다 —
+ * 편집기 진입점은 인자를 넘기지 못하기 때문이다 (§9.8). 빈 배열은 "전부"가 아니라
+ * "하나도 고르지 않았다"로 본다.
+ * @param {{confirm: boolean, emails: string[]}} payload `confirm: true`여야 실행한다
  * @param {Object} [session] 행위자 정보 (`{email}`)
  * @param {string} [requestId] 요청 ID (감사 로그 상관관계용)
  * @returns {{deletedRows: number, people: Object[], skipped: boolean}} 처리 결과
- * @throws {Error} `confirm`이 없는 경우
+ * @throws {Error} `emails`가 배열이 아닌 경우
  */
 function svc_removeResignedFromActive(payload, session, requestId) {
   var found = svc_findResignedInActive();
@@ -226,7 +238,36 @@ function svc_removeResignedFromActive(payload, session, requestId) {
     return { deletedRows: 0, people: found.rows, skipped: true };
   }
 
-  if (found.rows.length === 0) {
+  /*
+    고른 사람만 지운다 (Q-87). `emails`가 없으면 **전부**다 — 편집기에서 부르는
+    `debug_deleteResignedFromActiveRoster()`가 인자를 넘기지 못하기 때문이다(§9.8).
+    빈 배열은 "전부"가 아니라 **"하나도 고르지 않았다"**로 본다. 둘을 같게 두면
+    화면에서 체크를 모두 푼 상태로 눌렀을 때 전원이 지워진다.
+  */
+  var rows = found.rows;
+  if (payload.emails !== undefined) {
+    if (!(payload.emails instanceof Array)) {
+      throw new Error('emails는 배열이어야 합니다.');
+    }
+    var wanted = {};
+    for (var w = 0; w < payload.emails.length; w++) {
+      wanted[lib_normalizeEmail(payload.emails[w])] = true;
+    }
+    rows = [];
+    for (var f = 0; f < found.rows.length; f++) {
+      if (wanted[found.rows[f].email]) rows.push(found.rows[f]);
+    }
+    /*
+      고른 이메일 중 **대상에 없는 것**은 조용히 버린다. 화면을 열어 둔 사이에
+      누가 먼저 지웠거나 퇴사일이 바뀐 경우라, 막아도 사람이 할 일이 없다.
+      반대로 **하나도 안 남으면** 멈춘다 — 전부 지워지는 것보다 낫다.
+    */
+    if (rows.length === 0) {
+      return { deletedRows: 0, people: [], skipped: false, selectedCount: 0 };
+    }
+  }
+
+  if (rows.length === 0) {
     return { deletedRows: 0, people: [], skipped: false };
   }
 
@@ -238,15 +279,15 @@ function svc_removeResignedFromActive(payload, session, requestId) {
     옮기기가 실패해도 **지우지 않는다**: 옮기지 못한 값을 지우는 것은
     "일부만 성공"이 아니라 그냥 데이터 유실이다 (Q-55와 같은 판단).
   */
-  var moved = svc_moveMemberBlocksToLeft_(found.rows);
+  var moved = svc_moveMemberBlocksToLeft_(rows);
 
   var rowNumbers = [];
-  for (var i = 0; i < found.rows.length; i++) {
+  for (var i = 0; i < rows.length; i++) {
     // 옮기지 못한 사람은 **지우지 않는다.** 왜 남았는지는 결과에 담겨 화면이 말한다.
-    if (moved.failedEmails[found.rows[i].email]) continue;
+    if (moved.failedEmails[rows[i].email]) continue;
 
-    for (var r = 0; r < found.rows[i].activeRowNumbers.length; r++) {
-      rowNumbers.push(found.rows[i].activeRowNumbers[r]);
+    for (var r = 0; r < rows[i].activeRowNumbers.length; r++) {
+      rowNumbers.push(rows[i].activeRowNumbers[r]);
     }
 
     // 사람마다 한 줄씩 남긴다. 무엇을 지웠는지가 **지우기 전에** 기록돼야 한다.
@@ -254,11 +295,11 @@ function svc_removeResignedFromActive(payload, session, requestId) {
       {
         actor: actor,
         action: ROSTER_CLEANUP_ACTION,
-        targetEmail: found.rows[i].email,
-        before: '재직자 명부 ' + found.rows[i].activeRowNumbers.join(',') + '행',
+        targetEmail: rows[i].email,
+        before: '재직자 명부 ' + rows[i].activeRowNumbers.join(',') + '행',
         after:
           '삭제 (퇴사자 명부에 존재) · 구독 블록 ' +
-          (moved.cellsByEmail[found.rows[i].email] || 0) +
+          (moved.cellsByEmail[rows[i].email] || 0) +
           '칸 이동',
         result: '성공',
       },
@@ -269,7 +310,9 @@ function svc_removeResignedFromActive(payload, session, requestId) {
   var deleted = repo_deleteActiveMemberRows(rowNumbers);
   return {
     deletedRows: deleted.deleted,
-    people: found.rows,
+    people: rows,
+    // 화면이 고른 수와 실제 지운 수를 맞춰 볼 수 있게 함께 돌려준다.
+    selectedCount: rows.length,
     skipped: false,
     movedCells: moved.writtenCells,
     movedRows: moved.writtenRows,

@@ -14,6 +14,8 @@ const TARGETS: ResignedInActive = {
   nameMismatchCount: 1,
   // 퇴사일이 아직 오지 않아 제외된 사람. 아직 재직 중이다.
   futureCount: 1,
+  // 지금 서버는 사람을 골라 지울 수 있다 (Q-87).
+  supportsSelection: true,
   rows: [
     {
       email: 'gone@thesmc.co.kr',
@@ -74,7 +76,8 @@ describe('RosterCleanupPage', () => {
     const user = userEvent.setup();
     renderWithProviders(<RosterCleanupPage />);
 
-    await user.click(await screen.findByRole('button', { name: /옮기고 지우기/ }));
+    await user.click(await screen.findByRole('checkbox', { name: '홍길동 선택' }));
+    await user.click(screen.getByRole('button', { name: /옮기고 지우기/ }));
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
     expect(applyRosterCleanup).not.toHaveBeenCalled();
 
@@ -86,7 +89,8 @@ describe('RosterCleanupPage', () => {
     const user = userEvent.setup();
     renderWithProviders(<RosterCleanupPage />);
 
-    await user.click(await screen.findByRole('button', { name: /옮기고 지우기/ }));
+    await user.click(await screen.findByRole('checkbox', { name: '홍길동 선택' }));
+    await user.click(screen.getByRole('button', { name: /옮기고 지우기/ }));
     await user.click(screen.getByRole('button', { name: '옮기고 지운다' }));
 
     await waitFor(() => {
@@ -102,7 +106,8 @@ describe('RosterCleanupPage', () => {
     const user = userEvent.setup();
     renderWithProviders(<RosterCleanupPage />);
 
-    await user.click(await screen.findByRole('button', { name: /옮기고 지우기/ }));
+    await user.click(await screen.findByRole('checkbox', { name: '홍길동 선택' }));
+    await user.click(screen.getByRole('button', { name: /옮기고 지우기/ }));
     await user.click(screen.getByRole('button', { name: '옮기고 지운다' }));
 
     await waitFor(() => {
@@ -146,7 +151,8 @@ describe('RosterCleanupPage', () => {
     const user = userEvent.setup();
     renderWithProviders(<RosterCleanupPage />);
 
-    await user.click(await screen.findByRole('button', { name: /옮기고 지우기/ }));
+    await user.click(await screen.findByRole('checkbox', { name: '홍길동 선택' }));
+    await user.click(screen.getByRole('button', { name: /옮기고 지우기/ }));
     await user.click(screen.getByRole('button', { name: '옮기고 지운다' }));
 
     // 조용히 버리면 한도 값이 어디로 갔는지 모른 채 사라진다.
@@ -158,5 +164,86 @@ describe('RosterCleanupPage', () => {
     renderWithProviders(<RosterCleanupPage />);
     // 자동으로 지워지는 줄 알면 이 화면을 안 열고, 안 열면 요금이 계속 쌓인다.
     expect(await screen.findByText(/직접 눌러야 합니다/)).toBeInTheDocument();
+  });
+});
+
+describe('RosterCleanupPage — 선택 (Q-87)', () => {
+  beforeEach(() => {
+    vi.mocked(fetchResignedInActive).mockResolvedValue(TARGETS);
+    vi.mocked(applyRosterCleanup).mockResolvedValue({
+      deletedRows: 1,
+      people: TARGETS.rows,
+      skipped: false,
+      movedCells: 12,
+      movedRows: 1,
+      selectedCount: 1,
+    });
+  });
+
+  it('아무도 고르지 않으면 지울 수 없다', async () => {
+    renderWithProviders(<RosterCleanupPage />);
+
+    // 전부 아니면 아무것도가 아니다 — 고른 사람만 지운다.
+    expect(await screen.findByRole('button', { name: /옮기고 지우기/ })).toBeDisabled();
+  });
+
+  it('고른 사람만 서버로 보낸다', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<RosterCleanupPage />);
+
+    await user.click(await screen.findByRole('checkbox', { name: '홍길동 선택' }));
+    await user.click(screen.getByRole('button', { name: /옮기고 지우기/ }));
+    await user.click(screen.getByRole('button', { name: '옮기고 지운다' }));
+
+    await waitFor(() => {
+      expect(applyRosterCleanup).toHaveBeenCalledWith(['gone@thesmc.co.kr']);
+    });
+  });
+
+  it('확인 창에 고른 사람의 이름을 적는다', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<RosterCleanupPage />);
+
+    await user.click(await screen.findByRole('checkbox', { name: '홍길동 선택' }));
+    await user.click(screen.getByRole('button', { name: /옮기고 지우기/ }));
+
+    // 숫자만 적으면 체크를 잘못 눌렀을 때 되돌아볼 자리가 없다 (§5.4).
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('홍길동');
+  });
+
+  it('옮길 곳이 없는 사람은 고를 수 없다', async () => {
+    renderWithProviders(<RosterCleanupPage />);
+
+    // 서버도 지우지 않으므로 눌러 놓고 실패를 보게 하지 않는다 (Q-41).
+    expect(await screen.findByRole('checkbox', { name: '김주연B 선택' })).toBeDisabled();
+  });
+
+  it('구버전 백엔드면 체크박스를 숨기고 전원이 지워진다고 적는다', async () => {
+    vi.mocked(fetchResignedInActive).mockResolvedValue({
+      ...TARGETS,
+      supportsSelection: undefined,
+    });
+    renderWithProviders(<RosterCleanupPage />);
+
+    // 고른 척하고 전원이 지워지는 것이 가장 나쁘다 — 말과 결과를 맞춘다.
+    expect(await screen.findByText(/위 목록 전원/)).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: '홍길동 선택' })).not.toBeInTheDocument();
+  });
+
+  it('구버전 백엔드에는 고른 목록을 보내지 않는다', async () => {
+    vi.mocked(fetchResignedInActive).mockResolvedValue({
+      ...TARGETS,
+      supportsSelection: undefined,
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<RosterCleanupPage />);
+
+    await user.click(await screen.findByRole('button', { name: /옮기고 지우기/ }));
+    await user.click(screen.getByRole('button', { name: '옮기고 지운다' }));
+
+    // 구버전은 `emails`를 모르고 전원을 지운다. 보내면 말과 결과가 어긋난다.
+    await waitFor(() => {
+      expect(applyRosterCleanup).toHaveBeenCalledWith(undefined);
+    });
   });
 });
