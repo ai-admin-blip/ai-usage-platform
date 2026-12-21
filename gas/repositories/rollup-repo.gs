@@ -106,25 +106,11 @@ function repo_readMonthlyRollup(filter) {
  * @returns {Object[]} 개인 집계 행 배열
  */
 function repo_readPersonRollup(filter) {
-  var conditions = filter || {};
-
-  /*
-    **개인 집계는 언제나 한 달치만 쓴다** — 호출처가 전부 월을 건다(`usageSummary`,
-    `drilldown`의 당월·전월, `myUsage`). 그래서 탭을 통째로 가져오지 않고 그 달의
-    행만 읽는다 (`io_readMonthBlock`). 달마다 500행 가까이 쌓이는 탭이라 이 차이가
-    **시간이 갈수록 커진다.**
-
-    `_집계_월별`에는 같은 것을 하지 않는다: `spendTrend`가 **월 없이 전체**를 읽으므로
-    (12개월 추이), 한 화면 안에서 월 블록과 전체를 **둘 다** 읽게 돼 오히려 느려진다.
-  */
-  var values = io_readMonthBlock(
-    SHEET_NAMES.ROLLUP_PERSON,
-    ROLLUP_PERSON_HEADERS.MONTH,
-    conditions.month,
-  );
+  var values = io_readAll(SHEET_NAMES.ROLLUP_PERSON);
   if (values.length < 2) return [];
 
   var index = io_buildHeaderIndex(values[0]);
+  var conditions = filter || {};
   var rows = [];
 
   for (var i = 1; i < values.length; i++) {

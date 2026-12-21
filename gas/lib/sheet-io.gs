@@ -27,70 +27,6 @@ function io_readAll(sheetName) {
 }
 
 /**
- * 월 범위 캐시 키의 구분자. 탭 이름에 나올 수 없는 문자를 쓴다.
- */
-var IO_MONTH_KEY_SEPARATOR = '\u0000';
-
-/**
- * 집계 탭에서 **그 달의 행만** 읽는다. 헤더 행은 항상 맨 앞에 붙여 돌려준다.
- *
- * 왜 필요한가 (2026-12-21 실측): `io_readAll`은 `getDataRange()`로 탭을 **통째로**
- * 가져온다. `_집계_개인월별`은 달마다 500행 가까이 쌓이는데 조회는 **언제나 한 달치만**
- * 쓴다 — 나머지는 가져와서 버린다. 달이 쌓일수록 그 낭비가 커진다.
- *
- * 어떻게: 월 열 **한 줄만** 먼저 읽어 그 달이 어디서 어디까지인지 찾고, 그 구간만
- * 다시 읽는다. 행이 연속이 아니어도 **맞다** — 구간이 넓어질 뿐이고 호출처가 어차피
- * 한 번 더 거른다.
- *
- * ⚠️ **부분 결과를 탭 이름 키로 캐시하지 않는다.** 그렇게 하면 같은 실행에서 전체가
- * 필요한 조회(`spendTrend`)가 **한 달치만 받고도 모른다.** 달을 섞은 키에 따로 담고,
- * `io_forgetCache`가 그 조각들까지 함께 버린다.
- * @param {string} sheetName 탭 이름
- * @param {string} monthHeader 월 열의 헤더 이름
- * @param {string} [month] `YYYY-MM`. 비면 탭을 통째로 읽는다
- * @returns {Array<Array<*>>} 헤더 행 + 그 달의 행들
- * @throws {Error} 탭이 존재하지 않는 경우
- */
-function io_readMonthBlock(sheetName, monthHeader, month) {
-  if (!month) return io_readAll(sheetName);
-  // 이 실행이 이미 통째로 읽어 뒀으면 그걸 쓴다 — 또 읽는 쪽이 비싸다.
-  if (IO_READ_CACHE[sheetName] !== undefined) return IO_READ_CACHE[sheetName];
-
-  var cacheKey = sheetName + IO_MONTH_KEY_SEPARATOR + month;
-  if (IO_READ_CACHE[cacheKey] !== undefined) return IO_READ_CACHE[cacheKey];
-
-  var sheet = ss_getSheet(sheetName);
-  var lastRow = sheet.getLastRow();
-  var lastColumn = sheet.getLastColumn();
-  if (lastRow < 2 || lastColumn === 0) return io_readAll(sheetName);
-
-  var header = sheet.getRange(1, 1, 1, lastColumn).getValues()[0];
-  var monthColumn = io_buildHeaderIndex(header)[monthHeader];
-  /*
-    헤더를 못 찾으면 **평소대로 통째로 읽는다.** 여기서 빈 값을 돌려주면 헤더 오타
-    하나가 그 탭의 금액을 통째로 지우고, 화면은 줄어든 총액을 사실로 믿는다 (Q-48).
-    느려질지언정 틀리지는 않는 쪽으로 넘어진다.
-  */
-  if (monthColumn === undefined) return io_readAll(sheetName);
-
-  var monthCells = sheet.getRange(2, monthColumn + 1, lastRow - 1, 1).getValues();
-  var first = -1;
-  var last = -1;
-  for (var i = 0; i < monthCells.length; i++) {
-    if ((lib_normalizeMonth(monthCells[i][0]) || '') !== month) continue;
-    if (first === -1) first = i;
-    last = i;
-  }
-
-  var block =
-    first === -1
-      ? [header]
-      : [header].concat(sheet.getRange(2 + first, 1, last - first + 1, lastColumn).getValues());
-  IO_READ_CACHE[cacheKey] = block;
-  return block;
-}
-
-/**
  * **이번 실행 안에서만** 사는 읽기 캐시.
  *
  * 왜 필요한가: 한 요청이 같은 탭을 여러 번 읽는다. `usageSummary` 하나가
@@ -116,16 +52,6 @@ function io_forgetCache(sheetName) {
     return;
   }
   delete IO_READ_CACHE[sheetName];
-
-  /*
-    월 범위로 읽어 둔 조각들도 함께 버린다 (`io_readMonthBlock`). 안 버리면 쓰기 뒤에
-    **그 달만 옛 값**이 돌아오는데, 탭 전체가 낡는 것보다 찾기 어려운 어긋남이 된다.
-  */
-  var prefix = sheetName + IO_MONTH_KEY_SEPARATOR;
-  var keys = Object.keys(IO_READ_CACHE);
-  for (var i = 0; i < keys.length; i++) {
-    if (keys[i].indexOf(prefix) === 0) delete IO_READ_CACHE[keys[i]];
-  }
 }
 
 /**
