@@ -82,13 +82,36 @@ function lib_parseLicenseState(raw) {
 }
 
 /**
+ * KST(UTC+9)의 오프셋(밀리초).
+ *
+ * 고정값을 쓸 수 있는 이유: 한국은 **서머타임을 쓰지 않는다**(1988년이 마지막).
+ * 그래서 `Asia/Seoul`은 어느 날짜에서도 정확히 UTC+9이고, 오프셋을 더한 뒤
+ * UTC 게터로 읽는 것이 시간대 변환과 **값이 같다.**
+ */
+var KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+/**
  * 월 표기를 `YYYY-MM`으로 정규화한다.
  * @param {*} raw 시트에서 읽은 원본 값
  * @returns {string|null} `YYYY-MM` 또는 null
  */
 function lib_normalizeMonth(raw) {
   if (raw instanceof Date && !isNaN(raw.getTime())) {
-    return Utilities.formatDate(raw, 'Asia/Seoul', 'yyyy-MM');
+    /*
+      전에는 `Utilities.formatDate(raw, 'Asia/Seoul', 'yyyy-MM')`이었다. 값은 같지만
+      그것은 **Apps Script 서비스 호출**이라 순수 JS보다 비교할 수 없이 비싸다.
+
+      이 함수는 집계 탭을 읽는 **모든 행에서** 불린다. 조회 하나가 수천 행을 훑고
+      대시보드 한 화면이 조회를 여섯 번 하므로, 호출이 수만 번이 된다 —
+      2026-12-21 실측에서 대시보드 한 화면이 **34초**였고 그중 거의 전부가 여기였다.
+      (`ping`은 1.8초였다. 시트를 읽지 않으면 그게 바닥이다.)
+
+      ⚠️ 시간대를 손으로 다루는 자리다. Q-53에서 KST를 맞추려다 **하루를 잃은** 적이
+      있으므로 등가를 분명히 해 둔다: KST는 서머타임이 없어 **항상 UTC+9**이고,
+      `+9시간` 뒤 UTC 게터로 읽은 연·월은 `Asia/Seoul`로 포맷한 연·월과 같다.
+    */
+    var kst = new Date(raw.getTime() + KST_OFFSET_MS);
+    return kst.getUTCFullYear() + '-' + lib_pad2(kst.getUTCMonth() + 1);
   }
 
   var matched = /(\d{4})\s*[.\-/]\s*(\d{1,2})/.exec(
