@@ -47,6 +47,13 @@ var IO_READ_CACHE = {};
  * @returns {void}
  */
 function io_forgetCache(sheetName) {
+  /*
+    **조회 응답 캐시도 여기서 함께 버린다** (`cache_invalidateQueries`).
+    이 함수는 시트에 쓰는 함수들만 부른다(§9.8). 무효화를 따로 두면 새 쓰기 경로를
+    만들 때 반드시 한쪽을 빼뜨린다 — 그러면 화면이 **옛 숫자를 맞다고 보여준다** (Q-67).
+  */
+  cache_invalidateQueries();
+
   if (sheetName === undefined) {
     IO_READ_CACHE = {};
     return;

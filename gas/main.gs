@@ -21,7 +21,7 @@
  * 편집기로 만든 계정이 웹앱에서는 "비밀번호 불일치"로 거부되는 일이 있었다.
  * `ping`의 version을 보고 배포본 세대를 확인할 수 있어야 한다.
  */
-var APP_VERSION = '0.50.0';
+var APP_VERSION = '0.51.0';
 
 /**
  * 인증이 필요 없는 action.
@@ -56,10 +56,15 @@ function doPost(e) {
     }
 
     var session = authorize_(route, request.token);
-    var data = route.handler(request.payload || {}, {
-      session: session,
-      token: request.token,
-      requestId: requestId,
+    var payload = request.payload || {};
+    // 권한을 **먼저** 본 뒤에 캐시를 본다. 순서를 바꾸면 통과하지 못할 요청이
+    // 캐시에서 답을 받아 간다 (§5.3).
+    var data = cache_aroundQuery_(request.action, route, payload, function () {
+      return route.handler(payload, {
+        session: session,
+        token: request.token,
+        requestId: requestId,
+      });
     });
     return jsonOk_(data);
   } catch (error) {
@@ -316,6 +321,12 @@ var ROUTES = {
   // ── 집계·조회 (스텝 6) ────────────────────────────────────────
   /** 대시보드 상단 KPI 요약. 실청구 금액이 포함되므로 관리자 전용이다 (Q-9). */
   usageSummary: {
+    /*
+      **전사 공통 조회라 응답을 담는다** (Q-94). 사람마다 다른 값이 아니고
+      쓰기가 없다. 시트에 쓰면 `io_forgetCache`가 바로 무효화하고, 그걸 놓쳐도
+      10분이면 만료된다. `myUsage`처럼 세션을 보는 조회에는 **적지 않는다.**
+    */
+    cacheable: true,
     // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
     batchable: true,
     // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
@@ -327,6 +338,12 @@ var ROUTES = {
 
   /** 본부별 사용액. */
   spendByDivision: {
+    /*
+      **전사 공통 조회라 응답을 담는다** (Q-94). 사람마다 다른 값이 아니고
+      쓰기가 없다. 시트에 쓰면 `io_forgetCache`가 바로 무효화하고, 그걸 놓쳐도
+      10분이면 만료된다. `myUsage`처럼 세션을 보는 조회에는 **적지 않는다.**
+    */
+    cacheable: true,
     // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
     batchable: true,
     // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
@@ -338,6 +355,12 @@ var ROUTES = {
 
   /** 구독별 사용액. 등급 미해결분은 그룹 키로 담긴다. */
   spendBySubscription: {
+    /*
+      **전사 공통 조회라 응답을 담는다** (Q-94). 사람마다 다른 값이 아니고
+      쓰기가 없다. 시트에 쓰면 `io_forgetCache`가 바로 무효화하고, 그걸 놓쳐도
+      10분이면 만료된다. `myUsage`처럼 세션을 보는 조회에는 **적지 않는다.**
+    */
+    cacheable: true,
     // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
     batchable: true,
     // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
@@ -349,6 +372,12 @@ var ROUTES = {
 
   /** 모델별 사용액. */
   spendByModel: {
+    /*
+      **전사 공통 조회라 응답을 담는다** (Q-94). 사람마다 다른 값이 아니고
+      쓰기가 없다. 시트에 쓰면 `io_forgetCache`가 바로 무효화하고, 그걸 놓쳐도
+      10분이면 만료된다. `myUsage`처럼 세션을 보는 조회에는 **적지 않는다.**
+    */
+    cacheable: true,
     // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
     batchable: true,
     // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
@@ -360,6 +389,12 @@ var ROUTES = {
 
   /** 제품별 사용액. */
   spendByProduct: {
+    /*
+      **전사 공통 조회라 응답을 담는다** (Q-94). 사람마다 다른 값이 아니고
+      쓰기가 없다. 시트에 쓰면 `io_forgetCache`가 바로 무효화하고, 그걸 놓쳐도
+      10분이면 만료된다. `myUsage`처럼 세션을 보는 조회에는 **적지 않는다.**
+    */
+    cacheable: true,
     // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
     batchable: true,
     // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
@@ -377,6 +412,12 @@ var ROUTES = {
    * 임직원 화면에서 토글만 동작하지 않는다.
    */
   exchangeRate: {
+    /*
+      **전사 공통 조회라 응답을 담는다** (Q-94). 사람마다 다른 값이 아니고
+      쓰기가 없다. 시트에 쓰면 `io_forgetCache`가 바로 무효화하고, 그걸 놓쳐도
+      10분이면 만료된다. `myUsage`처럼 세션을 보는 조회에는 **적지 않는다.**
+    */
+    cacheable: true,
     // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
     batchable: true,
     access: ROLES.EMPLOYEE,
@@ -403,6 +444,12 @@ var ROUTES = {
 
   /** 월별 추이. */
   spendTrend: {
+    /*
+      **전사 공통 조회라 응답을 담는다** (Q-94). 사람마다 다른 값이 아니고
+      쓰기가 없다. 시트에 쓰면 `io_forgetCache`가 바로 무효화하고, 그걸 놓쳐도
+      10분이면 만료된다. `myUsage`처럼 세션을 보는 조회에는 **적지 않는다.**
+    */
+    cacheable: true,
     // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
     batchable: true,
     // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.
@@ -459,6 +506,12 @@ var ROUTES = {
 
   /** 본부 → 부서 → 개인 드릴다운. */
   drilldown: {
+    /*
+      **전사 공통 조회라 응답을 담는다** (Q-94). 사람마다 다른 값이 아니고
+      쓰기가 없다. 시트에 쓰면 `io_forgetCache`가 바로 무효화하고, 그걸 놓쳐도
+      10분이면 만료된다. `myUsage`처럼 세션을 보는 조회에는 **적지 않는다.**
+    */
+    cacheable: true,
     // 한 번의 실행으로 **묶어 부를 수 있는** 조회다 (`batch`). 쓰기는 묶지 않는다.
     batchable: true,
     // 임시 공개(설정 화면)가 열려 있을 때 로그인 없이도 읽힐 수 있다. 쓰기는 없다.

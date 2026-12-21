@@ -77,10 +77,13 @@ function svc_runBatchItem_(request, context) {
       관리자 조회를 여기 실어 보내는 우회로가 된다 (CLAUDE.md §5.3).
     */
     var session = authorize_(route, context.token);
-    var data = route.handler(request.payload || {}, {
-      session: session,
-      token: context.token,
-      requestId: context.requestId,
+    var payload = request.payload || {};
+    var data = cache_aroundQuery_(action, route, payload, function () {
+      return route.handler(payload, {
+        session: session,
+        token: context.token,
+        requestId: context.requestId,
+      });
     });
 
     return { action: action, ok: true, data: data, error: null };
