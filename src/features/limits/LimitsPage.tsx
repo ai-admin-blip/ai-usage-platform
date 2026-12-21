@@ -132,27 +132,47 @@ export function LimitsPage() {
                 </p>
               )}
 
-              <table className="limits__table">
+              <table role="table" className="data-table limits__table">
                 <caption className="visually-hidden">명부와 다른 한도 목록</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">사내이메일</th>
-                    <th scope="col">명부 (지금)</th>
-                    <th scope="col">API (실제 적용)</th>
-                    <th scope="col">출처</th>
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" scope="col">
+                      사내이메일
+                    </th>
+                    <th role="columnheader" scope="col">
+                      명부 (지금)
+                    </th>
+                    <th role="columnheader" scope="col">
+                      API (실제 적용)
+                    </th>
+                    <th role="columnheader" scope="col">
+                      출처
+                    </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   {changes.map((change) => (
-                    <tr key={change.email}>
-                      <th scope="row" className="limits__email">
+                    <tr role="row" key={change.email}>
+                      <th role="rowheader" scope="row" className="limits__email">
                         {change.email}
                       </th>
-                      <td className="limits__num limits__before">
+                      <td
+                        role="cell"
+                        data-label="명부 (지금)"
+                        className="limits__num limits__before"
+                      >
                         {formatLimitCell(change.before)}
                       </td>
-                      <td className="limits__num limits__after">{formatLimitCell(change.after)}</td>
-                      <td>{SOURCE_LABEL[change.source] ?? change.source}</td>
+                      <td
+                        role="cell"
+                        data-label="API (실제 적용)"
+                        className="limits__num limits__after"
+                      >
+                        {formatLimitCell(change.after)}
+                      </td>
+                      <td role="cell" data-label="출처">
+                        {SOURCE_LABEL[change.source] ?? change.source}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

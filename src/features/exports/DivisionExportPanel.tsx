@@ -128,36 +128,46 @@ export function DivisionExportPanel({ month }: DivisionExportPanelProps) {
               )}
             </ul>
 
-            <table className="exports__table">
+            <table role="table" className="data-table exports__table">
               <caption className="visually-hidden">본부별 내보낼 내용</caption>
-              <thead>
-                <tr>
-                  <th scope="col">본부</th>
-                  <th scope="col" className="exports__num">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader" scope="col">
+                    본부
+                  </th>
+                  <th role="columnheader" scope="col" className="exports__num">
                     명부인원
                   </th>
-                  <th scope="col" className="exports__num">
+                  <th role="columnheader" scope="col" className="exports__num">
                     활성
                   </th>
-                  <th scope="col" className="exports__num">
+                  <th role="columnheader" scope="col" className="exports__num">
                     행
                   </th>
-                  <th scope="col" className="exports__num">
+                  <th role="columnheader" scope="col" className="exports__num">
                     사용금액
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {plan.divisions.map((row) => (
-                  <tr key={row.division}>
-                    <th scope="row">
+                  <tr role="row" key={row.division}>
+                    <th role="rowheader" scope="row">
                       {row.division}
                       {!row.hasUrl && <span className="exports__tag">URL 없음</span>}
                     </th>
-                    <td className="exports__num">{row.headcount}</td>
-                    <td className="exports__num">{row.activeCount}</td>
-                    <td className="exports__num">{row.rowCount}</td>
-                    <td className="exports__num">{formatUsd(row.spendUsd)}</td>
+                    <td role="cell" data-label="명부인원" className="exports__num">
+                      {row.headcount}
+                    </td>
+                    <td role="cell" data-label="활성" className="exports__num">
+                      {row.activeCount}
+                    </td>
+                    <td role="cell" data-label="행" className="exports__num">
+                      {row.rowCount}
+                    </td>
+                    <td role="cell" data-label="사용금액" className="exports__num">
+                      {formatUsd(row.spendUsd)}
+                    </td>
                   </tr>
                 ))}
               </tbody>

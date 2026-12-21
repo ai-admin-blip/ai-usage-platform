@@ -135,17 +135,6 @@
   color: var(--color-ok);
 }
 
-/* 스크린 리더 전용 텍스트. 색·기호만으로 상태를 전달하지 않기 위해 함께 쓴다. */
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 @media (min-width: 768px) {
   .auth-card {
     padding: var(--space-8) var(--space-6);

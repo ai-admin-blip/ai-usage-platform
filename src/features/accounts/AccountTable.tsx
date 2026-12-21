@@ -53,18 +53,28 @@ export function AccountTable({
   onUnlock,
 }: AccountTableProps) {
   return (
-    <table className="account-table">
+    <table role="table" className="data-table account-table">
       <caption className="visually-hidden">계정 목록과 상태</caption>
-      <thead>
-        <tr>
-          <th scope="col">이메일</th>
-          <th scope="col">역할</th>
-          <th scope="col">상태</th>
-          <th scope="col">최근 로그인</th>
-          <th scope="col">작업</th>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader" scope="col">
+            이메일
+          </th>
+          <th role="columnheader" scope="col">
+            역할
+          </th>
+          <th role="columnheader" scope="col">
+            상태
+          </th>
+          <th role="columnheader" scope="col">
+            최근 로그인
+          </th>
+          <th role="columnheader" scope="col">
+            작업
+          </th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         {accounts.map((account) => {
           const isSelf = account.email === currentEmail;
           const isAdmin = account.role === 'ADMIN';
@@ -72,13 +82,15 @@ export function AccountTable({
           const isLastAdmin = isAdmin && adminCount <= 1;
 
           return (
-            <tr key={account.email}>
-              <th scope="row" className="account-table__email">
+            <tr role="row" key={account.email}>
+              <th role="rowheader" scope="row" className="account-table__email">
                 {account.email}
                 {isSelf && <span className="account-table__tag">나</span>}
               </th>
-              <td>{formatRole(account.role)}</td>
-              <td>
+              <td role="cell" data-label="역할">
+                {formatRole(account.role)}
+              </td>
+              <td role="cell" data-label="상태">
                 {/* 상태를 색이 아니라 글자로 알린다. 여러 개가 겹칠 수 있다. */}
                 {isLocked && <span className="account-table__state--locked">잠김</span>}
                 {account.mustChangePassword && (
@@ -89,8 +101,10 @@ export function AccountTable({
                   <span className="account-table__state">실패 {account.failCount}회</span>
                 )}
               </td>
-              <td className="account-table__date">{formatStamp(account.lastLoginAt)}</td>
-              <td className="account-table__actions">
+              <td role="cell" data-label="최근 로그인" className="account-table__date">
+                {formatStamp(account.lastLoginAt)}
+              </td>
+              <td role="cell" data-label="작업" className="account-table__actions">
                 {isLocked && (
                   <button
                     type="button"

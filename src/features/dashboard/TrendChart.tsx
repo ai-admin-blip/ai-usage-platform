@@ -135,20 +135,32 @@ export function TrendChart({ points }: TrendChartProps) {
       {/* 색·차트를 못 읽는 경우를 위한 표 대체. 스크린 리더도 이쪽을 읽는다. */}
       <details className="trend-chart__table">
         <summary>표로 보기</summary>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">월</th>
-              <th scope="col">사용액</th>
-              <th scope="col">요청수</th>
+        <table role="table" className="data-table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">
+                월
+              </th>
+              <th role="columnheader" scope="col">
+                사용액
+              </th>
+              <th role="columnheader" scope="col">
+                요청수
+              </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {points.map((point) => (
-              <tr key={point.month}>
-                <th scope="row">{formatMonthLabel(point.month)}</th>
-                <td>{formatMoney(point.spendUsd)}</td>
-                <td>{point.requests.toLocaleString('ko-KR')}</td>
+              <tr role="row" key={point.month}>
+                <th role="rowheader" scope="row">
+                  {formatMonthLabel(point.month)}
+                </th>
+                <td role="cell" data-label="사용액">
+                  {formatMoney(point.spendUsd)}
+                </td>
+                <td role="cell" data-label="요청수">
+                  {point.requests.toLocaleString('ko-KR')}
+                </td>
               </tr>
             ))}
           </tbody>

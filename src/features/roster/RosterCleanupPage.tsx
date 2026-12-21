@@ -190,12 +190,19 @@ export function RosterCleanupPage() {
                 </li>
               </ul>
 
-              <table className="roster__table">
+              <table role="table" className="data-table roster__table">
                 <caption className="visually-hidden">양쪽 명부에 모두 있는 사람</caption>
-                <thead>
-                  <tr>
+                <thead
+                  role="rowgroup"
+                  className={canSelect ? 'data-table__head--select' : undefined}
+                >
+                  <tr role="row">
                     {canSelect && (
-                      <th scope="col" className="roster__check">
+                      <th
+                        role="columnheader"
+                        scope="col"
+                        className="roster__check data-table__keep"
+                      >
                         <label className="roster__hit">
                           <input
                             type="checkbox"
@@ -204,23 +211,32 @@ export function RosterCleanupPage() {
                             aria-label="전체 선택"
                             disabled={selectableEmails.length === 0}
                           />
+                          <span className="data-table__keep-text">전체 선택</span>
                         </label>
                       </th>
                     )}
-                    <th scope="col">성명</th>
-                    <th scope="col">사내이메일</th>
-                    <th scope="col">퇴사일</th>
-                    <th scope="col">남은 좌석</th>
-                    <th scope="col" className="roster__num">
+                    <th role="columnheader" scope="col">
+                      성명
+                    </th>
+                    <th role="columnheader" scope="col">
+                      사내이메일
+                    </th>
+                    <th role="columnheader" scope="col">
+                      퇴사일
+                    </th>
+                    <th role="columnheader" scope="col">
+                      남은 좌석
+                    </th>
+                    <th role="columnheader" scope="col" className="roster__num">
                       지울 행
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   {rows.map((row) => (
-                    <tr key={row.email}>
+                    <tr role="row" key={row.email}>
                       {canSelect && (
-                        <td className="roster__check">
+                        <td role="cell" data-label="선택" className="roster__check">
                           <label className="roster__hit">
                             <input
                               type="checkbox"
@@ -232,7 +248,7 @@ export function RosterCleanupPage() {
                           </label>
                         </td>
                       )}
-                      <th scope="row">
+                      <th role="rowheader" scope="row">
                         {row.name}
                         {/*
                           이름이 다르면 표시를 단다. 숨기지 않는 이유는 위와 같다 —
@@ -244,8 +260,10 @@ export function RosterCleanupPage() {
                           </span>
                         )}
                       </th>
-                      <td className="roster__email">{row.email}</td>
-                      <td>
+                      <td role="cell" data-label="사내이메일" className="roster__email">
+                        {row.email}
+                      </td>
+                      <td role="cell" data-label="퇴사일">
                         {row.leftDate === '' ? (
                           /*
                             퇴사일을 못 읽어도 **제외하지 않는다.** 빈 칸 하나가 사람을
@@ -256,14 +274,14 @@ export function RosterCleanupPage() {
                           row.leftDate
                         )}
                       </td>
-                      <td>
+                      <td role="cell" data-label="남은 좌석">
                         {row.seatKeys.length === 0 ? (
                           <span className="roster__muted">없음</span>
                         ) : (
                           row.seatKeys.join(', ')
                         )}
                       </td>
-                      <td className="roster__num">
+                      <td role="cell" data-label="지울 행" className="roster__num">
                         {row.activeRowNumbers.join(', ')}
                         {/*
                           옮길 곳이 없으면 **지우지 않는다.** 행에 그 사실을 적어

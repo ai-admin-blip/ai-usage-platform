@@ -32,22 +32,28 @@ export function BillingBreakdown({ rows, totalUsd }: BillingBreakdownProps) {
   const derivedKey = currency === 'USD' ? 'isUsdDerived' : 'isKrwDerived';
 
   return (
-    <table className="billing-table">
+    <table role="table" className="data-table billing-table">
       <caption className="visually-hidden">구독별 실청구 금액</caption>
-      <thead>
-        <tr>
-          <th scope="col">구독</th>
-          <th scope="col" className="billing-table__num">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader" scope="col">
+            구독
+          </th>
+          <th role="columnheader" scope="col" className="billing-table__num">
             실청구
           </th>
-          <th scope="col">비고</th>
+          <th role="columnheader" scope="col">
+            비고
+          </th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         {rows.map((row) => (
-          <tr key={row.subscriptionKey}>
-            <th scope="row">{row.label}</th>
-            <td className="billing-table__num">
+          <tr role="row" key={row.subscriptionKey}>
+            <th role="rowheader" scope="row">
+              {row.label}
+            </th>
+            <td role="cell" data-label="실청구" className="billing-table__num">
               {formatMoney(row.billedUsd)}
               {row[derivedKey] && (
                 <span className="billing-table__derived" title="청구서 금액이 아니라 환산값입니다">
@@ -55,15 +61,21 @@ export function BillingBreakdown({ rows, totalUsd }: BillingBreakdownProps) {
                 </span>
               )}
             </td>
-            <td className="billing-table__note">{row.note === '' ? NOT_AVAILABLE : row.note}</td>
+            <td role="cell" data-label="비고" className="billing-table__note">
+              {row.note === '' ? NOT_AVAILABLE : row.note}
+            </td>
           </tr>
         ))}
       </tbody>
-      <tfoot>
-        <tr>
-          <th scope="row">합계</th>
-          <td className="billing-table__num">{formatMoney(totalUsd)}</td>
-          <td />
+      <tfoot role="rowgroup">
+        <tr role="row">
+          <th role="rowheader" scope="row">
+            합계
+          </th>
+          <td role="cell" data-label="실청구" className="billing-table__num">
+            {formatMoney(totalUsd)}
+          </td>
+          <td role="cell" />
         </tr>
       </tfoot>
     </table>

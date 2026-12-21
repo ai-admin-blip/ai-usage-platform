@@ -57,30 +57,195 @@ body {
 }
 
 /*
- * 좁은 화면에서 **표가 본문을 밀어내는 것**을 막는다.
+ * 표 -> 카드 전환 (CLAUDE.md 4.8, Q-90)
  *
- * 표는 칸 내용만큼 폭을 요구하므로, 큰 표 하나가 페이지 전체를
- * 가로로 늘려 **모든 화면이 같이 넘친다.** 글자를 줄여도 안 고쳐진다 —
- * 열 개수가 그대로라 어느 크기에서든 결국 모자란다.
- * 표 자체를 스크롤 상자로 만들어 **넘침을 표 안에 가둡다.**
+ * 표는 칸 내용만큼 폭을 요구하므로, 큰 표 하나가 페이지를 가로로 늘리면
+ * **그 화면의 다른 모든 것이 같이 넘친다.** 글자를 줄여도 안 고쳐진다 —
+ * 열 개수가 그대로라 어느 크기에서든 결국 모자란다 (Q-78).
+ * 그래서 좁은 화면에서는 행 하나를 **카드 한 장**으로 쌓는다.
  *
- * `.usage-table`은 제 스크롤 래퍼(`.usage-table__scroll`)와 고정 열을 이미
- * 가지고 있어 제외한다 — 중복으로 걸면 고정 열이 깨진다.
+ * ⚠️ **`role`을 반드시 함께 적는다.** `display`를 `table`에서 다른 값으로
+ * 바꾸면 브라우저가 그 표를 접근성 트리에 **표로 내놓지 않는다** — 행·열
+ * 관계가 통째로 사라져 스크린리더에게는 글 뭉치가 된다. 명시한 `role`이
+ * 그 구조를 되살린다. 일부만 적으면 사슬이 끊기므로 `table`·`rowgroup`·
+ * `row`·`columnheader`·`rowheader`·`cell`을 **전부** 적는다. 넓은 화면에서는
+ * 기본 의미와 같아 중복일 뿐 해롭지 않다.
  *
- * ⚠️ 임시 조치다. `display: block`은 실제 브라우저에서 표의 압니다.
- * §4.8이 정한 모양은 **카드 전환**이고, 그걸 하려면 각 셀에 제목을
- * 붙여야 해 TSX를 같이 고쳐야 한다.
+ * 머리글 행은 숨긴다. 제목이 칸마다 붙으므로(`data-label`) 남겨 두면
+ * 스크린리더가 **제목을 두 번** 읽는다. 전체 선택 체크박스처럼 **기능이 든
+ * 칸**만 `data-table__head--select` + `data-table__keep`으로 남긴다 —
+ * 통째로 숨기면 모바일에서 전체 선택이 사라진다.
+ *
+ * `.usage-table`은 제외한다 — 열이 10개 이상이라 4.8의 가로 스크롤 예외에
+ * 해당하고, 제 스크롤 래퍼와 고정 열을 이미 가지고 있다.
+ *
+ * ⚠️ 이 한 블록만 **모바일 퍼스트가 아니다**(4.8). 카드 쪽을 기본으로 두면
+ * 넓은 화면에서 되돌리는 규칙이 여백·정렬·굵기까지 함께 되돌려야 하는데,
+ * 그 선택자가 기능별 CSS와 특정도가 같거나 높아 **총무팀이 하루 종일 보는
+ * 데스크톱 표를 조용히 덮어쓴다.** 좁은 화면에서만 덧얹어 그 위험을 없앴다.
+ * `screen and`를 붙인 이유는 인쇄 때문이다 — 좁은 기기에서 인쇄해도 표는
+ * 표로 펼쳐져야 한다 (4.8).
  */
-table:not(.usage-table) {
-  display: block;
-  max-width: 100%;
-  overflow-x: auto;
+@media screen and (max-width: 767.98px) {
+  table.data-table {
+    display: block;
+    width: 100%;
+  }
+
+  /*
+   * 머리글 행은 **눈에서만 치우고 접근성 트리에는 남긴다.**
+   *
+   * `display: none`으로 지우면 열 제목이 트리에서 사라져, 칸의 뜻을 알려 주는
+   * 것이 `::before`의 CSS 생성 콘텐츠 하나뿐이 된다. 그런데 생성 콘텐츠는
+   * HTML처럼 트리에 들어가는 값이 아니라 **이름 계산에만 끼는** 값이라,
+   * 읽히는지가 브라우저·OS 판마다 갈린다(iOS/Safari에서 회귀 보고가 있었다).
+   * 안 읽히는 판에서는 **숫자만 남아 무슨 값인지 알 수 없다.**
+   * 제목을 눈에 보이는 길과 읽히는 길 **둘로 나눠** 어느 한쪽이 없어도 남게 했다.
+   */
+  table.data-table thead,
+  table.data-table .data-table__head--select th {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  table.data-table tbody,
+  table.data-table tfoot {
+    display: block;
+  }
+
+  table.data-table tr {
+    display: block;
+    margin-bottom: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+
+  table.data-table th,
+  table.data-table td {
+    display: flex;
+    gap: var(--space-4);
+    align-items: baseline;
+    justify-content: space-between;
+    padding: var(--space-1) 0;
+    border: 0;
+    text-align: left;
+
+    /*
+      기능별 CSS 몇 곳이 숫자 칸에 `nowrap`을 건다. 넓은 표에서는 맞지만
+      카드는 폭이 좁아 **긴 구독 이름이 카드 밖으로 밀고 나간다.**
+    */
+    white-space: normal;
+  }
+
+  /* 행을 대표하는 칸(성명·이메일 등)은 카드의 제목 줄이 된다. */
+  table.data-table th[scope='row'] {
+    display: block;
+    margin-bottom: var(--space-2);
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--color-border);
+    font-weight: 600;
+  }
+
+  /*
+   * 칸의 제목 — **눈으로 보는 쪽**이다. 읽히는 쪽은 위의 머리글 행이 맡는다.
+   *
+   * `/ ''`는 이 글자에 **빈 대체 텍스트**를 준다. 머리글이 이미 같은 말을
+   * 하므로, 함께 읽히면 스크린리더가 제목을 두 번 말한다.
+   * 앞 줄을 먼저 두는 이유: `/ ''`를 모르는 브라우저는 그 선언을 통째로
+   * 무시한다 — 한 줄만 두면 그런 브라우저에서 **제목이 아예 안 보인다.**
+   */
+  table.data-table [data-label]::before {
+    content: attr(data-label);
+    content: attr(data-label) / '';
+    flex: none;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  /*
+   * 전체 선택처럼 **기능이 든 칸**은 눈에도 보여야 한다. 머리글을 통째로
+   * 치우면 모바일에서 한 명씩만 고를 수 있다 — Q-87이 만든 선택 기능이
+   * 거기서 반쯤 죽는다.
+   */
+  table.data-table .data-table__head--select,
+  table.data-table .data-table__head--select .data-table__keep,
+  table.data-table .data-table__head--select .data-table__keep-text {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+
+  table.data-table .data-table__head--select {
+    display: block;
+    margin: 0 0 var(--space-2);
+  }
+
+  table.data-table .data-table__head--select tr {
+    display: block;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  table.data-table .data-table__head--select .data-table__keep {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    justify-content: flex-start;
+    margin: 0;
+  }
+
+  /*
+   * 카드 위에 홀로 남은 네모는 무엇을 고르는 것인지 알 수 없다. 넓은 화면에서는
+   * 머리글 칸의 **위치**가 그 뜻을 말해 주지만 카드에는 그 자리가 없다.
+   */
+  table.data-table .data-table__head--select .data-table__keep-text {
+    margin: 0;
+  }
+
+  /*
+   * 아직 카드로 바꾸지 않은 표를 위한 안전망. 넘침을 표 안에 가두기만 하고
+   * **의미는 지킨다고 말할 수 없다** — `display: block`이 위 주석이 설명한
+   * 그 손실을 낸다. 새 표는 `.data-table`로 만든다
+   * (`src/test/table-rules.test.ts`가 막는다).
+   */
+  table:not(.usage-table):not(.data-table) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
 }
 
-@media (min-width: 768px) {
-  table:not(.usage-table) {
-    display: table;
-  }
+/*
+ * 스크린 리더 전용 텍스트. 색·기호만으로 상태를 전달하지 않기 위해 함께 쓴다.
+ * `display: none`이 아닌 이유: 그러면 접근성 트리에서도 사라져 아무도 못 읽는다.
+ *
+ * 한동안 `features/auth/auth.css`에 있었는데 화면 10개가 이 클래스를 썼다 —
+ * 로그인 화면의 CSS가 안 실려 있으면 `<caption>`이 **그대로 보인다.**
+ * 쓰는 곳이 한 기능을 넘었으므로 전역으로 옮겼다 (4.3).
+ *
+ * `.data-table__keep-text`(전체 선택의 글자 라벨)는 **좁은 화면에서만** 드러난다.
+ * 넓은 화면에서는 머리글 칸의 위치가 그 뜻을 말해 주므로 숨겨 둔다.
+ */
+.visually-hidden,
+.data-table__keep-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* 터치 대상 최소 크기 보장 */

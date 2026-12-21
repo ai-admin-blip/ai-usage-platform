@@ -153,31 +153,37 @@ export function MyUsagePage() {
         </div>
 
         <Panel title="구독별 내역" description="한도가 있는 구독만 사용률이 나옵니다">
-          <table className="me__table">
+          <table role="table" className="data-table me__table">
             <caption className="visually-hidden">구독별 내 사용량</caption>
-            <thead>
-              <tr>
-                <th scope="col">구독</th>
-                <th scope="col" className="me__num">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col">
+                  구독
+                </th>
+                <th role="columnheader" scope="col" className="me__num">
                   사용금액
                 </th>
-                <th scope="col" className="me__num">
+                <th role="columnheader" scope="col" className="me__num">
                   설정한도
                 </th>
-                <th scope="col" className="me__num">
+                <th role="columnheader" scope="col" className="me__num">
                   사용률
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {(usage.data?.subscriptions ?? []).map((row) => {
                 const limitUsage = calculateLimitUsage(row.spendUsd, toSpendLimit(row.limitUsd));
 
                 return (
-                  <tr key={row.subscriptionKey}>
-                    <th scope="row">{row.subscriptionKey}</th>
-                    <td className="me__num">{formatMoney(row.spendUsd)}</td>
-                    <td className="me__num">
+                  <tr role="row" key={row.subscriptionKey}>
+                    <th role="rowheader" scope="row">
+                      {row.subscriptionKey}
+                    </th>
+                    <td role="cell" data-label="사용금액" className="me__num">
+                      {formatMoney(row.spendUsd)}
+                    </td>
+                    <td role="cell" data-label="설정한도" className="me__num">
                       {/*
                         `무제한`과 `미상`을 나눈다 (Q-70). 둘 다 금액이 `null`이지만
                         할 일이 다르다 — 미상은 총무팀에 문의할 일이고, 무제한은 그대로다.
@@ -188,7 +194,11 @@ export function MyUsagePage() {
                           ? NOT_AVAILABLE
                           : formatMoney(limitUsage.limitUsd)}
                     </td>
-                    <td className={`me__num me__ratio--${limitUsage.state}`}>
+                    <td
+                      role="cell"
+                      data-label="사용률"
+                      className={`me__num me__ratio--${limitUsage.state}`}
+                    >
                       {limitUsage.state === 'over' && <span aria-hidden="true">▲ </span>}
                       {limitUsage.ratio === null
                         ? NOT_AVAILABLE

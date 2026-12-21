@@ -52,11 +52,11 @@ export function LicenseTable({
     selectableRows.length > 0 && selectableRows.every((row) => selected.has(row.email));
 
   return (
-    <table className="license-table">
+    <table role="table" className="data-table license-table">
       <caption className="visually-hidden">{caption}</caption>
-      <thead>
-        <tr>
-          <th scope="col" className="license-table__check">
+      <thead role="rowgroup" className="data-table__head--select">
+        <tr role="row">
+          <th role="columnheader" scope="col" className="license-table__check data-table__keep">
             {/*
               `label`로 감싸는 이유: 터치 대상 44px(§4.8)을 **칸이** 맡고 네모 자체는
               보통 크기로 둔다. 전에는 `input`에 직접 44px를 걸어(`global.css`)
@@ -71,23 +71,48 @@ export function LicenseTable({
                 aria-label="전체 선택"
                 disabled={selectableRows.length === 0}
               />
+              <span className="data-table__keep-text">전체 선택</span>
             </label>
           </th>
-          <th scope="col">성명</th>
-          <th scope="col">이메일</th>
-          <th scope="col">본부</th>
-          <th scope="col">부서</th>
-          {showLeftAt && <th scope="col">퇴사일</th>}
-          {showGrantInfo && <th scope="col">입사월</th>}
-          {showGrantInfo && <th scope="col">보유 구독</th>}
+          <th role="columnheader" scope="col">
+            성명
+          </th>
+          <th role="columnheader" scope="col">
+            이메일
+          </th>
+          <th role="columnheader" scope="col">
+            본부
+          </th>
+          <th role="columnheader" scope="col">
+            부서
+          </th>
+          {showLeftAt && (
+            <th role="columnheader" scope="col">
+              퇴사일
+            </th>
+          )}
+          {showGrantInfo && (
+            <th role="columnheader" scope="col">
+              입사월
+            </th>
+          )}
+          {showGrantInfo && (
+            <th role="columnheader" scope="col">
+              보유 구독
+            </th>
+          )}
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         {rows.map((row) => {
           const canSelect = isSelectable(row);
           return (
-            <tr key={row.email} className={canSelect ? undefined : 'license-table__row--locked'}>
-              <td className="license-table__check">
+            <tr
+              role="row"
+              key={row.email}
+              className={canSelect ? undefined : 'license-table__row--locked'}
+            >
+              <td role="cell" data-label="선택" className="license-table__check">
                 <label className="license-table__hit">
                   <input
                     type="checkbox"
@@ -98,7 +123,7 @@ export function LicenseTable({
                   />
                 </label>
               </td>
-              <th scope="row">
+              <th role="rowheader" scope="row">
                 {row.name}
                 {!canSelect && (
                   <span className="license-table__note" title="API로 해지할 수 없는 역할입니다">
@@ -106,12 +131,30 @@ export function LicenseTable({
                   </span>
                 )}
               </th>
-              <td className="license-table__email">{row.email}</td>
-              <td>{row.division}</td>
-              <td>{row.department}</td>
-              {showLeftAt && <td>{row.leftAt === '' ? '—' : (row.leftAt ?? '—')}</td>}
-              {showGrantInfo && <td>{row.joinedAt === '' ? '—' : (row.joinedAt ?? '—')}</td>}
-              {showGrantInfo && <td>{renderSeats(row)}</td>}
+              <td role="cell" data-label="이메일" className="license-table__email">
+                {row.email}
+              </td>
+              <td role="cell" data-label="본부">
+                {row.division}
+              </td>
+              <td role="cell" data-label="부서">
+                {row.department}
+              </td>
+              {showLeftAt && (
+                <td role="cell" data-label="퇴사일">
+                  {row.leftAt === '' ? '—' : (row.leftAt ?? '—')}
+                </td>
+              )}
+              {showGrantInfo && (
+                <td role="cell" data-label="입사월">
+                  {row.joinedAt === '' ? '—' : (row.joinedAt ?? '—')}
+                </td>
+              )}
+              {showGrantInfo && (
+                <td role="cell" data-label="보유 구독">
+                  {renderSeats(row)}
+                </td>
+              )}
             </tr>
           );
         })}

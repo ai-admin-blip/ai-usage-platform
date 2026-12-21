@@ -172,34 +172,52 @@ type AuditTableProps = {
  */
 function AuditTable({ entries }: AuditTableProps) {
   return (
-    <table className="audit-table">
+    <table role="table" className="data-table audit-table">
       <caption className="visually-hidden">감사 로그 목록</caption>
-      <thead>
-        <tr>
-          <th scope="col">시각</th>
-          <th scope="col">액션</th>
-          <th scope="col">행위자</th>
-          <th scope="col">대상</th>
-          <th scope="col">변경</th>
-          <th scope="col">결과</th>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader" scope="col">
+            시각
+          </th>
+          <th role="columnheader" scope="col">
+            액션
+          </th>
+          <th role="columnheader" scope="col">
+            행위자
+          </th>
+          <th role="columnheader" scope="col">
+            대상
+          </th>
+          <th role="columnheader" scope="col">
+            변경
+          </th>
+          <th role="columnheader" scope="col">
+            결과
+          </th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         {entries.map((entry, position) => (
           // 같은 밀리초에 여러 줄이 쌓이므로(배치 기록) 시각만으로는 키가 겹친다.
-          <tr key={`${entry.requestId}:${entry.targetEmail}:${String(position)}`}>
-            <td className="audit-table__at">{formatStamp(entry.at)}</td>
-            <td>{entry.action}</td>
-            <td className="audit-table__email">{entry.actor}</td>
-            <td className="audit-table__email">
+          <tr role="row" key={`${entry.requestId}:${entry.targetEmail}:${String(position)}`}>
+            <td role="cell" data-label="시각" className="audit-table__at">
+              {formatStamp(entry.at)}
+            </td>
+            <td role="cell" data-label="액션">
+              {entry.action}
+            </td>
+            <td role="cell" data-label="행위자" className="audit-table__email">
+              {entry.actor}
+            </td>
+            <td role="cell" data-label="대상" className="audit-table__email">
               {entry.targetEmail === '' ? NOT_AVAILABLE : entry.targetEmail}
             </td>
-            <td className="audit-table__change">
+            <td role="cell" data-label="변경" className="audit-table__change">
               {entry.before === '' && entry.after === ''
                 ? NOT_AVAILABLE
                 : `${entry.before === '' ? '(없음)' : entry.before} → ${entry.after}`}
             </td>
-            <td>
+            <td role="cell" data-label="결과">
               <span className={entry.result === '실패' ? 'audit-table__failure' : undefined}>
                 {entry.result === '' ? NOT_AVAILABLE : entry.result}
               </span>

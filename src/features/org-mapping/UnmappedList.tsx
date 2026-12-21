@@ -36,19 +36,25 @@ export function UnmappedList({ rows, divisions, isWorking, onAssign }: UnmappedL
   const [picked, setPicked] = useState<Record<string, string>>({});
 
   return (
-    <table className="org-table">
+    <table role="table" className="data-table org-table">
       <caption className="visually-hidden">사전에 없는 조직 값과 배정</caption>
-      <thead>
-        <tr>
-          <th scope="col">값</th>
-          <th scope="col">출처</th>
-          <th scope="col" className="org-table__num">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader" scope="col">
+            값
+          </th>
+          <th role="columnheader" scope="col">
+            출처
+          </th>
+          <th role="columnheader" scope="col" className="org-table__num">
             인원
           </th>
-          <th scope="col">배정할 본부</th>
+          <th role="columnheader" scope="col">
+            배정할 본부
+          </th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         {rows.map((row) => {
           const selected = picked[row.value] ?? '';
           // 명부의 `본부` 칸에서 온 값은 **본부 별칭**, `부서` 칸에서 온 값은 **부서**로
@@ -61,11 +67,17 @@ export function UnmappedList({ rows, divisions, isWorking, onAssign }: UnmappedL
             row.kind === 'division' ? 'alias' : row.kind === 'jobRole' ? 'jobRole' : 'department';
 
           return (
-            <tr key={`${row.kind}:${row.value}`}>
-              <th scope="row">{row.value}</th>
-              <td>{row.kind === 'division' ? '본부 칸' : '부서 칸'}</td>
-              <td className="org-table__num">{formatCount(row.headcount, '명')}</td>
-              <td className="org-table__assign">
+            <tr role="row" key={`${row.kind}:${row.value}`}>
+              <th role="rowheader" scope="row">
+                {row.value}
+              </th>
+              <td role="cell" data-label="출처">
+                {row.kind === 'division' ? '본부 칸' : '부서 칸'}
+              </td>
+              <td role="cell" data-label="인원" className="org-table__num">
+                {formatCount(row.headcount, '명')}
+              </td>
+              <td role="cell" data-label="배정할 본부" className="org-table__assign">
                 <label className="visually-hidden" htmlFor={`assign-${row.value}`}>
                   {row.value} 배정할 본부
                 </label>

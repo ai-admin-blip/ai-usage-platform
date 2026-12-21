@@ -44,60 +44,72 @@ export function SeatStatus({ subscriptions }: SeatStatusProps) {
 
   return (
     <>
-      <table className="seat-status">
+      <table role="table" className="data-table seat-status">
         <caption className="visually-hidden">구독 등급별 좌석 현황과 도입률</caption>
-        <thead>
-          <tr>
-            <th scope="col">구독</th>
-            <th scope="col">등급</th>
-            <th scope="col" className="seat-status__num">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">
+              구독
+            </th>
+            <th role="columnheader" scope="col">
+              등급
+            </th>
+            <th role="columnheader" scope="col" className="seat-status__num">
               보유 인원
             </th>
-            <th scope="col" className="seat-status__num">
+            <th role="columnheader" scope="col" className="seat-status__num">
               사용 인원
             </th>
-            <th scope="col" className="seat-status__num">
+            <th role="columnheader" scope="col" className="seat-status__num">
               배정 좌석
             </th>
-            <th scope="col" className="seat-status__num">
+            <th role="columnheader" scope="col" className="seat-status__num">
               계약 좌석
             </th>
-            <th scope="col" className="seat-status__num">
+            <th role="columnheader" scope="col" className="seat-status__num">
               도입률
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {subscriptions.map((item) => {
             // 할당 항목이 없는 구독(등급별)은 계약 좌석으로 되돌아간다.
             const assigned = item.seatAssigned ?? item.seatTotal;
             const adoption = calculateAdoptionRate(item.activeUserCount, assigned ?? 0);
 
             return (
-              <tr key={item.key}>
-                <th scope="row">{item.label}</th>
-                <td>{TIER_LABEL[item.tier]}</td>
+              <tr role="row" key={item.key}>
+                <th role="rowheader" scope="row">
+                  {item.label}
+                </th>
+                <td role="cell" data-label="등급">
+                  {TIER_LABEL[item.tier]}
+                </td>
                 {/*
                   보유 인원을 사용 인원보다 **먼저** 두는 이유: 선결제는 안 써도 돈이
                   나간다 (Q-21). 요금의 근거는 쓴 사람 수가 아니라 좌석을 가졌던 사람 수다.
                 */}
-                <td className="seat-status__num">{formatCount(item.personCount, '명')}</td>
-                <td className="seat-status__num">{formatCount(item.activeUserCount, '명')}</td>
-                <td className="seat-status__num">
+                <td role="cell" data-label="보유 인원" className="seat-status__num">
+                  {formatCount(item.personCount, '명')}
+                </td>
+                <td role="cell" data-label="사용 인원" className="seat-status__num">
+                  {formatCount(item.activeUserCount, '명')}
+                </td>
+                <td role="cell" data-label="배정 좌석" className="seat-status__num">
                   {assigned === null ? (
                     <span className="seat-status__unknown">설정 없음</span>
                   ) : (
                     formatCount(assigned, '석')
                   )}
                 </td>
-                <td className="seat-status__num">
+                <td role="cell" data-label="계약 좌석" className="seat-status__num">
                   {item.seatTotal === null ? (
                     <span className="seat-status__unknown">설정 없음</span>
                   ) : (
                     formatCount(item.seatTotal, '석')
                   )}
                 </td>
-                <td className="seat-status__num">
+                <td role="cell" data-label="도입률" className="seat-status__num">
                   {adoption === null ? NOT_AVAILABLE : formatPercent(adoption)}
                 </td>
               </tr>
