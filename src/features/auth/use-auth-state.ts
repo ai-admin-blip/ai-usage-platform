@@ -101,7 +101,13 @@ export function useAuthState(): AuthContextValue {
     };
   }, [refreshGuestAccess]);
 
-  const signIn = useCallback(async (email: string, password: string): Promise<void> => {
+  /*
+    성공 여부를 돌려주는 이유: 로그인 화면이 「아이디 저장」을 **성공했을 때만**
+    반영해야 한다. 실패한 값을 기억하면 오타 난 이메일이 다음 방문에 그대로
+    채워져, 저장 기능이 오히려 로그인을 방해한다.
+    `error` 상태로는 알 수 없다 — 호출 직후의 클로저는 갱신 전 값을 본다.
+  */
+  const signIn = useCallback(async (email: string, password: string): Promise<boolean> => {
     setIsSubmitting(true);
     setError(null);
     try {
@@ -109,8 +115,10 @@ export function useAuthState(): AuthContextValue {
       writeSessionToken(result.token);
       setUser(result.user);
       setStatus('authenticated');
+      return true;
     } catch (caught) {
       setError(toErrorMessage(caught));
+      return false;
     } finally {
       setIsSubmitting(false);
     }

@@ -72,6 +72,31 @@
   border-color: var(--color-danger);
 }
 
+/*
+ * 「아이디 저장」 체크박스.
+ *
+ * 탭 영역은 `label`이 맡고 네모는 보통 크기로 둔다 (Q-88). `global.css`가 모든
+ * 체크박스에 44px 하한을 걸어 두어, `min-*`을 **둘 다 풀지 않으면** 네모가
+ * 글자보다 커진다 — 모바일에서 그렇게 보였던 적이 있다.
+ */
+.auth-remember {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--touch-target-min);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.auth-remember input {
+  width: 1.125rem;
+  height: 1.125rem;
+  min-width: auto;
+  min-height: auto;
+  margin: 0;
+}
+
 .auth-submit {
   min-height: var(--touch-target-min);
   padding: var(--space-3);

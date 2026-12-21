@@ -138,6 +138,8 @@ describe('RequireAuth', () => {
 describe('LoginForm', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
+    // 「아이디 저장」은 `localStorage`에 남는다. 안 비우면 앞 테스트가 뒤 테스트를 채운다.
+    window.localStorage.clear();
   });
 
   it('로그인에 성공하면 토큰을 저장하고 보호된 내용을 보여준다', async () => {
@@ -194,6 +196,105 @@ describe('LoginForm', () => {
     await user.click(screen.getByRole('button', { name: '로그인' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('15분 후 다시 시도하세요');
+  });
+
+  describe('아이디 저장', () => {
+    /**
+     * 로그인에 성공하는 응답을 고정한다.
+     * @returns 없음
+     */
+    function givenLoginSucceeds(): void {
+      vi.mocked(login).mockResolvedValue({
+        token: 'new-token',
+        expiresInSeconds: 21600,
+        user: { email: 'admin@thesmc.co.kr', role: 'ADMIN', mustChangePassword: false },
+      });
+    }
+
+    it('기본은 꺼져 있다 — 공용 PC에서 남의 이메일이 보이면 안 된다', () => {
+      renderAdminArea();
+
+      expect(screen.getByLabelText('아이디 저장')).not.toBeChecked();
+      expect(screen.getByLabelText('사내 이메일')).toHaveValue('');
+    });
+
+    it('체크하고 로그인에 성공하면 다음 방문에 이메일이 채워진다', async () => {
+      const user = userEvent.setup();
+      givenLoginSucceeds();
+
+      const { unmount } = render(
+        <AuthProvider>
+          <RequireAuth requiredRole="ADMIN">
+            <p>{SECRET}</p>
+          </RequireAuth>
+        </AuthProvider>,
+      );
+
+      await user.type(screen.getByLabelText('사내 이메일'), 'admin@thesmc.co.kr');
+      await user.type(screen.getByLabelText('비밀번호'), 'MyPassword12');
+      await user.click(screen.getByLabelText('아이디 저장'));
+      await user.click(screen.getByRole('button', { name: '로그인' }));
+      expect(await screen.findByText(SECRET)).toBeInTheDocument();
+
+      // 다음 방문: 세션은 끊겼지만 저장한 이메일은 남아 있다.
+      unmount();
+      window.sessionStorage.clear();
+      renderAdminArea();
+
+      expect(await screen.findByLabelText('사내 이메일')).toHaveValue('admin@thesmc.co.kr');
+      expect(screen.getByLabelText('아이디 저장')).toBeChecked();
+    });
+
+    it('로그인에 실패하면 기억하지 않는다 — 오타가 다음 방문에 채워진다', async () => {
+      const user = userEvent.setup();
+      vi.mocked(login).mockRejectedValue(
+        new GasRequestError('INVALID_CREDENTIALS', '이메일 또는 비밀번호가 올바르지 않습니다.'),
+      );
+
+      renderAdminArea();
+
+      await user.type(screen.getByLabelText('사내 이메일'), 'admim@thesmc.co.kr');
+      await user.type(screen.getByLabelText('비밀번호'), 'WrongPassword1');
+      await user.click(screen.getByLabelText('아이디 저장'));
+      await user.click(screen.getByRole('button', { name: '로그인' }));
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+
+      expect(window.localStorage.getItem('ai-usage-platform.remembered-email')).toBeNull();
+    });
+
+    it('체크를 풀면 그 자리에서 지운다 — 로그인하지 않고 떠나도 남지 않는다', async () => {
+      const user = userEvent.setup();
+      window.localStorage.setItem('ai-usage-platform.remembered-email', 'admin@thesmc.co.kr');
+
+      renderAdminArea();
+      expect(await screen.findByLabelText('아이디 저장')).toBeChecked();
+
+      await user.click(screen.getByLabelText('아이디 저장'));
+
+      expect(window.localStorage.getItem('ai-usage-platform.remembered-email')).toBeNull();
+    });
+
+    it('비밀번호는 어디에도 저장하지 않는다 (§5.5)', async () => {
+      const user = userEvent.setup();
+      givenLoginSucceeds();
+
+      renderAdminArea();
+
+      await user.type(screen.getByLabelText('사내 이메일'), 'admin@thesmc.co.kr');
+      await user.type(screen.getByLabelText('비밀번호'), 'MyPassword12');
+      await user.click(screen.getByLabelText('아이디 저장'));
+      await user.click(screen.getByRole('button', { name: '로그인' }));
+      expect(await screen.findByText(SECRET)).toBeInTheDocument();
+
+      /*
+        키 하나만 보지 않고 저장소를 통째로 훑는 이유: 비밀번호가 **어느 칸에**
+        새는지는 미리 알 수 없다. 나중에 누가 다른 키에 담아도 여기서 걸린다.
+      */
+      const everything = [window.localStorage, window.sessionStorage].flatMap((store) =>
+        Object.keys(store).map((key) => store.getItem(key) ?? ''),
+      );
+      expect(everything.join('|')).not.toContain('MyPassword12');
+    });
   });
 
   it('입력이 비어 있으면 제출할 수 없다', async () => {

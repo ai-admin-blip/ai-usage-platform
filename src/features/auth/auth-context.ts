@@ -35,9 +35,9 @@ export type AuthContextValue = {
    * 로그인한다.
    * @param email 사내 이메일
    * @param password 비밀번호
-   * @returns 완료 Promise (실패 시 `error`에 메시지가 담긴다)
+   * @returns 성공하면 `true`. 실패하면 `false`이고 `error`에 메시지가 담긴다
    */
-  readonly signIn: (email: string, password: string) => Promise<void>;
+  readonly signIn: (email: string, password: string) => Promise<boolean>;
   /**
    * 로그아웃한다.
    * @returns 완료 Promise
