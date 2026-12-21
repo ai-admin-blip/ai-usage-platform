@@ -84,16 +84,25 @@ function debug_inspectPrepaidSeats(month) {
 
   var byKey = {};
   var totalUsd = 0;
+  var totalSeats = 0;
   for (var s = 0; s < result.seats.length; s++) {
     var seat = result.seats[s];
     if (!byKey[seat.subscriptionKey]) byKey[seat.subscriptionKey] = { count: 0, usd: 0 };
     // 미할당 행은 **여러 좌석을 담은 한 행**이다. 1로 세면 좌석수가 그만큼 모자란다.
-    byKey[seat.subscriptionKey].count += seat.seatCount || 1;
+    var seatCount = seat.seatCount || 1;
+    byKey[seat.subscriptionKey].count += seatCount;
     byKey[seat.subscriptionKey].usd += seat.seatUsd;
+    totalSeats += seatCount;
     totalUsd += seat.seatUsd;
   }
 
-  Logger.log('■ 계상된 좌석: ' + result.seats.length + '석 / 합계 $' + totalUsd.toFixed(2));
+  /*
+    합계도 **구독별 줄과 같은 규칙으로** 센다. 전에는 `result.seats.length`(행 수)를
+    썼는데, 미할당은 여러 좌석이 한 행이라 바로 위 루프가 막아 둔 실수를 여기서
+    다시 했다 — 구독별 줄을 더하면 112석인데 합계만 91석으로 찍혔다.
+    한 화면에서 두 숫자가 어긋나면 **어느 쪽이 맞는지 알 수 없다.**
+  */
+  Logger.log('■ 계상된 좌석: ' + totalSeats + '석 / 합계 $' + totalUsd.toFixed(2));
   Logger.log('  (명부 기준 — 괄호 안은 `API연동` 계약 좌석수와의 차이)');
 
   // 계약과 대조해 찍는 이유: 선결제 집계는 **명부 기준**이라 명부가 비면 실제 청구액보다
@@ -101,10 +110,13 @@ function debug_inspectPrepaidSeats(month) {
   var keys = Object.keys(byKey);
   for (var k = 0; k < keys.length; k++) {
     var contracted = repo_getSubscriptionSeatTotal(keys[k], context.apiConfig);
-    var gap = '계약 설정 없음';
+    var gap = '좌석수 설정 없음';
     if (contracted !== null) {
       var diff = byKey[keys[k]].count - contracted;
-      gap = '계약 ' + contracted + '석' + (diff === 0 ? ', 일치' : ', 차이 ' + diff);
+      var sub_ = config_findSubscription(keys[k]);
+      // 계약이 아닌 좌석수는 `참고`로 적는다 (Q-95).
+      var word = sub_ && sub_.seatTotalIsContract === false ? '참고 ' : '계약 ';
+      gap = word + contracted + '석' + (diff === 0 ? ', 일치' : ', 차이 ' + diff);
     }
     Logger.log(
       '  - ' +
@@ -133,24 +145,36 @@ function debug_inspectPrepaidSeats(month) {
   Logger.log('');
 
   if (result.unassigned && result.unassigned.length > 0) {
-    Logger.log('■ 계약 − 명부 (미할당 좌석)');
+    Logger.log('■ 설정 좌석수 − 명부');
     for (var u = 0; u < result.unassigned.length; u++) {
       var row = result.unassigned[u];
+      /*
+        좌석수가 계약이 아닌 구독은 **참고**라고 밝힌다 (Q-95). `계약`이라고 적으면
+        계상하지 않은 차이를 보고 "왜 금액에 안 들어갔나"를 다시 묻게 된다.
+      */
+      var label = row.counted === false ? '참고 ' : '계약 ';
+      var tail;
+      if (row.counted === false) {
+        tail = row.diff === 0 ? ' · 일치' : ' (계상 안 함 — 좌석수가 계약이 아닙니다)';
+      } else if (row.diff > 0) {
+        tail = ' → $' + row.usd.toFixed(2) + ' 미할당으로 계상';
+      } else if (row.diff < 0) {
+        tail = ' ⚠ 명부가 계약보다 많습니다 — 둘 중 하나가 틀렸습니다';
+      } else {
+        tail = ' · 일치';
+      }
       Logger.log(
         '  - ' +
           row.subscriptionKey +
-          ': 계약 ' +
+          ': ' +
+          label +
           row.contracted +
           '석 − 명부 ' +
           row.roster +
           '석 = ' +
           row.diff +
           '석' +
-          (row.diff > 0
-            ? ' → $' + row.usd.toFixed(2) + ' 미할당으로 계상'
-            : row.diff < 0
-              ? ' ⚠ 명부가 계약보다 많습니다 — 둘 중 하나가 틀렸습니다'
-              : ' · 일치'),
+          tail,
       );
     }
     Logger.log('');

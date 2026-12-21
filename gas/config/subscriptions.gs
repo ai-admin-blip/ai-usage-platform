@@ -75,6 +75,9 @@ var DETAIL_AXES = {
 var SUBSCRIPTIONS = [
   {
     key: 'claude-ent',
+    // `API연동`의 좌석수가 **계약 수량**인지 (Q-95). true면 배정이 모자란 만큼을
+    // `미할당`으로 계상한다 — 계약했으면 안 줘도 돈이 나가기 때문이다.
+    seatTotalIsContract: true,
     groupKey: 'claude-ent',
     provider: 'anthropic',
     label: 'Claude Enterprise',
@@ -100,6 +103,13 @@ var SUBSCRIPTIONS = [
   },
   {
     key: 'claude-team-premium',
+    /*
+      `API연동`의 좌석수가 **계약 수량이 아니다** (Q-95). 이 플랜은 관리자가 콘솔에서
+      좌석을 언제든 더할 수 있어, 시트의 숫자는 사람이 적어 둔 참고값이다.
+      그 값으로 `미할당`을 계상하면 **아무도 안 산 좌석에 돈이 붙는다.**
+      비용은 명부에 실제로 부여된 좌석(=`부여월` 기준)만 센다.
+    */
+    seatTotalIsContract: false,
     groupKey: 'claude-team',
     provider: 'anthropic',
     label: 'Claude Team Premium',
@@ -125,6 +135,13 @@ var SUBSCRIPTIONS = [
   },
   {
     key: 'claude-team-standard',
+    /*
+      `API연동`의 좌석수가 **계약 수량이 아니다** (Q-95). 이 플랜은 관리자가 콘솔에서
+      좌석을 언제든 더할 수 있어, 시트의 숫자는 사람이 적어 둔 참고값이다.
+      그 값으로 `미할당`을 계상하면 **아무도 안 산 좌석에 돈이 붙는다.**
+      비용은 명부에 실제로 부여된 좌석(=`부여월` 기준)만 센다.
+    */
+    seatTotalIsContract: false,
     groupKey: 'claude-team',
     provider: 'anthropic',
     label: 'Claude Team Standard',
@@ -150,6 +167,13 @@ var SUBSCRIPTIONS = [
   },
   {
     key: 'claude-team-premium-teammint',
+    /*
+      `API연동`의 좌석수가 **계약 수량이 아니다** (Q-95). 이 플랜은 관리자가 콘솔에서
+      좌석을 언제든 더할 수 있어, 시트의 숫자는 사람이 적어 둔 참고값이다.
+      그 값으로 `미할당`을 계상하면 **아무도 안 산 좌석에 돈이 붙는다.**
+      비용은 명부에 실제로 부여된 좌석(=`부여월` 기준)만 센다.
+    */
+    seatTotalIsContract: false,
     groupKey: 'claude-team-teammint',
     provider: 'anthropic',
     label: 'Claude Team Premium (팀민트)',
@@ -175,6 +199,13 @@ var SUBSCRIPTIONS = [
   },
   {
     key: 'claude-team-standard-teammint',
+    /*
+      `API연동`의 좌석수가 **계약 수량이 아니다** (Q-95). 이 플랜은 관리자가 콘솔에서
+      좌석을 언제든 더할 수 있어, 시트의 숫자는 사람이 적어 둔 참고값이다.
+      그 값으로 `미할당`을 계상하면 **아무도 안 산 좌석에 돈이 붙는다.**
+      비용은 명부에 실제로 부여된 좌석(=`부여월` 기준)만 센다.
+    */
+    seatTotalIsContract: false,
     groupKey: 'claude-team-teammint',
     provider: 'anthropic',
     label: 'Claude Team Standard (팀민트)',
@@ -200,6 +231,9 @@ var SUBSCRIPTIONS = [
   },
   {
     key: 'chatgpt-ent',
+    // `API연동`의 좌석수가 **계약 수량**인지 (Q-95). true면 배정이 모자란 만큼을
+    // `미할당`으로 계상한다 — 계약했으면 안 줘도 돈이 나가기 때문이다.
+    seatTotalIsContract: true,
     groupKey: 'chatgpt-ent',
     provider: 'openai',
     label: 'ChatGPT Enterprise',
@@ -241,6 +275,13 @@ var SUBSCRIPTIONS = [
   },
   {
     key: 'chatgpt-biz-premium',
+    /*
+      `API연동`의 좌석수가 **계약 수량이 아니다** (Q-95). 이 플랜은 관리자가 콘솔에서
+      좌석을 언제든 더할 수 있어, 시트의 숫자는 사람이 적어 둔 참고값이다.
+      그 값으로 `미할당`을 계상하면 **아무도 안 산 좌석에 돈이 붙는다.**
+      비용은 명부에 실제로 부여된 좌석(=`부여월` 기준)만 센다.
+    */
+    seatTotalIsContract: false,
     groupKey: 'chatgpt-biz',
     provider: 'openai',
     label: 'ChatGPT Business Premium',
@@ -268,6 +309,13 @@ var SUBSCRIPTIONS = [
   },
   {
     key: 'chatgpt-biz-standard',
+    /*
+      `API연동`의 좌석수가 **계약 수량이 아니다** (Q-95). 이 플랜은 관리자가 콘솔에서
+      좌석을 언제든 더할 수 있어, 시트의 숫자는 사람이 적어 둔 참고값이다.
+      그 값으로 `미할당`을 계상하면 **아무도 안 산 좌석에 돈이 붙는다.**
+      비용은 명부에 실제로 부여된 좌석(=`부여월` 기준)만 센다.
+    */
+    seatTotalIsContract: false,
     groupKey: 'chatgpt-biz',
     provider: 'openai',
     label: 'ChatGPT Business Standard',

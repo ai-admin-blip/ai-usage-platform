@@ -253,16 +253,30 @@ function svc_addUnassignedSeats_(seats, startMonths, apiConfig) {
     // 기본 단가를 모르면 금액을 지어낼 수 없다. 보고만 하고 계상하지 않는다.
     var usd = diff > 0 && seatUsd !== null ? diff * seatUsd : 0;
 
+    /*
+      좌석수가 **계약이 아닌** 구독은 차이를 계상하지 않는다 (Q-95). Claude Team·
+      ChatGPT Business는 관리자가 콘솔에서 좌석을 언제든 더할 수 있어, 시트의
+      좌석수는 사람이 적어 둔 참고값이다. 그걸로 `미할당`을 만들면 **아무도 안 산
+      좌석에 돈이 붙는다** — 부여월이 9월인데 7월에 금액이 찍히던 원인이다.
+
+      **보고에서는 빼지 않는다.** 차이가 사라지면 "명부에 안 적힌 좌석"을 찾을
+      단서도 같이 사라진다 (Q-66이 막으려던 것). 계상만 하지 않고 드러낸다.
+    */
+    var subscription = config_findSubscription(key);
+    var isContract = !subscription || subscription.seatTotalIsContract !== false;
+
     report.push({
       subscriptionKey: key,
       contracted: contracted,
       roster: roster,
       diff: diff,
       seatUsd: seatUsd,
-      usd: usd,
+      usd: isContract ? usd : 0,
+      // 계상했는지. false면 위 `diff`는 **참고값**이고 금액에 들어가지 않았다.
+      counted: isContract,
     });
 
-    if (diff <= 0 || seatUsd === null) continue;
+    if (!isContract || diff <= 0 || seatUsd === null) continue;
 
     seats.push({
       subscriptionKey: key,
