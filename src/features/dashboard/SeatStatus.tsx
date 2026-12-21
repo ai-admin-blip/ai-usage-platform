@@ -30,9 +30,14 @@ const TIER_LABEL: Record<SubscriptionInfo['tier'], string> = {
  * **보유 인원과 사용 인원을 나눔** 이유: 선결제는 좌석을 가지기만 해도 요금이
  * 나간다 (Q-21). 사용 인원만 보여주면 **돈은 나가는데 화면에는 없는** 좌석이 생긴다.
  *
- * **배정 좌석과 계약 좌석을 나란히** 두는 이유: 도입률의 분모는 배정 좌석이지만, 둘의
+ * **배정 좌석과 설정 좌석을 나란히** 두는 이유: 도입률의 분모는 배정 좌석이지만, 둘의
  * 차이(미배정 좌석)도 돈이 나가는 자리다. 한 칸만 보여주면 "도입률이 낮다"가 안 쓰는
  * 사람 탓인지 안 나눠준 좌석 탓인지 가려지지 않는다.
+ *
+ * **`계약 좌석`이 아니라 `설정 좌석`인 이유** (Q-95): Enterprise 2종만 계약서에서 오는
+ * 수량이고, Claude Team·ChatGPT Business는 **관리자가 콘솔에서 좌석을 언제든 더할 수
+ * 있어** `API연동`의 숫자는 사람이 적어 둔 값이다. `계약`이라고 적으면 **안 줘도 돈이
+ * 나가는 수량**으로 읽히는데, 그 구독들은 실제로 부여된 좌석만큼만 나간다.
  * @param props 컴포넌트 입력
  * @param props.subscriptions 구독 레지스트리 정보
  * @returns 좌석 현황 표
@@ -64,7 +69,7 @@ export function SeatStatus({ subscriptions }: SeatStatusProps) {
               배정 좌석
             </th>
             <th role="columnheader" scope="col" className="seat-status__num">
-              계약 좌석
+              설정 좌석
             </th>
             <th role="columnheader" scope="col" className="seat-status__num">
               도입률
@@ -102,7 +107,7 @@ export function SeatStatus({ subscriptions }: SeatStatusProps) {
                     formatCount(assigned, '석')
                   )}
                 </td>
-                <td role="cell" data-label="계약 좌석" className="seat-status__num">
+                <td role="cell" data-label="설정 좌석" className="seat-status__num">
                   {item.seatTotal === null ? (
                     <span className="seat-status__unknown">설정 없음</span>
                   ) : (

@@ -96,7 +96,7 @@ const SUMMARY: UsageSummary = {
       tier: 'premium',
       billingMode: 'prepaid',
       seatTotal: 25,
-      // 등급별 구독은 `API연동`에 할당 항목이 없어 계약 좌석으로 되돌아간다.
+      // 등급별 구독은 `API연동`에 할당 항목이 없어 설정 좌석으로 되돌아간다.
       seatAssigned: null,
       seatReason: '',
       activeUserCount: 20,
@@ -168,7 +168,7 @@ describe('DashboardPage', () => {
       renderWithProviders(<DashboardPage />);
 
       expect(await screen.findByText('$18,298')).toBeInTheDocument();
-      // 분모는 **배정** 좌석(551)이다. 계약 564석으로 나누면 미배정 13석이 분모에 섞인다.
+      // 분모는 **배정** 좌석(551)이다. 설정 564석으로 나누면 미배정 13석이 분모에 섞인다.
       expect(screen.getByText('551 / 564')).toBeInTheDocument();
       // 잔여석은 줄일지 더 나눠줄지를 정하는 조치 대상이라 작게 함께 둔다.
       expect(screen.getByText('잔여 13석')).toBeInTheDocument();
@@ -369,7 +369,7 @@ describe('DashboardPage', () => {
       expect(within(row).getByText('80.0%')).toBeInTheDocument();
     });
 
-    it('계약 좌석과 배정 좌석을 나란히 보여준다', async () => {
+    it('설정 좌석과 배정 좌석을 나란히 보여준다', async () => {
       // 둘의 차이(미배정 좌석)도 돈이 나가는 자리다. 한 칸만 보이면 도입률이 낮을 때
       // 안 쓰는 사람 탓인지 안 나눠준 좌석 탓인지 가려진다.
       renderWithProviders(<DashboardPage />);
@@ -378,7 +378,7 @@ describe('DashboardPage', () => {
       const row = screen.getByRole('row', { name: /Claude Enterprise/ });
       expect(within(row).getByText('407석')).toBeInTheDocument();
       expect(within(row).getByText('420석')).toBeInTheDocument();
-      // 333/407 = 81.8% — 분모가 계약(420)이 아니라 배정 좌석이다.
+      // 333/407 = 81.8% — 분모가 설정 좌석(420)이 아니라 배정 좌석이다.
       expect(within(row).getByText('81.8%')).toBeInTheDocument();
     });
 
@@ -388,7 +388,7 @@ describe('DashboardPage', () => {
       await screen.findByText('$18,298');
 
       const row = screen.getByRole('row', { name: /Claude Team Standard/ });
-      // 배정·계약 두 칸 모두 설정 없음이다 (할당 항목이 없어 계약으로 되돌아가는데 그것도 없다).
+      // 배정·설정 두 칸 모두 설정 없음이다 (할당 항목이 없어 설정 좌석으로 되돌아가는데 그것도 없다).
       expect(within(row).getAllByText('설정 없음')).toHaveLength(2);
       expect(within(row).queryByText('0석')).not.toBeInTheDocument();
       expect(screen.getByRole('note')).toHaveTextContent('API연동');
