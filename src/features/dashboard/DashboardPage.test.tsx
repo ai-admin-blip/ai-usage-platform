@@ -37,10 +37,6 @@ const PREPAID_GROUP = {
   billingMode: 'prepaid',
   hasCustomLimit: false,
   detailAxes: { product: true, model: true, requests: true },
-  // 상단에 따로 카드를 띄울 그룹. **어느 그룹인지는 서버가 정한다** (§9.8).
-  kpiCard: true,
-  // 탭과 무관한 그 달 전체 금액이다. 탭을 눌렀을 때의 금액과 같아야 한다.
-  spendUsd: 7925,
 } as const;
 
 /** ChatGPT Enterprise — OpenAI 내보내기가 계정별 금액만 준다 (Q-25). */
@@ -198,64 +194,6 @@ describe('DashboardPage', () => {
         분자에 1, 분모에 2로 잡혀 항상 낮게 나온다.
       */
       expect(await screen.findByText(/도입률 64\.2%/)).toBeInTheDocument();
-    });
-
-    it('서버가 고른 그룹은 금액 카드를 따로 띄운다', async () => {
-      /*
-        선결제 좌석 요금은 **써도 안 써도 같은 금액**이 매달 나간다 (Q-20).
-        탭을 눌러야만 보이면 총무팀이 매달 확인해야 할 고정비가 화면에서 사라진다.
-      */
-      renderWithProviders(<DashboardPage />);
-
-      // 탭 막대에도 `Claude Team`이 있으므로 KPI 행 안으로 좁혀 본다.
-      const kpiRow = (await screen.findByText('$18,298')).closest('.kpi-row');
-      expect(kpiRow).not.toBeNull();
-      const card = within(kpiRow as HTMLElement)
-        .getByText('Claude Team')
-        .closest('div');
-      expect(within(card as HTMLElement).getByText('$7,925')).toBeInTheDocument();
-    });
-
-    it('탭을 바꿔도 그룹 카드 금액은 그대로다', async () => {
-      // 카드가 답하는 질문은 "이 플랜에 매달 얼마가 나가나"다. 탭을 타면
-      // 다른 탭에서 0원으로 보여, 고정비가 사라진 것처럼 읽힌다.
-      renderWithProviders(<DashboardPage />);
-      await screen.findByText('$18,298');
-
-      await userEvent.click(screen.getByRole('tab', { name: 'Claude Enterprise' }));
-
-      await waitFor(() => {
-        const kpiRow = screen.getByText('$18,298').closest('.kpi-row');
-        const card = within(kpiRow as HTMLElement)
-          .getByText('Claude Team')
-          .closest('div');
-        expect(within(card as HTMLElement).getByText('$7,925')).toBeInTheDocument();
-      });
-    });
-
-    it('구버전 백엔드가 카드 칸을 안 보내면 카드만 빠진다', async () => {
-      /*
-        GAS는 "붙여넣기 ≠ 배포"라(§9.2) 구버전이 살아 있을 수 있다. 스키마를
-        필수로 두면 **대시보드가 통째로 안 뜬다** (Q-71이 정확히 그 사고였다).
-      */
-      vi.mocked(fetchUsageSummary).mockResolvedValue({
-        ...SUMMARY,
-        // 구버전이 보내던 칸만 적는다 — `kpiCard`·`spendUsd`가 없다.
-        groups: SUMMARY.groups.map((group) => ({
-          groupKey: group.groupKey,
-          label: group.label,
-          provider: group.provider,
-          company: group.company,
-          billingMode: group.billingMode,
-          hasCustomLimit: group.hasCustomLimit,
-          detailAxes: group.detailAxes,
-        })),
-      });
-      renderWithProviders(<DashboardPage />);
-
-      // 나머지 카드는 그대로 뜬다.
-      expect(await screen.findByText('$18,298')).toBeInTheDocument();
-      expect(screen.queryByText('$7,925')).not.toBeInTheDocument();
     });
 
     it('한도 초과자 카드를 띄우지 않는다', async () => {
@@ -703,11 +641,14 @@ describe('등급이 갈린 선결제 탭', () => {
     givenAllSucceed();
   });
 
-  it('좌석 카드 두 장을 숨기고 좌석 현황 표에 맡긴다', async () => {
+  it('다른 탭과 **같은 카드 세 장**을 보여준다', async () => {
     /*
-      프리미엄·스탠다드가 따로 계약되고 단가도 다르다. 한 장으로 합쳐 보여주면
-      어느 등급의 좌석이 남는지 알 수 없고, 바로 아래 표가 같은 숫자를 등급별로
-      다시 보여준다 — 같은 것을 두 번 그리는 셈이 된다.
+      전에는 좌석 카드 두 장을 숨겼다 — 프리미엄·스탠다드가 따로 계약돼 합치면
+      어느 등급이 남는지 모른다는 이유였다. 그런데 **`전체` 탭은 구독 8개를 이미
+      합쳐 보여준다.** 거기서 괜찮은 합산이 한 그룹 안에서만 문제일 이유가 없고,
+      등급별 내역은 바로 아래 좌석 현황 표에 그대로 남아 있다.
+      탭마다 카드 장수가 달라지면 **탭을 옮길 때 화면이 흔들려** 같은 지표를
+      비교하기 어렵다 (2026-12-22).
     */
     const user = userEvent.setup();
     renderWithProviders(<DashboardPage />);
@@ -716,12 +657,11 @@ describe('등급이 갈린 선결제 탭', () => {
     await user.click(screen.getByRole('tab', { name: 'Claude Team' }));
 
     await waitFor(() => {
-      expect(screen.queryByText('활성 사용자')).not.toBeInTheDocument();
+      expect(screen.getByText('활성 사용자')).toBeInTheDocument();
     });
-    // 좌석 현황 **표**는 남아 있어야 한다 — 숨기는 것은 카드뿐이다.
-    expect(screen.getByRole('columnheader', { name: '보유 인원' })).toBeInTheDocument();
-    // 월 사용액 카드는 그대로다.
     expect(screen.getByText('월 사용액')).toBeInTheDocument();
+    // 좌석 현황 **표**도 그대로다 — 등급별 내역은 거기서 본다.
+    expect(screen.getByRole('columnheader', { name: '보유 인원' })).toBeInTheDocument();
   });
 
   it('전체 탭에서는 그대로 보여준다', async () => {

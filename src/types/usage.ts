@@ -92,21 +92,6 @@ export const subscriptionGroupSchema = z.object({
   hasCustomLimit: z.boolean(),
   /** 이 그룹에서 그릴 수 있는 상세 축. 없는 축은 패널을 숨긴다 */
   detailAxes: detailAxesSchema,
-  /**
-   * 대시보드 상단에 **따로 카드를 띄울** 그룹인지. 어느 그룹인지는 서버가 정한다.
-   *
-   * 선택 칸인 이유: GAS는 "붙여넣기 ≠ 배포"라(§9.2) 구버전 백엔드가 살아 있을 수
-   * 있다. 필수로 두면 **스키마가 통째로 실패해 대시보드가 안 뜬다** (Q-71).
-   * 없으면 카드만 안 그린다.
-   */
-  kpiCard: z.boolean().optional(),
-  /**
-   * 그 달 이 그룹의 금액 (USD). **탭과 무관한 전체 값**이다.
-   *
-   * `null`은 0이 아니라 **모름**이다 — 이 값을 채우지 않는 조회에서는 null로 온다.
-   * 0으로 접으면 "안 썼다"와 구분되지 않는다 (§9.8).
-   */
-  spendUsd: z.number().nullable().optional(),
 });
 
 /** 구독 그룹. */

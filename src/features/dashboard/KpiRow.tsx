@@ -9,21 +9,18 @@ import './dashboard.css';
 type KpiRowProps = {
   /** KPI 요약 */
   readonly summary: UsageSummary;
-  /**
-   * 좌석 관련 카드(활성 사용자·좌석 현황)를 숨길지.
-   *
-   * 등급이 둘로 갈린 선결제 그룹에서 켠다. 그런 그룹은 **좌석이 프리미엄/스탠다드로
-   * 나뉘어 따로 결제되는데**, 합쳐 한 장으로 보여주면 두 등급이 섞여 어느 쪽 좌석이
-   * 남는지 알 수 없다. 아래 좌석 현황 표가 등급별로 나눠 보여주므로 그쪽에 맡긴다.
-   */
-  readonly hideSeatCards?: boolean;
 };
 
 /**
- * 대시보드 상단 KPI 카드.
+ * 대시보드 상단 KPI 3장.
  *
- * 장수가 고정이 아니다: 좌석 카드 두 장은 등급이 갈린 그룹에서 숨고,
- * 그룹별 금액 카드는 **서버가 고른 그룹 수**만큼 늘어난다.
+ * **모든 탭이 같은 세 장을 보여준다** (2026-12-22). 전에는 등급이 갈린 선결제
+ * 그룹(Claude Team·팀민트·ChatGPT Business)에서 좌석 카드 두 장을 숨겼다 —
+ * 프리미엄·스탠다드가 따로 계약돼 합치면 어느 등급이 남는지 모른다는 이유였다.
+ * 그런데 **`전체` 탭은 구독 8개를 이미 합쳐 보여준다.** 그 탭에서 괜찮은 합산이
+ * 한 그룹 안에서만 문제가 될 이유가 없고, 등급별 내역은 바로 아래 좌석 현황 표에
+ * 그대로 남아 있다. 탭마다 카드 장수가 달라지면 **탭을 옮길 때 화면이 흔들려**
+ * 같은 지표를 비교하기 어렵다.
  *
  * 한도 초과자 카드를 뺀 이유: 선결제 구독(Enterprise 외 전부)은 한도 개념이 없고,
  * 후결제인 Claude Enterprise만 맞춤한도를 갖는다. 전 구독을 한 장으로 세면
@@ -33,10 +30,9 @@ type KpiRowProps = {
  * 달라지면 안 된다. 여기서 직접 나눗셈을 하면 **분모 0·무제한 처리가 또 갈린다.**
  * @param props 컴포넌트 입력
  * @param props.summary KPI 요약
- * @param props.hideSeatCards 좌석 관련 카드를 숨길지
  * @returns KPI 카드 행
  */
-export function KpiRow({ summary, hideSeatCards = false }: KpiRowProps) {
+export function KpiRow({ summary }: KpiRowProps) {
   const { formatMoney } = useCurrency();
   const change = comparePeriods(summary.spendUsd, summary.previousSpendUsd);
   /*
@@ -60,17 +56,6 @@ export function KpiRow({ summary, hideSeatCards = false }: KpiRowProps) {
   */
   const spareSeats = summary.seatTotal - summary.seatAssignedTotal;
 
-  /*
-    그룹별 금액 카드 (2026-12-22). **어느 그룹을 띄울지는 서버가 정한다** —
-    프론트에 그룹 키를 박으면 구독이 늘거나 이름이 바뀔 때 조용히 갈린다 (§9.8).
-
-    `kpiCard`·`spendUsd`가 **선택 칸**이라 구버전 백엔드에서는 목록이 비고 카드만
-    안 그려진다. 스키마를 필수로 두면 대시보드가 통째로 안 뜬다 (Q-71·Q-80).
-  */
-  const groupCards = summary.groups.filter(
-    (group) => group.kpiCard === true && group.spendUsd !== undefined,
-  );
-
   return (
     <div className="kpi-row">
       <StatTile
@@ -90,57 +75,35 @@ export function KpiRow({ summary, hideSeatCards = false }: KpiRowProps) {
         }
       />
 
+      <StatTile
+        label="활성 사용자"
+        value={formatCount(summary.activeUserCount, '명')}
+        /*
+          요청수가 0이고 토큰이 있으면 **토큰을 보여준다** (Q-25·Q-50).
+          ChatGPT 2종은 제공사가 요청수를 주지 않아 `요청 0건`이 뜨는데,
+          그것은 "안 썼다"가 아니라 "모른다"이다. 토큰은 주므로 그걸 대신 센다.
+        */
+        secondary={
+          summary.requests === 0 && summary.tokens > 0
+            ? `토큰 ${formatCount(summary.tokens)}`
+            : `요청 ${formatCount(summary.requests)}건`
+        }
+        hint="해당 월에 실제 사용 기록이 있는 인원"
+      />
+
       {/*
-        **탭과 무관하게 그 달 전체**를 보여준다. 선결제 좌석 요금이라 써도 안 써도
-        같은 금액이 나가는데(Q-20), 탭을 눌러야만 보이면 총무팀이 매달 확인해야 할
-        고정비가 화면에서 사라진다. 본사와 자회사를 **합치지 않는 이유**는 따로
-        계약돼 있어 합산하면 어느 쪽이 늘었는지 안 보이기 때문이다 (D-2).
-
-        `hideSeatCards`를 타지 않는다 — 그 플래그는 등급이 갈린 그룹에서 **좌석**
-        카드가 뜻을 잃어 숨기는 것이고, 금액은 등급을 합쳐도 그대로 맞다.
+        설정 좌석 대비 **배정** 좌석을 보여준다. 전에는 `사용 인원 / 배정`이었는데,
+        그러면 **확보해 둔 좌석이 화면 어디에도 안 보였다.**
+        사용 인원은 왼쪽 `활성 사용자` 카드가 이미 말해주고, 구독별 도입률은
+        아래 좌석 현황 표에 남아 있다. 세 숫자를 한 칸에 몰면 어느 것도 안 읽힌다.
+        잔여석을 **작게 밑에** 두는 이유는 그것이 주 지표가 아니라 조치 대상이기 때문이다.
       */}
-      {groupCards.map((group) => (
-        <StatTile
-          key={group.groupKey}
-          label={group.label}
-          value={formatMoney(group.spendUsd ?? null, { compact: true })}
-          hint="탭과 무관하게 그 달 전체 · 좌석 요금"
-        />
-      ))}
-
-      {!hideSeatCards && (
-        <>
-          <StatTile
-            label="활성 사용자"
-            value={formatCount(summary.activeUserCount, '명')}
-            /*
-              요청수가 0이고 토큰이 있으면 **토큰을 보여준다** (Q-25·Q-50).
-              ChatGPT 2종은 제공사가 요청수를 주지 않아 `요청 0건`이 뜨는데,
-              그것은 "안 썼다"가 아니라 "모른다"이다. 토큰은 주므로 그걸 대신 센다.
-            */
-            secondary={
-              summary.requests === 0 && summary.tokens > 0
-                ? `토큰 ${formatCount(summary.tokens)}`
-                : `요청 ${formatCount(summary.requests)}건`
-            }
-            hint="해당 월에 실제 사용 기록이 있는 인원"
-          />
-
-          {/*
-            설정 좌석 대비 **배정** 좌석을 보여준다. 전에는 `사용 인원 / 배정`이었는데,
-            그러면 **확보해 둔 좌석이 화면 어디에도 안 보였다.**
-            사용 인원은 왼쪽 `활성 사용자` 카드가 이미 말해주고, 구독별 도입률은
-            아래 좌석 현황 표에 남아 있다. 세 숫자를 한 칸에 몰면 어느 것도 안 읽힌다.
-            잔여석을 **작게 밑에** 두는 이유는 그것이 주 지표가 아니라 조치 대상이기 때문이다.
-          */}
-          <StatTile
-            label="좌석 현황"
-            value={`${formatCount(summary.seatAssignedTotal)} / ${formatCount(summary.seatTotal)}`}
-            secondary={`잔여 ${formatCount(spareSeats, '석')}`}
-            hint={`설정 좌석 대비 배정 좌석 · 도입률 ${formatPercent(adoptionRate)}`}
-          />
-        </>
-      )}
+      <StatTile
+        label="좌석 현황"
+        value={`${formatCount(summary.seatAssignedTotal)} / ${formatCount(summary.seatTotal)}`}
+        secondary={`잔여 ${formatCount(spareSeats, '석')}`}
+        hint={`설정 좌석 대비 배정 좌석 · 도입률 ${formatPercent(adoptionRate)}`}
+      />
     </div>
   );
 }

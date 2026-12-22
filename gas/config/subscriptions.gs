@@ -428,18 +428,6 @@ function config_keysForGroup(groupKey) {
  * 사용자가 보는 탭은 그 5개다.
  * @returns {Object[]} `{groupKey, label, provider, company, seatTotalItems}` 배열 (레지스트리 순서)
  */
-/**
- * 대시보드 상단에 **따로 카드를 띄울** 구독 그룹.
- *
- * 프론트에 그룹 키를 박지 않는 이유 (CLAUDE.md §9.8): 구독이 늘거나 이름이 바뀔 때
- * 화면과 레지스트리가 **조용히 갈린다.** 어느 그룹을 강조할지는 운영 판단이므로
- * 여기 한 줄로 바꾼다.
- *
- * 왜 이 둘인가: 선결제 좌석 요금이라 **쓰든 안 쓰든 매달 같은 금액이 나가고**,
- * 본사와 자회사가 따로 계약돼 합산하면 어느 쪽이 늘었는지 안 보인다 (D-2).
- */
-var KPI_CARD_GROUPS = ['claude-team', 'claude-team-teammint'];
-
 function config_listGroups() {
   var seen = {};
   var groups = [];
@@ -459,11 +447,6 @@ function config_listGroups() {
       // 없는 축은 화면이 패널을 통째로 숨긴다. 빈 차트를 그리면 "데이터가 없다"와
       // "0이다"가 같아 보인다 (Q-25).
       detailAxes: config_groupDetailAxes(key),
-      // 상단 KPI 카드로 띄울 그룹인지. 금액은 조회가 채운다.
-      kpiCard: KPI_CARD_GROUPS.indexOf(key) > -1,
-      // 그 달 금액. `svc_getUsageSummary`가 채우고, 다른 경로에서는 null로 남는다 —
-      // 0으로 두면 "안 썼다"로 읽혀 **모름과 0이 같아진다** (§9.8).
-      spendUsd: null,
     });
   }
   return groups;
