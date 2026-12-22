@@ -109,24 +109,38 @@ function repo_summarizeBillingFor(month, subscriptionKeys, rateKrwPerUsd) {
   }
 
   var rows = [];
-  var totalUsd = null;
-  var totalKrw = null;
   var keys = Object.keys(byKey);
+  var sumUsd = 0;
+  var sumKrw = 0;
+  /*
+    합계는 **한 줄이라도 모르면 모른다** (Q-44).
+
+    2026-12-22까지 코드가 그 반대로 돌았다 — `null`인 줄을 건너뛰고 아는 것만
+    더해서, 한 구독의 금액이 비면 **나머지만 더한 값이 그 달 전체 청구액처럼**
+    보였다. 주석은 규칙대로 적혀 있는데 아래 줄이 지키지 않던 자리다.
+
+    합계를 못 내는 것이 **적게 보여주는 것보다 낫다**: 화면은 `—`로 바뀌어
+    "모른다"를 말하지만, 일부만 더한 숫자는 **틀린 줄도 모르고 믿게** 된다.
+    어느 줄이 비었는지는 `rows`에 그대로 있어 화면과 진단이 짚어준다.
+  */
+  var usdComplete = true;
+  var krwComplete = true;
 
   for (var r = 0; r < keys.length; r++) {
     var row = repo_fillBillingCurrency_(keys[r], byKey[keys[r]], rateKrwPerUsd);
     rows.push(row);
 
-    // 합계는 **한 칸이라도 모르면 모른다.** 아는 것만 더하면 "일부만 더한 합계"가
-    // 전체처럼 보인다.
-    if (row.billedUsd !== null) totalUsd = (totalUsd || 0) + row.billedUsd;
-    if (row.billedKrw !== null) totalKrw = (totalKrw || 0) + row.billedKrw;
+    if (row.billedUsd === null) usdComplete = false;
+    else sumUsd += row.billedUsd;
+    if (row.billedKrw === null) krwComplete = false;
+    else sumKrw += row.billedKrw;
   }
 
   return {
     rows: rows,
-    totalUsd: totalUsd,
-    totalKrw: totalKrw,
+    // 줄이 하나도 없으면 합계도 `null`이다 — `$0`은 "청구가 0원"이라는 뜻이 된다.
+    totalUsd: keys.length > 0 && usdComplete ? sumUsd : null,
+    totalKrw: keys.length > 0 && krwComplete ? sumKrw : null,
     hasData: matched > 0,
   };
 }
