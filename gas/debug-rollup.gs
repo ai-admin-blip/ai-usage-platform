@@ -327,7 +327,16 @@ function debug_inspectSummary(month) {
     Logger.log('  전월 사용액   : $' + summary.previousSpendUsd.toFixed(2));
     Logger.log('  요청수        : ' + summary.requests);
     Logger.log('  활성 사용자   : ' + summary.activeUserCount + '명');
-    Logger.log('  계약 좌석수   : ' + summary.seatTotal + '석');
+    // 설정 · 배정을 **나란히** 찍는다. 한 칸만 보면 잔여석이 몇 석인지 알 수 없고,
+    // 둘이 어젤때 같은 값으로 찍히던 사고(2026-12-22)를 로그에서도 보지 못했다.
+    Logger.log('  설정 좌석수   : ' + summary.seatTotal + '석');
+    Logger.log(
+      '  배정 좌석수   : ' +
+        summary.seatAssignedTotal +
+        '석 (잔여 ' +
+        (summary.seatTotal - summary.seatAssignedTotal) +
+        '석)',
+    );
     Logger.log('  한도 초과자   : ' + summary.overLimitCount + '명');
     // 환율은 값과 **출처**를 함께 찍는다. 숫자만 보면 그 달 수집분인지 직전 달에서
     // 거슬러 온 값인지 알 수 없고, 없을 때도 사람이 뭘 고쳐야 할지 알 수 없다.

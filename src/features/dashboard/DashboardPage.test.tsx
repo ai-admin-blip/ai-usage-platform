@@ -95,12 +95,16 @@ const SUMMARY: UsageSummary = {
       company: 'hq',
       tier: 'premium',
       billingMode: 'prepaid',
-      seatTotal: 25,
-      // 등급별 구독은 `API연동`에 할당 항목이 없어 설정 좌석으로 되돌아간다.
-      seatAssigned: null,
+      seatTotal: 30,
+      /*
+        2026-12-22 실측값이다. 설정 30석인데 명부에는 29명뿐이라 **잔여가 1석**이다.
+        전에는 `API연동`에 할당 항목이 없다고 설정 좌석(30)으로 되돌아가, 배정도 30석으로
+        찍혀 **그 1석이 화면에서 사라졌다.** 이제 서버가 명부 좌석 수를 보낸다.
+      */
+      seatAssigned: 29,
       seatReason: '',
-      activeUserCount: 20,
-      personCount: 25,
+      activeUserCount: 29,
+      personCount: 29,
       limitUsd: 125,
     },
     {
@@ -113,7 +117,8 @@ const SUMMARY: UsageSummary = {
       tier: 'standard',
       billingMode: 'prepaid',
       seatTotal: null,
-      seatAssigned: null,
+      // 설정 좌석만 못 찾았다. 배정은 명부에서 세므로 `API연동`이 어긋나도 알 수 있다.
+      seatAssigned: 1,
       seatReason: '그룹 없음: `Claude Team Premium`',
       activeUserCount: 1,
       personCount: 1,
@@ -362,11 +367,27 @@ describe('DashboardPage', () => {
 
       const row = screen.getByRole('row', { name: /Claude Team Premium/ });
       expect(within(row).getByText('프리미엄')).toBeInTheDocument();
-      expect(within(row).getByText('20명')).toBeInTheDocument();
-      // 등급별 구독은 할당 항목이 없어 배정·계약이 둘 다 25석으로 같다.
-      expect(within(row).getAllByText('25석')).toHaveLength(2);
-      // 20/25 = 80.0%
-      expect(within(row).getByText('80.0%')).toBeInTheDocument();
+      // 보유 인원과 사용 인원이 둘 다 29명이다 — 좌석을 받은 사람이 전부 썼다.
+      expect(within(row).getAllByText('29명')).toHaveLength(2);
+      // 29/29 = 100.0%. 분모는 설정 좌석(30)이 아니라 **배정** 좌석이다 (Q-26).
+      expect(within(row).getByText('100.0%')).toBeInTheDocument();
+    });
+
+    it('할당 항목이 없는 구독도 배정과 설정을 따로 보여준다', async () => {
+      /*
+        **이 테스트가 없어서 한 번 놓쳤다** (2026-12-22). 등급별 구독은 배정 좌석이
+        설정 좌석으로 되돌아가, 아직 아무에게도 주지 않은 좌석이 **배정된 것처럼**
+        찍혔다. 두 칸이 늘 같은 값이라 잔여석이 영원히 0이 된다.
+
+        스탠다드가 맞아 보였던 것은 고쳐져서가 아니라 **그 등급엔 차이가 없었기**
+        때문이다. 그래서 차이가 있는 등급으로 고정한다.
+      */
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      const row = screen.getByRole('row', { name: /Claude Team Premium/ });
+      expect(within(row).getByText('29석')).toBeInTheDocument();
+      expect(within(row).getByText('30석')).toBeInTheDocument();
     });
 
     it('설정 좌석과 배정 좌석을 나란히 보여준다', async () => {
@@ -388,8 +409,9 @@ describe('DashboardPage', () => {
       await screen.findByText('$18,298');
 
       const row = screen.getByRole('row', { name: /Claude Team Standard/ });
-      // 배정·설정 두 칸 모두 설정 없음이다 (할당 항목이 없어 설정 좌석으로 되돌아가는데 그것도 없다).
-      expect(within(row).getAllByText('설정 없음')).toHaveLength(2);
+      // 설정 칸만 `설정 없음`이다. 배정은 명부에서 세므로 `API연동`이 어긋나도 남는다 —
+      // 두 칸의 출처가 다르다는 것이 여기서 드러난다.
+      expect(within(row).getAllByText('설정 없음')).toHaveLength(1);
       expect(within(row).queryByText('0석')).not.toBeInTheDocument();
       expect(screen.getByRole('note')).toHaveTextContent('API연동');
     });

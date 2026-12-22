@@ -106,9 +106,31 @@ function svc_getUsageSummary(payload) {
     var seats = described.seatTotal;
     if (seats !== null) seatTotal += seats;
 
-    // 도입률의 분모는 **배정된 좌석**이다. 할당 항목이 없는 구독(등급별)은 계약 좌석으로
-    // 되돌아간다 — 그 경우 둘이 같은 값이라 분모가 바뀌지 않는다.
+    // 그 달 그 구독의 좌석을 가졌던 인원. 배정 좌석과 보유 인원이 함께 쓴다.
+    var holders = svc_countKeys_(peopleBySubscription[SUBSCRIPTIONS[i].key] || {});
+
+    /*
+      도입률의 분모는 **배정된 좌석**이다 (Q-26).
+
+      할당 좌석 항목이 **없는** 구독(등급별 선결제)은 전에 설정 좌석으로 되돌아갔다.
+      그런데 그러면 **아직 아무에게도 주지 않은 좌석이 배정된 것처럼** 보여
+      잔여석이 늘 0이 된다 — Q-26이 갈라 놓으려던 두 숫자가 다시 한 칸에 섞인다.
+      (실측 2026-12-22: Claude Team 프리미엄이 설정 30석 / 명부 29명인데 배정도
+      30석으로 찍혀 **잔여 1석이 화면에서 사라졌다.** 스탠다드가 맞아 보인 것은
+      고쳐져서가 아니라 그 등급엔 차이가 없었기 때문이다.)
+
+      그 구독들은 좌석을 **관리자가 콘솔에서 언제든 더하고**(Q-95) 제공사 API도
+      없어서, **명부가 유일한 배정 기록**이다. 그래서 명부 좌석 수로 센다.
+      그 결과 `보유 인원`과 같은 값이 되는데 그건 중복이 아니라 **정의가 같아서**다 —
+      한 좌석이 한 사람에게 붙으므로 좌석을 가진 사람 수가 곧 배정 좌석 수다.
+      Claude Enterprise는 둘이 다르다(API 배정 407석 / 사용 기록 333명).
+
+      **항목이 있는데 값을 못 찾은 경우는 폴백을 그대로 둔다.** 그건 시트가
+      어긋난 것이지 "명부가 기록"인 구독이 아니다 — 명부로 세면 동기화가 끊긴
+      사이에 배정 좌석이 조용히 줄어든다.
+    */
     var assigned = repo_getSubscriptionSeatAssigned(SUBSCRIPTIONS[i].key, apiConfig);
+    if (assigned === null && !SUBSCRIPTIONS[i].seatAssignedItem) assigned = holders;
     seatAssignedTotal += assigned === null ? seats || 0 : assigned;
 
     subscriptions.push({
@@ -120,13 +142,13 @@ function svc_getUsageSummary(payload) {
       tier: SUBSCRIPTIONS[i].tier,
       billingMode: SUBSCRIPTIONS[i].billingMode,
       seatTotal: seats,
-      // 할당 좌석수. 항목이 없는 구독은 null이고, 화면은 계약 좌석을 분모로 쓴다.
+      // 할당 좌석수. 제공사 항목이 있으면 그 값, 없으면 명부 좌석 수다(위 주석).
       seatAssigned: assigned,
       // 좌석수를 못 찾은 이유. 화면이 `0석`과 `설정 없음`을 구분해 보여준다.
       seatReason: described.reason,
       activeUserCount: svc_countKeys_(activeBySubscription[SUBSCRIPTIONS[i].key] || {}),
       // 명부·로우데이터에 그 달 행이 있는 인원. 선결제 요금의 근거다.
-      personCount: svc_countKeys_(peopleBySubscription[SUBSCRIPTIONS[i].key] || {}),
+      personCount: holders,
       limitUsd: repo_getSubscriptionLimitUsd(SUBSCRIPTIONS[i].key, apiConfig),
     });
 

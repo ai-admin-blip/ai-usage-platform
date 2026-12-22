@@ -34,6 +34,11 @@ const TIER_LABEL: Record<SubscriptionInfo['tier'], string> = {
  * 차이(미배정 좌석)도 돈이 나가는 자리다. 한 칸만 보여주면 "도입률이 낮다"가 안 쓰는
  * 사람 탓인지 안 나눠준 좌석 탓인지 가려지지 않는다.
  *
+ * **등급별 구독은 배정 좌석과 보유 인원이 같은 값이다** (2026-12-22). 그 구독들은
+ * 제공사 API가 없어 **명부가 유일한 배정 기록**이고, 한 좌석이 한 사람에게 붙으므로
+ * 좌석을 가진 사람 수가 곧 배정 좌석 수다. 중복이 아니라 정의가 같은 것이고,
+ * Claude Enterprise는 둘이 다르다(API 배정 407석 / 사용 기록 333명).
+ *
  * **`계약 좌석`이 아니라 `설정 좌석`인 이유** (Q-95): Enterprise 2종만 계약서에서 오는
  * 수량이고, Claude Team·ChatGPT Business는 **관리자가 콘솔에서 좌석을 언제든 더할 수
  * 있어** `API연동`의 숫자는 사람이 적어 둔 값이다. `계약`이라고 적으면 **안 줘도 돈이
@@ -78,7 +83,12 @@ export function SeatStatus({ subscriptions }: SeatStatusProps) {
         </thead>
         <tbody role="rowgroup">
           {subscriptions.map((item) => {
-            // 할당 항목이 없는 구독(등급별)은 계약 좌석으로 되돌아간다.
+            /*
+              서버가 배정 좌석을 정한다 — 제공사 항목이 있으면 그 값, 없으면 명부
+              좌석 수다. 여기 폴백은 **구버전 백엔드**를 위한 것이다 (Q-80과 같은 이유).
+              설정 좌석으로 되돌아가면 잔여석이 0으로 보이지만, 화면이 통째로
+              비는 것보다는 낫다.
+            */
             const assigned = item.seatAssigned ?? item.seatTotal;
             const adoption = calculateAdoptionRate(item.activeUserCount, assigned ?? 0);
 
