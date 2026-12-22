@@ -65,8 +65,22 @@ function debug_runDivisionExport_(month, confirm) {
   }
 
   if (!confirm) {
+    var groups = result.groups || [];
+    var headcountTotal = 0;
     for (var i = 0; i < result.divisions.length; i++) {
       var row = result.divisions[i];
+      headcountTotal += row.headcount;
+
+      /*
+        구독별 금액을 **한 줄에 이어 붙인다.** 본부마다 줄을 나누면 15곳 × 5구독이
+        75줄이 되어 정작 위의 경고(`시트_내보내기`에 없는 본부)가 밀려난다.
+      */
+      var byGroup = '';
+      var amounts = row.spendByGroup || [];
+      for (var g = 0; g < groups.length && g < amounts.length; g++) {
+        byGroup += (byGroup === '' ? '' : ' · ') + groups[g].label + ' $' + amounts[g].toFixed(0);
+      }
+
       Logger.log(
         (row.hasUrl ? '  ' : '  ⚠️URL없음 ') +
           row.division +
@@ -77,9 +91,21 @@ function debug_runDivisionExport_(month, confirm) {
           '명 · 활성 ' +
           row.activeCount +
           '명 · $' +
-          row.spendUsd.toFixed(2),
+          row.spendUsd.toFixed(2) +
+          (byGroup === '' ? '' : '\n      ' + byGroup),
       );
     }
+
+    /*
+      명부 인원 합계를 **마지막에 한 줄로** 찍는다. 전체가 0명이면 사전이 끊겼거나
+      명부를 못 읽은 것이다 — 그 상태가 한동안 눈에 띄지 않았다. 본부마다 0명인
+      것은 훑어야 알지만, 합계 0명은 한 줄로 보인다.
+    */
+    Logger.log(
+      headcountTotal > 0
+        ? '명부 인원 합계: ' + headcountTotal + '명'
+        : '⚠️ 명부 인원이 전부 0명이다 — `_조직_본부매핑`이 비었거나 명부를 못 읽었다.',
+    );
     Logger.log('아무것도 쓰지 않았다. 실행하려면 `debug_exportDivisions()`.');
     return;
   }

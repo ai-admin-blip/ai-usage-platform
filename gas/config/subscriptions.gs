@@ -453,6 +453,23 @@ function config_listGroups() {
 }
 
 /**
+ * 어느 그룹에 속하는 키인지 알려준다. 집계 행을 **그룹 단위로 접을 때** 쓴다.
+ *
+ * 집계 탭의 `구독키`는 등급까지 쪼갠 키(`claude-team-premium`)일 수도 있고,
+ * 등급을 가리지 못해 **그룹 키**(`claude-team`)로 적힌 것일 수도 있다. 둘을 따로
+ * 세면 같은 구독이 두 칸으로 갈려 **탭 합계가 전체 합계와 어긋난다** (§9.8).
+ *
+ * 레지스트리에 없는 키는 **그대로 돌려준다.** 사람이 적은 값이 섞일 수 있는데,
+ * 버리면 그 금액이 어디로 갔는지 모른 채 합계만 안 맞는다 (Q-44와 같은 판단).
+ * @param {string} key 구독 키 또는 그룹 키
+ * @returns {string} 그룹 키
+ */
+function config_groupKeyOf(key) {
+  var sub = config_findSubscription(key);
+  return sub ? sub.groupKey : key;
+}
+
+/**
  * 구독 그룹 키 → 사람이 읽을 이름.
  *
  * 그룹 키는 **사용량 탭을 공유하는 구독 묶음**의 식별자다(등급만 다른 짝).

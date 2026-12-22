@@ -17,6 +17,11 @@ const PREVIEW: DivisionExportPreview = {
   excludedUnmatched: 14,
   // 집계에는 있는데 `시트_내보내기`에 없는 본부 (§9.4가 지적한 상태)
   missingTargets: ['AI Labs'],
+  groups: [
+    { groupKey: 'claude-ent', label: 'Claude Enterprise' },
+    { groupKey: 'claude-team', label: 'Claude Team' },
+    { groupKey: 'chatgpt-biz', label: 'ChatGPT Business' },
+  ],
   divisions: [
     {
       division: '경영본부',
@@ -25,6 +30,7 @@ const PREVIEW: DivisionExportPreview = {
       spendUsd: 3120.5,
       headcount: 120,
       activeCount: 42,
+      spendByGroup: [3120.5, 375, 0],
     },
     {
       division: '쇼츠비',
@@ -33,6 +39,7 @@ const PREVIEW: DivisionExportPreview = {
       spendUsd: 90,
       headcount: 8,
       activeCount: 3,
+      spendByGroup: [90, 0, 25],
     },
   ],
 };
@@ -135,5 +142,47 @@ describe('DivisionExportPanel', () => {
     renderWithProviders(<DivisionExportPanel month="2026-12" />);
 
     expect(await screen.findByRole('button', { name: /내보내기/ })).toBeDisabled();
+  });
+  it('본부마다 구독 그룹 금액을 보여준다', async () => {
+    /*
+      본부장이 묻는 질문이 「우리 본부가 어디에 얼마를 쓰나」다. 개인 명세는
+      Claude Enterprise 하나만 담지만(선결제 좌석 요금을 개인 행에 섞으면
+      한도 대비율이 전원 100%가 된다 — Q-58), 본부 요약에서는 뜻이 있다.
+    */
+    renderWithProviders(<DivisionExportPanel month="2026-12" />);
+
+    const row = (await screen.findByRole('rowheader', { name: /경영본부/ })).closest('tr');
+    if (row === null) throw new Error('행을 찾지 못했습니다');
+    expect(row).toHaveTextContent('$375');
+    // 머리글은 서버가 준 그룹 이름이다 — 화면에 5개를 박아두지 않는다.
+    expect(screen.getByRole('columnheader', { name: 'ChatGPT Business' })).toBeInTheDocument();
+  });
+
+  it('구버전 백엔드가 구독별 금액을 안 보내면 그 열만 빠지고 표는 그린다', async () => {
+    // 스키마가 통째로 실패해 화면이 안 뜨는 것보다 낫다 (Q-71).
+    vi.mocked(previewDivisionExport).mockResolvedValue({
+      ...PREVIEW,
+      groups: undefined,
+      divisions: PREVIEW.divisions.map((row) => ({ ...row, spendByGroup: undefined })),
+    });
+    renderWithProviders(<DivisionExportPanel month="2026-12" />);
+
+    expect(await screen.findByRole('rowheader', { name: /경영본부/ })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('columnheader', { name: 'ChatGPT Business' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('명부 인원을 본부별로 보여준다', async () => {
+    /*
+      전체가 `0명`으로 나오던 자리다. 명부 레코드는 조직 정보를 `org` 안에 담는데
+      `employees[i].division`을 읽고 있었고, 그 값은 사전을 거치지 않은 명부 원문이라
+      집계의 본부명과 맞지도 않았다. 분자(집계)와 분모(명부)가 같은 축이어야 한다.
+    */
+    renderWithProviders(<DivisionExportPanel month="2026-12" />);
+
+    const row = (await screen.findByRole('rowheader', { name: /경영본부/ })).closest('tr');
+    if (row === null) throw new Error('행을 찾지 못했습니다');
+    expect(row).toHaveTextContent('120');
   });
 });

@@ -32,7 +32,20 @@ function repo_writeDivisionReport(url, tabName, report) {
   if (sheet) sheet.clear();
   else sheet = target.insertSheet(tabName);
 
-  var width = Math.max(report.summaryHeader.length, report.detailHeader.length);
+  /*
+    구독별 금액 블록은 **있을 수도 없을 수도** 있다 (구버전 보고서 모양과 섞이지
+    않게 선택으로 뒀다). 폭을 셋 중 가장 넓은 것으로 잡지 않으면 제목 병합이
+    표보다 좁아져 칸이 어긋나 보인다.
+  */
+  var groupHeader = report.groupHeader || [];
+  var groupRow = report.groupRow || [];
+  var hasGroupBlock = groupHeader.length > 1 && groupRow.length === groupHeader.length;
+
+  var width = Math.max(
+    report.summaryHeader.length,
+    report.detailHeader.length,
+    hasGroupBlock ? groupHeader.length : 0,
+  );
 
   // 1행: 제목 (언제 만든 것인지 함께 적는다 — 안 적으면 어느 시점 숫자인지 알 수 없다)
   sheet
@@ -61,8 +74,26 @@ function repo_writeDivisionReport(url, tabName, report) {
     .setFontWeight('bold');
   sheet.getRange(3, 2, 1, report.summaryRow.length - 1).setHorizontalAlignment('right');
 
-  // 5행: 개인 명세 머리글 (4행은 비워 요약과 명세를 눈으로 가른다)
+  /*
+    구독별 금액 블록 (5~6행). 요약 바로 아래에 둔다 — 본부장이 가장 먼저 보는
+    것이 "우리 본부가 얼마를 쓰나"이고, 개인 명세는 그 다음이다.
+    4행은 비워 요약과 눈으로 가른다.
+  */
   var headerRow = 5;
+  if (hasGroupBlock) {
+    sheet
+      .getRange(5, 1, 1, groupHeader.length)
+      .setValues([groupHeader])
+      .setBackground('#000000')
+      .setFontColor('#ffffff')
+      .setFontWeight('bold');
+    sheet.getRange(6, 1, 1, groupRow.length).setValues([groupRow]).setBackground('#eef2f7');
+    sheet.getRange(6, 2, 1, groupRow.length - 1).setHorizontalAlignment('right');
+    // 7행을 비우고 8행부터 개인 명세다.
+    headerRow = 8;
+  }
+
+  // 개인 명세 머리글
   sheet
     .getRange(headerRow, 1, 1, report.detailHeader.length)
     .setValues([report.detailHeader])

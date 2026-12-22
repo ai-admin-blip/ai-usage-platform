@@ -92,6 +92,13 @@ function svc_previewDivisionExport(payload) {
     excludedResigned: plan.excludedResigned,
     excludedUnmatched: plan.excludedUnmatched,
     missingTargets: plan.missingTargets,
+    /*
+      구독 그룹 **목록도 함께** 준다. 화면이 5개를 박아두면 구독이 늘 때 갈리고,
+      빠뜨린 화면은 그 금액을 조용히 안 보여준다 (§9.8 — 탭은 서버 레지스트리로 그린다).
+    */
+    groups: plan.groups.map(function (group) {
+      return { groupKey: group.groupKey, label: group.label };
+    }),
     divisions: plan.divisions.map(function (entry) {
       return {
         division: entry.division,
@@ -100,6 +107,9 @@ function svc_previewDivisionExport(payload) {
         spendUsd: entry.summary.spendUsd,
         headcount: entry.summary.headcount,
         activeCount: entry.summary.activeCount,
+        // `groups`와 **같은 순서**다. 이름을 키로 쓰지 않는 이유는 열 순서가 곧
+        // 시트에 쓰이는 순서라, 두 곳이 어긋나면 금액이 다른 구독 칸에 들어간다.
+        spendByGroup: entry.spendByGroup,
       };
     }),
   };
@@ -233,7 +243,14 @@ function svc_buildDivisionExportPlan_(payload) {
   var totalSpendUsd = 0;
   for (var t = 0; t < people.length; t++) totalSpendUsd += people[t].spendUsd;
 
-  var headcount = svc_divisionHeadcount_();
+  /*
+    본부 사전을 한 번만 읽어 **명부 인원과 금액이 같은 축**을 쓰게 한다.
+    집계 탭의 본부명은 이미 사전을 거친 값이고, 명부는 원문이다 — 사전 없이
+    맞대면 모든 본부가 0명이 된다 (`svc_divisionHeadcount_` 주석 참고).
+  */
+  var headcount = svc_divisionHeadcount_(repo_readDivisionDictionary());
+  var spendByGroup = svc_divisionSpendByGroup_(month);
+  var groups = config_listGroups();
   var targets = repo_listExportTargets();
 
   var divisions = [];
@@ -252,10 +269,22 @@ function svc_buildDivisionExportPlan_(payload) {
       return b.spendUsd - a.spendUsd;
     });
 
+    /*
+      구독 그룹 금액은 **없는 그룹도 0으로 채운다.** 열을 그룹 수에 맞춰 고정해야
+      본부끼리 나란히 읽히고, 시트의 머리글과 값의 칸 수가 어긋나지 않는다.
+      `0`이 "안 썼다"는 뜻으로 맞다 — 집계에 행이 없다는 것은 그 달 금액이 없다는
+      말이지 "모른다"가 아니다 (그 구독 자체를 못 읽었다면 Q-48이 따로 말해준다).
+    */
+    var byGroup = [];
+    for (var g = 0; g < groups.length; g++) {
+      byGroup.push((spendByGroup[division] || {})[groups[g].groupKey] || 0);
+    }
+
     divisions.push({
       division: division,
       url: targets[d].url,
       persons: members,
+      spendByGroup: byGroup,
       summary: svc_divisionSummary_(division, members, headcount[division] || 0, totalSpendUsd),
     });
   }
@@ -275,6 +304,7 @@ function svc_buildDivisionExportPlan_(payload) {
   return {
     month: month,
     tabName: svc_divisionExportTabName_(month),
+    groups: groups,
     subscriptionKeys: keys,
     subscriptionLabel: labels.join(' · '),
     totalSpendUsd: totalSpendUsd,
@@ -304,17 +334,62 @@ function svc_divisionExportTabName_(month) {
  *
  * 집계가 아니라 **명부**에서 세는 이유: 사용 기록이 없는 사람도 분모에 들어가야
  * "본부의 몇 %가 쓰나"가 된다. 집계에서 세면 분자와 분모가 같아져 늘 100%다.
+ *
+ * ⚠️ **두 가지가 틀려 있었다** (2026-12-22). 전체 본부가 `0명`으로 나오고 도입률이
+ * `-`가 되던 원인이다:
+ *  1) 명부 레코드는 조직 정보를 `org` **안에** 담는다(`repo_buildMemberRecord_`).
+ *     `employees[i].division`은 **언제나 `undefined`**라 480명이 전부 걸러졌다.
+ *  2) 설령 읽었어도 그것은 명부 원문(`본부` 열)이다. 집계와 `시트_내보내기`가 쓰는
+ *     이름은 `_조직_본부매핑`을 거친 **공식 본부명**이라, 둘을 맞댈 수 없다.
+ *     사전을 거치지 않으면 분자(집계)와 분모(명부)가 **서로 다른 축**이 된다.
+ *
+ * 그래서 집계와 **같은 함수**로 본부를 푼다 (`repo_resolveDivision`). 한 가지를
+ * 두 군데서 가르면 한쪽을 반드시 빠뜨린다 (Q-67).
+ * @param {Object} dictionary `repo_readDivisionDictionary()` 결과
  * @returns {Object<string, number>} 본부 → 인원수
  */
-function svc_divisionHeadcount_() {
+function svc_divisionHeadcount_(dictionary) {
   var employees = repo_listActiveEmployees();
   var counts = {};
   for (var i = 0; i < employees.length; i++) {
-    var division = lib_cleanText(employees[i].division);
+    var resolved = repo_resolveDivision(employees[i].org, dictionary);
+    // 미지정은 센다. 0으로 접으면 "본부가 없는 사람"이 조용히 사라진다 (§9.8).
+    var division = lib_cleanText(resolved.division);
     if (division === '') continue;
     counts[division] = (counts[division] || 0) + 1;
   }
   return counts;
+}
+
+/**
+ * 본부 × 구독 그룹 금액을 센다. 본부장이 「우리 본부가 어디에 얼마를 쓰나」를 묻는다.
+ *
+ * 개인 명세가 아니라 **`_집계_월별`**을 읽는 이유: 드릴다운은 구독 그룹마다 한 번씩
+ * 불러야 해 5배가 되고 응답이 215KB라 캐시에도 안 들어간다 (Q-94). 월별 집계는
+ * 이미 본부×구독 단위라 **한 번 읽으면 끝난다** — 시트 비용은 읽는 행이 아니라
+ * 호출 횟수에 붙는다 (Q-93).
+ *
+ * 개인 명세에는 섞지 않는다: 선결제 좌석 요금은 많이 써도 적게 써도 같은 금액이라
+ * 개인 행에 더하면 `한도대비%`가 전원 100%가 된다 (Q-58·Q-81).
+ * @param {string} month `YYYY-MM`
+ * @returns {Object<string, Object<string, number>>} 본부 → 그룹키 → 금액
+ */
+function svc_divisionSpendByGroup_(month) {
+  var rows = repo_readMonthlyRollup({ month: month });
+  var byDivision = {};
+  for (var i = 0; i < rows.length; i++) {
+    var division = lib_cleanText(rows[i].division);
+    if (division === '') continue;
+    /*
+      등급까지 쪼갠 키와 그룹 키가 **같은 탭에 섞여** 들어온다 (등급을 가리지 못한
+      행은 그룹 키로 적힌다). 접지 않으면 Claude Team이 프리미엄·스탠다드·그룹
+      세 칸으로 갈려 어느 것도 그 구독의 총액이 아니게 된다.
+    */
+    var groupKey = config_groupKeyOf(rows[i].subscriptionKey);
+    if (!byDivision[division]) byDivision[division] = {};
+    byDivision[division][groupKey] = (byDivision[division][groupKey] || 0) + rows[i].spendUsd;
+  }
+  return byDivision;
 }
 
 /**
@@ -402,6 +477,15 @@ function svc_writeDivisionReport_(entry, plan) {
       svc_exportMoney_(summary.avgPerUserUsd),
       svc_exportPercent_(summary.limitRatio),
     ],
+    /*
+      구독별 금액 블록. 요약 한 줄과 개인 명세 **사이**에 들어간다.
+
+      개인 명세에 열로 더하지 않는 이유: 선결제 좌석 요금은 많이 써도 적게 써도
+      같은 금액이라, 개인 행에 섞으면 그 사람이 얼마나 썼는지를 가린다 (Q-58).
+      본부 단위로는 "어디에 얼마가 나가나"가 뜻이 있어 요약 쪽에 둔다.
+    */
+    groupHeader: svc_exportGroupHeader_(plan.groups),
+    groupRow: svc_exportGroupRow_(entry.spendByGroup),
     detailHeader: DIVISION_EXPORT_DETAIL_HEADER,
     detailRows: [],
     highlights: [],
@@ -449,6 +533,29 @@ function svc_writeDivisionReport_(entry, plan) {
   }
 
   return outcome;
+}
+
+/**
+ * 구독별 금액 블록의 머리글. 첫 칸은 줄 이름이다.
+ * @param {Object[]} groups `config_listGroups()` 결과
+ * @returns {string[]} 머리글
+ */
+function svc_exportGroupHeader_(groups) {
+  var header = ['구독별 금액'];
+  for (var i = 0; i < groups.length; i++) header.push(groups[i].label);
+  return header;
+}
+
+/**
+ * 구독별 금액 블록의 값 한 줄. 머리글과 **같은 순서**다.
+ * @param {number[]} spendByGroup 그룹 순서대로의 금액
+ * @returns {Array} 값 한 줄
+ */
+function svc_exportGroupRow_(spendByGroup) {
+  var row = ['사용금액(USD)'];
+  var amounts = spendByGroup || [];
+  for (var i = 0; i < amounts.length; i++) row.push(svc_exportMoney_(amounts[i]));
+  return row;
 }
 
 /**

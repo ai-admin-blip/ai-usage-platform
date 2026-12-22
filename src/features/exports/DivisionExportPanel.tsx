@@ -56,6 +56,11 @@ export function DivisionExportPanel({ month }: DivisionExportPanelProps) {
   }, [month]);
 
   const plan = preview.data ?? null;
+  /*
+    금액 열의 머리글이자 **순서의 기준**이다. 구버전 백엔드가 안 보내면 빈 배열이
+    되어 그 열만 사라지고 표는 그대로 그려진다 (Q-71·Q-80).
+  */
+  const groups = plan?.groups ?? [];
   const targets = (plan?.divisions ?? []).filter((row) => row.hasUrl);
   const withoutUrl = (plan?.divisions ?? []).filter((row) => !row.hasUrl);
   const failures = (report?.results ?? []).filter((row) => row.error !== '');
@@ -88,9 +93,17 @@ export function DivisionExportPanel({ month }: DivisionExportPanelProps) {
                 <strong>{plan.tabName}</strong> 탭을 만들거나 <strong>덮어씁니다.</strong>
               </li>
               <li>
-                담기는 구독은 <strong>{plan.subscriptionLabel}</strong> 하나입니다 — 선결제 구독을
-                섞으면 안 쓴 좌석 요금이 `사용금액`에 들어가고 한도 대비율이 전원 100%가 됩니다.
+                <strong>개인 명세</strong>에 담기는 구독은 {plan.subscriptionLabel} 하나입니다 —
+                선결제 구독을 섞으면 안 쓴 좌석 요금이 `사용금액`에 들어가고 한도 대비율이 전원
+                100%가 됩니다.
               </li>
+              {groups.length > 0 && (
+                <li>
+                  <strong>구독별 금액</strong>은 본부 요약 줄에만 들어갑니다. 개인 행에 섞지 않는
+                  이유는 좌석 요금이 많이 써도 적게 써도 같은 금액이라, 그 사람이 얼마나 썼는지를
+                  가리기 때문입니다.
+                </li>
+              )}
               <li>
                 금액은 <strong>USD</strong>로 적습니다. 환율이 바뀌면 같은 달 보고서가 서로 달라지기
                 때문입니다 (Q-18).
@@ -128,50 +141,80 @@ export function DivisionExportPanel({ month }: DivisionExportPanelProps) {
               )}
             </ul>
 
-            <table role="table" className="data-table exports__table">
-              <caption className="visually-hidden">본부별 내보낼 내용</caption>
-              <thead role="rowgroup">
-                <tr role="row">
-                  <th role="columnheader" scope="col">
-                    본부
-                  </th>
-                  <th role="columnheader" scope="col" className="exports__num">
-                    명부인원
-                  </th>
-                  <th role="columnheader" scope="col" className="exports__num">
-                    활성
-                  </th>
-                  <th role="columnheader" scope="col" className="exports__num">
-                    행
-                  </th>
-                  <th role="columnheader" scope="col" className="exports__num">
-                    사용금액
-                  </th>
-                </tr>
-              </thead>
-              <tbody role="rowgroup">
-                {plan.divisions.map((row) => (
-                  <tr role="row" key={row.division}>
-                    <th role="rowheader" scope="row">
-                      {row.division}
-                      {!row.hasUrl && <span className="exports__tag">URL 없음</span>}
+            <div className="exports__table-scroll">
+              <table role="table" className="data-table exports__table">
+                <caption className="visually-hidden">본부별 내보낼 내용</caption>
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" scope="col">
+                      본부
                     </th>
-                    <td role="cell" data-label="명부인원" className="exports__num">
-                      {row.headcount}
-                    </td>
-                    <td role="cell" data-label="활성" className="exports__num">
-                      {row.activeCount}
-                    </td>
-                    <td role="cell" data-label="행" className="exports__num">
-                      {row.rowCount}
-                    </td>
-                    <td role="cell" data-label="사용금액" className="exports__num">
-                      {formatUsd(row.spendUsd)}
-                    </td>
+                    <th role="columnheader" scope="col" className="exports__num">
+                      명부인원
+                    </th>
+                    <th role="columnheader" scope="col" className="exports__num">
+                      활성
+                    </th>
+                    <th role="columnheader" scope="col" className="exports__num">
+                      행
+                    </th>
+                    <th role="columnheader" scope="col" className="exports__num">
+                      사용금액
+                    </th>
+                    {/*
+                    구독별 금액은 **머리글을 서버가 준다.** 화면에 5개를 박아두면
+                    구독이 늘 때 갈리고, 빠뜨린 화면은 그 금액을 조용히 안 보여준다.
+                  */}
+                    {groups.map((group) => (
+                      <th
+                        role="columnheader"
+                        scope="col"
+                        className="exports__num"
+                        key={group.groupKey}
+                      >
+                        {group.label}
+                      </th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody role="rowgroup">
+                  {plan.divisions.map((row) => (
+                    <tr role="row" key={row.division}>
+                      <th role="rowheader" scope="row">
+                        {row.division}
+                        {!row.hasUrl && <span className="exports__tag">URL 없음</span>}
+                      </th>
+                      <td role="cell" data-label="명부인원" className="exports__num">
+                        {row.headcount}
+                      </td>
+                      <td role="cell" data-label="활성" className="exports__num">
+                        {row.activeCount}
+                      </td>
+                      <td role="cell" data-label="행" className="exports__num">
+                        {row.rowCount}
+                      </td>
+                      <td role="cell" data-label="사용금액" className="exports__num">
+                        {formatUsd(row.spendUsd)}
+                      </td>
+                      {groups.map((group, index) => (
+                        <td
+                          role="cell"
+                          data-label={group.label}
+                          className="exports__num exports__num--group"
+                          key={group.groupKey}
+                        >
+                          {/*
+                          구버전 백엔드가 금액을 안 보내면 `0`이 아니라 `—`다.
+                          `$0`으로 찍으면 "안 썼다"가 되는데 여기서는 **모른다**이다 (§9.8).
+                        */}
+                          {formatUsd(row.spendByGroup?.[index] ?? null)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
             {error !== null && (
               <p className="exports__error" role="alert">

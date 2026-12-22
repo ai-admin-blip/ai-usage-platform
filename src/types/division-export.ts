@@ -23,6 +23,16 @@ export const divisionExportPlanRowSchema = z.object({
   headcount: z.number(),
   /** 그 달 요청 기록이 있는 인원 (Q-31) */
   activeCount: z.number(),
+  /**
+   * 구독 그룹별 금액. `divisionExportPreviewSchema.groups`와 **같은 순서**다.
+   *
+   * 이름을 키로 쓰지 않는 이유: 이 순서가 곧 시트에 쓰이는 열 순서라, 두 곳이
+   * 어긋나면 금액이 다른 구독 칸에 들어간다.
+   *
+   * `optional`인 이유: 구버전 백엔드는 이 칸을 보내지 않는다 (§9.2). 없으면
+   * 화면이 그 열만 비우고 표는 그린다 (Q-71·Q-80).
+   */
+  spendByGroup: z.array(z.number()).optional(),
 });
 
 /** 미리보기의 본부 한 줄. */
@@ -46,6 +56,13 @@ export const divisionExportPreviewSchema = z.object({
    * 그 본부 인원은 어느 시트로도 나가지 않는다. 말하지 않으면 조용히 누락된다.
    */
   missingTargets: z.array(z.string()),
+  /**
+   * 구독 그룹 목록. 금액 열의 머리글이자 **순서의 기준**이다.
+   *
+   * 화면에 5개를 박아두지 않는 이유: 구독이 늘 때 고칠 곳이 갈리고, 빠뜨린 화면은
+   * 그 금액을 조용히 안 보여준다 (§9.8 — 탭은 서버 레지스트리로 그린다).
+   */
+  groups: z.array(z.object({ groupKey: z.string(), label: z.string() })).optional(),
   divisions: z.array(divisionExportPlanRowSchema),
   /** 실행 응답과 구분하는 칸. 미리보기에는 없거나 `false`다 */
   applied: z.boolean().optional(),
