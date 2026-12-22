@@ -463,7 +463,7 @@ describe('DashboardPage', () => {
       renderWithProviders(<DashboardPage />);
       await screen.findByText('$18,298');
 
-      // 기본 월은 실행 시점의 전월이라 하드코딩하면 달이 바뀔 때 테스트가 깨진다.
+      // 기본 월은 실행 시점의 당월이라 하드코딩하면 달이 바뀔 때 테스트가 깨진다.
       const selected = screen.getByLabelText<HTMLSelectElement>('조회 월').value;
 
       await user.click(screen.getByRole('tab', { name: 'Claude Enterprise' }));
@@ -622,16 +622,20 @@ describe('DashboardPage', () => {
       expect(values).toContain(currentMonth);
     });
 
-    it('기본 선택은 전월이다', async () => {
-      // 당월 1~2일에는 데이터가 거의 없어 빈 대시보드가 첫인상이 된다.
+    it('기본 선택은 당월이다', async () => {
+      /*
+        전에는 전월이었다 (Q-27). 달 초의 빈 화면을 막으려던 것인데, 그 대가로
+        달의 나머지 29일 동안 **지난달이 최신인 줄 알고 보는** 사고가 났다 (Q-99).
+        빈 화면은 월을 한 번 고르면 되돌아오지만, 틀린 달을 보고 있다는 것은
+        화면이 말해주지 않는다.
+      */
       renderWithProviders(<DashboardPage />);
       await screen.findByText('$18,298');
 
       const now = new Date();
-      const previous = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const previousMonthValue = `${String(previous.getFullYear())}-${String(previous.getMonth() + 1).padStart(2, '0')}`;
+      const currentMonth = `${String(now.getFullYear())}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
-      expect(screen.getByLabelText<HTMLSelectElement>('조회 월').value).toBe(previousMonthValue);
+      expect(screen.getByLabelText<HTMLSelectElement>('조회 월').value).toBe(currentMonth);
     });
   });
 });

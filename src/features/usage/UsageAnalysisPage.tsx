@@ -28,7 +28,7 @@ import {
 } from '../../lib/person-sort';
 import { refreshMonth } from '../../api/usage';
 import { MonthPicker } from '../dashboard/MonthPicker';
-import { resolveCurrentMonth, resolveLatestMonth } from '../../lib/usage-metrics';
+import { resolveCurrentMonth } from '../../lib/usage-metrics';
 import { UsageFilters } from './UsageFilters';
 import { UsageTable } from './UsageTable';
 import './usage-analysis.css';
@@ -45,11 +45,14 @@ import './usage-analysis.css';
  */
 export function UsageAnalysisPage() {
   const { formatMoney, setRateMonth } = useCurrency();
-  // 목록의 최신 월은 **당월**, 기본 선택값은 **전월**이다.
-  // 둘을 같은 값으로 두면 이번 달 집계를 아예 고를 수 없고, 둘 다 당월로 두면
-  // 달 초에 빈 대시보드가 첫인상이 된다.
+  // 목록의 상한도 기본 선택값도 **당월**이다 (Q-99). 전에는 기본값만 전월이었는데,
+  // 달의 나머지 29일 동안 매번 당월로 바꿔 줘야 했고 **지난달이 최신인 줄 알고 보는**
+  // 사고가 났다. 달 초의 빈 화면은 한 번 고르면 되돌아오지만, 틀린 달을 보고 있다는
+  // 것은 화면이 말해주지 않는다.
+  // 두 값을 따로 두는 이유: 목록의 기준점은 마운트 때 한 번만 정해야 한다. 선택값에서
+  // 다시 계산하면 월을 고를 때마다 목록이 밀려 더 최근 달이 사라진다.
   const [latestMonth] = useState(resolveCurrentMonth);
-  const [month, setMonth] = useState(resolveLatestMonth);
+  const [month, setMonth] = useState(resolveCurrentMonth);
   const [groupKey, setGroupKey] = useState('');
   const [filter, setFilter] = useState<PersonFilter>(EMPTY_PERSON_FILTER);
   const [sort, setSort] = useState<SortState>(DEFAULT_SORT);

@@ -8,7 +8,7 @@ import { buildCsv, downloadCsv } from '../../lib/csv';
 import { formatCount, formatMonthLabel } from '../../lib/format';
 import { countResigned, countUnmatched, filterPeople } from '../../lib/person-filter';
 import { EMPTY_PERSON_FILTER } from '../../lib/person-filter';
-import { resolveCurrentMonth, resolveLatestMonth } from '../../lib/usage-metrics';
+import { resolveCurrentMonth } from '../../lib/usage-metrics';
 import { MonthPicker } from '../dashboard/MonthPicker';
 import { DivisionExportPanel } from './DivisionExportPanel';
 import './exports.css';
@@ -49,12 +49,14 @@ const CSV_HEADERS = [
  */
 export function ExportsPage() {
   /*
-    목록의 상한은 **당월**이고 기본 선택만 전월이다 (Q-27). 둘을 같은 함수로 두면
-    이번 달 집계를 아예 고를 수 없다 — 트리거가 당월을 매일 다시 집계하므로 데이터는 있다.
+    목록의 상한도 기본 선택값도 **당월**이다 (Q-99). 전에는 기본값만 전월이었는데,
+    달의 나머지 29일 동안 매번 당월로 바꿔 줘야 했고 **지난달이 최신인 줄 알고 보는**
+    사고가 났다. 달 초의 빈 화면은 한 번 고르면 되돌아오지만, 틀린 달을 보고 있다는
+    것은 화면이 말해주지 않는다.
     `useState`로 한 번만 정하는 이유: 렌더마다 다시 세면 자정을 넘길 때 목록이 흔들린다.
   */
   const [latestMonth] = useState(resolveCurrentMonth);
-  const [month, setMonth] = useState(resolveLatestMonth);
+  const [month, setMonth] = useState(resolveCurrentMonth);
   const [groupKey, setGroupKey] = useState('');
 
   const load = useCallback(() => fetchDrilldown(month, groupKey), [month, groupKey]);

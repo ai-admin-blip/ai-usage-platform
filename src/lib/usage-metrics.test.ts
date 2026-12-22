@@ -8,7 +8,7 @@ import {
   monthRange,
   OTHER_SLICE_LABEL,
   previousMonth,
-  resolveLatestMonth,
+  resolveCurrentMonth,
   sameMonthLastYear,
   toShareSlices,
 } from './usage-metrics';
@@ -355,18 +355,25 @@ describe('monthRange', () => {
   });
 });
 
-describe('resolveLatestMonth', () => {
-  it('당월이 아니라 전월을 돌려준다', () => {
-    // 당월 1~2일에는 수집 데이터가 거의 없어 빈 대시보드가 첫인상이 된다.
-    expect(resolveLatestMonth(new Date(2026, 10, 15))).toBe('2026-10');
+describe('resolveCurrentMonth', () => {
+  it('전월이 아니라 당월을 돌려준다', () => {
+    // 기본 선택값도 목록 상한도 당월이다 (Q-99). 전에는 기본값만 전월이었는데,
+    // 달의 나머지 29일 동안 **지난달이 최신인 줄 알고 보는** 사고가 났다.
+    expect(resolveCurrentMonth(new Date(2026, 10, 15))).toBe('2026-11');
   });
 
-  it('1월이면 전해 12월이다 (연 경계)', () => {
-    expect(resolveLatestMonth(new Date(2026, 0, 5))).toBe('2025-12');
+  it('1월에도 그해 1월이다 (연 경계)', () => {
+    expect(resolveCurrentMonth(new Date(2026, 0, 5))).toBe('2026-01');
   });
 
   it('두 자리 월 표기를 유지한다', () => {
-    expect(resolveLatestMonth(new Date(2026, 1, 1))).toBe('2026-01');
-    expect(resolveLatestMonth(new Date(2026, 9, 1))).toBe('2026-09');
+    expect(resolveCurrentMonth(new Date(2026, 1, 1))).toBe('2026-02');
+    expect(resolveCurrentMonth(new Date(2026, 9, 1))).toBe('2026-10');
+  });
+
+  it('달의 1일에도 당월이다 — 빈 화면이 되더라도 고른 달이 맞아야 한다', () => {
+    // 달 초에는 집계가 적다. 그래도 전월로 밀지 않는다: 빈 화면은 월 선택으로
+    // 한 번 되돌릴 수 있지만, **틀린 달을 보고 있다는 것**은 화면이 말해주지 않는다.
+    expect(resolveCurrentMonth(new Date(2026, 11, 1))).toBe('2026-12');
   });
 });
