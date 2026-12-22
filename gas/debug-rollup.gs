@@ -354,6 +354,38 @@ function debug_inspectSummary(month) {
     );
     Logger.log('');
 
+    /*
+      구독별로 **네 숫자를 나란히** 찍는다 (2026-12-22). 화면 한 줄이 틀렸을 때
+      "명부가 비었나 · `API연동`이 낡았나 · 수집이 안 됐나"를 가르려면 셋이 함께
+      보여야 한다. 전에는 합계만 찍어서, 어느 구독이 끌어내렸는지 알 수 없었다.
+      보유와 배정이 **같은 값인 것이 정상**이다 — 둘 다 그 달 명부 좌석을 센다.
+    */
+    Logger.log('구독별 (보유=배정: 명부 월별 · 설정: `API연동` 수기)');
+    for (var sub = 0; sub < summary.subscriptions.length; sub++) {
+      var item = summary.subscriptions[sub];
+      var setSeats = item.seatTotal === null ? '설정없음' : item.seatTotal + '석';
+      var spare =
+        item.seatTotal === null || item.seatAssigned === null
+          ? '-'
+          : item.seatTotal - item.seatAssigned + '석';
+      Logger.log(
+        '  ' +
+          item.label +
+          ' — 보유 ' +
+          item.personCount +
+          '명 · 사용 ' +
+          item.activeUserCount +
+          '명 · 배정 ' +
+          item.seatAssigned +
+          '석 · 설정 ' +
+          setSeats +
+          ' · 잔여 ' +
+          spare +
+          (item.seatReason === '' ? '' : '  ⟵ ' + item.seatReason),
+      );
+    }
+    Logger.log('');
+
     var divisions = svc_getSpendByDivision({ month: targetMonth }).rows;
     Logger.log('본부별 상위 5개');
     for (var d = 0; d < Math.min(5, divisions.length); d++) {

@@ -65,6 +65,20 @@ function svc_getUsageSummary(payload) {
   var apiConfig = repo_readApiConfig();
   var totals = svc_sumRows_(rows);
 
+  /*
+    **보유 인원과 배정 좌석은 명부에서 센다** (2026-12-22).
+
+    전에는 둘 다 `_집계_개인월별`의 행 수였는데, 그 탭에는 **후결제 구독의 좌석
+    행이 없다** — 선결제만 좌석 행을 만든다. 그래서 Claude Enterprise는 「라이선스는
+    있는데 그달 안 쓴 사람」이 통째로 빠져 명부 399명이 333명으로 보였다.
+    배정 좌석은 또 달랐다: `API연동`의 `할당시트수`를 읽어 **어느 달을 골라도 같은
+    값**이었다. 한 표에 세 가지 출처가 섞여 있었다.
+    이제 셋 다 명부 월별 한 가지다 (`부여월` → 입사월 → 계약월, Q-29).
+    ⚠️ 명부의 라이선스 칸은 매일 09:00에 API와 맞춰진다 (Q-42) — 그 동기화가
+    멈추면 이 숫자도 함께 낡는다.
+  */
+  var rosterSeats = svc_countRosterSeats(month, svc_buildRollupContext_(), repo_readSummary());
+
   // 활성 사용자는 행마다 집계돼 있어 단순 합산하면 중복된다. 개인 집계 탭에서 센다.
   var people = repo_readPersonRollup(svc_withMonth_(filter, month));
 
@@ -78,14 +92,7 @@ function svc_getUsageSummary(payload) {
   */
   var activeEmails = {};
   var activeBySubscription = {};
-  // 구독별 **보유 인원** — 썼든 안 썼든 그 달 그 좌석을 가졌던 사람이다.
-  // 선결제는 안 써도 돈이 나가므로(Q-21) 이 수가 요금의 근거가 된다.
-  var peopleBySubscription = {};
   for (var p = 0; p < people.length; p++) {
-    var holderKey = people[p].subscriptionKey;
-    if (!peopleBySubscription[holderKey]) peopleBySubscription[holderKey] = {};
-    peopleBySubscription[holderKey][people[p].email] = true;
-
     if (svc_reportsRequests_(people[p].subscriptionKey) && people[p].requests === 0) continue;
 
     activeEmails[people[p].email] = true;
@@ -116,32 +123,23 @@ function svc_getUsageSummary(payload) {
     var seats = described.seatTotal;
     if (seats !== null) seatTotal += seats;
 
-    // 그 달 그 구독의 좌석을 가졌던 인원. 배정 좌석과 보유 인원이 함께 쓴다.
-    var holders = svc_countKeys_(peopleBySubscription[SUBSCRIPTIONS[i].key] || {});
+    // 그 달 그 구독의 좌석을 가졌던 인원(명부 기준). 배정 좌석과 보유 인원이 함께 쓴다.
+    var holders = rosterSeats[SUBSCRIPTIONS[i].key] || 0;
 
     /*
-      도입률의 분모는 **배정된 좌석**이다 (Q-26).
+      도입률의 분모는 **배정된 좌석**이고, 그 값은 **명부가 유일한 기록**이다 (Q-26).
 
-      할당 좌석 항목이 **없는** 구독(등급별 선결제)은 전에 설정 좌석으로 되돌아갔다.
-      그런데 그러면 **아직 아무에게도 주지 않은 좌석이 배정된 것처럼** 보여
-      잔여석이 늘 0이 된다 — Q-26이 갈라 놓으려던 두 숫자가 다시 한 칸에 섞인다.
-      (실측 2026-12-22: Claude Team 프리미엄이 설정 30석 / 명부 29명인데 배정도
-      30석으로 찍혀 **잔여 1석이 화면에서 사라졌다.** 스탠다드가 맞아 보인 것은
-      고쳐져서가 아니라 그 등급엔 차이가 없었기 때문이다.)
+      `API연동`의 `할당시트수`를 더 이상 쓰지 않는다. 그 칸은 매일 API에서 받아
+      쓰는 **현재 시점의 한 값**이라, 10월을 골라도 12월 숫자가 나왔다 — 월을
+      바꿔도 안 움직이는 칸이 표 한가운데 있으면 나머지 숫자까지 못 믿게 된다.
+      (그 칸은 계속 기록된다. 사람이 시트에서 API 실측과 명부를 대조할 수 있다.)
 
-      그 구독들은 좌석을 **관리자가 콘솔에서 언제든 더하고**(Q-95) 제공사 API도
-      없어서, **명부가 유일한 배정 기록**이다. 그래서 명부 좌석 수로 센다.
-      그 결과 `보유 인원`과 같은 값이 되는데 그건 중복이 아니라 **정의가 같아서**다 —
-      한 좌석이 한 사람에게 붙으므로 좌석을 가진 사람 수가 곧 배정 좌석 수다.
-      Claude Enterprise는 둘이 다르다(API 배정 407석 / 사용 기록 333명).
-
-      **항목이 있는데 값을 못 찾은 경우는 폴백을 그대로 둔다.** 그건 시트가
-      어긋난 것이지 "명부가 기록"인 구독이 아니다 — 명부로 세면 동기화가 끊긴
-      사이에 배정 좌석이 조용히 줄어든다.
+      명부로 세면 **그 구독을 쓰는데 명부에 없는 사람**은 배정에서 빠진다 —
+      사용 인원이 배정 좌석보다 많아져 도입률이 100%를 넘는다. 0으로 접지 않는다
+      (Q-57): 그건 고장이 아니라 **명부를 채우라는 신호**다.
     */
-    var assigned = repo_getSubscriptionSeatAssigned(SUBSCRIPTIONS[i].key, apiConfig);
-    if (assigned === null && !SUBSCRIPTIONS[i].seatAssignedItem) assigned = holders;
-    seatAssignedTotal += assigned === null ? seats || 0 : assigned;
+    var assigned = holders;
+    seatAssignedTotal += assigned;
 
     subscriptions.push({
       key: SUBSCRIPTIONS[i].key,
@@ -152,7 +150,8 @@ function svc_getUsageSummary(payload) {
       tier: SUBSCRIPTIONS[i].tier,
       billingMode: SUBSCRIPTIONS[i].billingMode,
       seatTotal: seats,
-      // 할당 좌석수. 제공사 항목이 있으면 그 값, 없으면 명부 좌석 수다(위 주석).
+      // 배정 좌석 = 그 달 명부 좌석 수. 보유 인원과 **정의가 같아** 늘 같은 값이다
+      // (한 좌석이 한 사람에게 붙는다). 공유 계정만 계정 단위로 접힌다 (Q-30).
       seatAssigned: assigned,
       // 좌석수를 못 찾은 이유. 화면이 `0석`과 `설정 없음`을 구분해 보여준다.
       seatReason: described.reason,
