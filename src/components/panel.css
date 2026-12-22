@@ -76,3 +76,34 @@
   opacity: 0.45;
   transition: opacity 150ms ease-out;
 }
+
+/* ── 접을 수 있는 패널 ──────────────────────────────────────── */
+
+/*
+ * 제목 **줄 전체**가 버튼이다. 작은 화살표만 누르게 하면 터치 대상이
+ * 44px에 못 미친다 (CLAUDE.md §4.8).
+ */
+.panel__toggle {
+  display: flex;
+  flex: 1 1 auto;
+  gap: var(--space-2);
+  align-items: flex-start;
+  min-height: 2.75rem; /* 44px */
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.panel__toggle-text {
+  display: block;
+}
+
+.panel__chevron {
+  flex: none;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}

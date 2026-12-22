@@ -1,15 +1,19 @@
-import { useCallback, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import { fetchMyUsage } from '../../api/usage';
 import { DataState } from '../../components/DataState';
 import { Panel } from '../../components/Panel';
 import { StatTile } from '../../components/StatTile';
 import { useAsyncData } from '../../hooks/use-async-data';
-import { formatCount, formatMonthLabel, formatPercent, NOT_AVAILABLE } from '../../lib/format';
 import {
-  calculateLimitUsage,
-  resolveCurrentMonth,
-  resolveLatestMonth,
-} from '../../lib/usage-metrics';
+  formatChange,
+  formatCount,
+  formatMonthLabel,
+  formatPercent,
+  NOT_AVAILABLE,
+} from '../../lib/format';
+import { calculateProductShares, resolveShareBasis } from '../../lib/person-filter';
+import { calculateLimitUsage, comparePeriods, resolveCurrentMonth } from '../../lib/usage-metrics';
+import type { PersonUsage } from '../../types/usage';
 import { useCurrency } from '../currency/use-currency';
 import { MonthPicker } from '../dashboard/MonthPicker';
 import './me.css';
@@ -26,6 +30,79 @@ function toSpendLimit(limitUsd: number | null) {
   if (limitUsd === null) return { kind: 'unassigned' } as const;
   if (limitUsd === 0) return { kind: 'zero' } as const;
   return { kind: 'amount', limitUsd } as const;
+}
+
+/** `MyUsageDetail`의 입력. */
+type MyUsageDetailProps = {
+  /** 펼친 구독 한 줄 */
+  readonly row: PersonUsage;
+  /** 통화 토글을 반영한 금액 포맷터 */
+  readonly formatMoney: (amountUsd: number | null) => string;
+};
+
+/**
+ * 구독 한 줄을 펼쳤을 때 보이는 상세. 사용량 분석 표와 **같은 항목**이다.
+ *
+ * 머리글에 열로 더하지 않고 아래로 펴는 이유: 제품 5열까지 넣으면 폭이 모자라
+ * 표 전체가 가로로 넘친다 — 큰 표 하나가 페이지를 늘리면 그 화면의 다른 것까지
+ * 같이 넘친다 (Q-78).
+ *
+ * 비중의 기준이 **금액일 때와 요청수일 때가 섞인다**(Q-63). 선결제 구독은 제품별
+ * 금액이 전부 0이라 분모가 0이 되는데, 그때 요청수로 잰다. 같은 화면에서 기준이
+ * 갈리므로 **무엇으로 쟀는지 적는다** — 툴팁에만 두면 마우스를 올린 사람만 알고
+ * 인쇄하면 사라진다.
+ * @param props 컴포넌트 입력
+ * @param props.row 펼친 구독 한 줄
+ * @param props.formatMoney 금액 포맷터
+ * @returns 상세 블록
+ */
+function MyUsageDetail({ row, formatMoney }: MyUsageDetailProps) {
+  /*
+    `?? 0`으로 접는 이유: 전월에 그 구독 행이 없으면 쓴 금액이 $0인 것이 맞다.
+    `comparePeriods`가 전월 0을 `신규`로 바꾼다 — 0에서 늘어난 비율은 정의되지
+    않으므로 임의로 +100%를 만들지 않는다.
+  */
+  const change = comparePeriods(row.spendUsd, row.previousSpendUsd ?? 0);
+  const changeDisplay = formatChange(change.changeRatio);
+  const shares = calculateProductShares(row.products, row.productRequests);
+  const basis = resolveShareBasis(row.products, row.productRequests);
+
+  return (
+    <div className="me__detail-grid">
+      <div className="me__fact">
+        <span className="me__fact-label">전월대비</span>
+        <span className={`me__fact-value me__change--${changeDisplay.direction}`}>
+          {changeDisplay.text}
+        </span>
+        <span className="me__fact-note">전월 {formatMoney(change.previousUsd)}</span>
+      </div>
+
+      {shares.map((slice) => (
+        <div className="me__fact" key={slice.key}>
+          <span className="me__fact-label">{slice.label}</span>
+          <span className="me__fact-value">
+            {slice.share === null ? NOT_AVAILABLE : formatPercent(slice.share, 0)}
+          </span>
+        </div>
+      ))}
+
+      {/*
+        기준을 **표 안에** 적는다. 금액으로 잰 줄과 요청수로 잰 줄이 한 화면에
+        섞이는데, 밝히지 않으면 두 숫자를 같은 뜻으로 읽는다 (Q-63).
+      */}
+      <p className="me__detail-note">
+        {basis === 'requests' ? (
+          <>
+            제품 비중은 <strong>요청수</strong> 기준입니다 — 선결제 구독이라 제품별 금액이 없습니다.
+          </>
+        ) : (
+          <>
+            제품 비중은 <strong>사용금액</strong> 기준입니다.
+          </>
+        )}
+      </p>
+    </div>
+  );
 }
 
 /**
@@ -52,15 +129,33 @@ function toSpendLimit(limitUsd: number | null) {
 export function MyUsagePage() {
   const { formatMoney } = useCurrency();
   /*
-    목록의 상한은 **당월**이고 기본 선택만 전월이다 (Q-27). 둘을 같은 함수로 두면
-    이번 달 집계를 아예 고를 수 없다 — 트리거가 당월을 매일 다시 집계하므로 데이터는 있다.
+    목록의 상한도 기본 선택값도 **당월**이다 (Q-99). 전에는 기본값만 전월이었는데,
+    달의 나머지 29일 동안 매번 당월로 바꿔 줘야 했고 **지난달이 최신인 줄 알고 보는**
+    사고가 났다. 달 초의 빈 화면은 한 번 고르면 되돌아오지만, 틀린 달을 보고 있다는
+    것은 화면이 말해주지 않는다.
     `useState`로 한 번만 정하는 이유: 렌더마다 다시 세면 자정을 넘길 때 목록이 흔들린다.
   */
   const [latestMonth] = useState(resolveCurrentMonth);
-  const [month, setMonth] = useState(resolveLatestMonth);
+  const [month, setMonth] = useState(resolveCurrentMonth);
 
   const load = useCallback(() => fetchMyUsage(month), [month]);
   const usage = useAsyncData(load, `my-usage:${month}`);
+
+  /*
+    펼친 구독. 기본은 **전부 접힘**이다 — 구독 수만큼 상세가 한꺼번에 펼쳐지면
+    표가 세로로 길어져 정작 위의 요약 타일이 화면 밖으로 밀린다.
+    달을 바꿔도 비우지 않는다: 같은 구독을 달마다 비교하는 것이 보통인데,
+    바꿀 때마다 접히면 매번 다시 펼쳐야 한다.
+  */
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const toggle = useCallback((key: string) => {
+    setOpened((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
 
   /*
     타일이 반영할 구독은 **서버가 고른다** (`headline`). 사용액과 한도를 같은 구독
@@ -152,7 +247,7 @@ export function MyUsagePage() {
           />
         </div>
 
-        <Panel title="구독별 내역" description="한도가 있는 구독만 사용률이 나옵니다">
+        <Panel title="구독별 내역" description="구독 이름을 눌러 전월 대비와 제품 비중을 펼칩니다">
           <table role="table" className="data-table me__table">
             <caption className="visually-hidden">구독별 내 사용량</caption>
             <thead role="rowgroup">
@@ -174,37 +269,71 @@ export function MyUsagePage() {
             <tbody role="rowgroup">
               {(usage.data?.subscriptions ?? []).map((row) => {
                 const limitUsage = calculateLimitUsage(row.spendUsd, toSpendLimit(row.limitUsd));
+                const isOpen = opened.has(row.subscriptionKey);
+                /*
+                  구독 이름은 **서버가 준다**(`label`). 구버전 백엔드가 살아 있으면
+                  없을 수 있어 키로 되돌아간다 — 보기 나쁠 뿐 화면은 뜬다 (Q-71).
+                */
+                const label = row.label ?? row.subscriptionKey;
 
                 return (
-                  <tr role="row" key={row.subscriptionKey}>
-                    <th role="rowheader" scope="row">
-                      {row.subscriptionKey}
-                    </th>
-                    <td role="cell" data-label="사용금액" className="me__num">
-                      {formatMoney(row.spendUsd)}
-                    </td>
-                    <td role="cell" data-label="설정한도" className="me__num">
-                      {/*
-                        `무제한`과 `미상`을 나눈다 (Q-70). 둘 다 금액이 `null`이지만
-                        할 일이 다르다 — 미상은 총무팀에 문의할 일이고, 무제한은 그대로다.
-                      */}
-                      {row.isUnlimited === true
-                        ? '무제한'
-                        : limitUsage.state === 'unassigned'
+                  <Fragment key={row.subscriptionKey}>
+                    <tr role="row">
+                      <th role="rowheader" scope="row">
+                        <button
+                          type="button"
+                          className="me__toggle"
+                          aria-expanded={isOpen}
+                          onClick={() => toggle(row.subscriptionKey)}
+                        >
+                          {/*
+                            열림·닫힘은 `aria-expanded`가 말한다. 기호까지 읽히면
+                            같은 말을 두 번 듣는다.
+                          */}
+                          <span className="me__chevron" aria-hidden="true">
+                            {isOpen ? '▾' : '▸'}
+                          </span>
+                          {label}
+                        </button>
+                      </th>
+                      <td role="cell" data-label="사용금액" className="me__num">
+                        {formatMoney(row.spendUsd)}
+                      </td>
+                      <td role="cell" data-label="설정한도" className="me__num">
+                        {/*
+                          `무제한`과 `미상`을 나눈다 (Q-70). 둘 다 금액이 `null`이지만
+                          할 일이 다르다 — 미상은 총무팀에 문의할 일이고, 무제한은 그대로다.
+                        */}
+                        {row.isUnlimited === true
+                          ? '무제한'
+                          : limitUsage.state === 'unassigned'
+                            ? NOT_AVAILABLE
+                            : formatMoney(limitUsage.limitUsd)}
+                      </td>
+                      <td
+                        role="cell"
+                        data-label="사용률"
+                        className={`me__num me__ratio--${limitUsage.state}`}
+                      >
+                        {limitUsage.state === 'over' && <span aria-hidden="true">▲ </span>}
+                        {limitUsage.ratio === null
                           ? NOT_AVAILABLE
-                          : formatMoney(limitUsage.limitUsd)}
-                    </td>
-                    <td
-                      role="cell"
-                      data-label="사용률"
-                      className={`me__num me__ratio--${limitUsage.state}`}
-                    >
-                      {limitUsage.state === 'over' && <span aria-hidden="true">▲ </span>}
-                      {limitUsage.ratio === null
-                        ? NOT_AVAILABLE
-                        : formatPercent(limitUsage.ratio, 0)}
-                    </td>
-                  </tr>
+                          : formatPercent(limitUsage.ratio, 0)}
+                      </td>
+                    </tr>
+
+                    {isOpen && (
+                      <tr role="row" className="me__detail-row">
+                        {/*
+                          상세는 **열을 늘리지 않고 아래로 편다.** 제품 5열까지
+                          머리글에 두면 폭이 모자라 표 전체가 가로로 넘친다 (Q-78).
+                        */}
+                        <td role="cell" data-label="상세" colSpan={4} className="me__detail">
+                          <MyUsageDetail row={row} formatMoney={formatMoney} />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
                 );
               })}
             </tbody>

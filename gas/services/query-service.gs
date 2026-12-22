@@ -481,6 +481,35 @@ function svc_getMyUsage(payload, session) {
   var spendUsd = 0;
   for (var i = 0; i < rows.length; i++) spendUsd += rows[i].spendUsd;
 
+  /*
+    전월 금액을 **구독 단위로** 함께 돌려준다. 사용량 분석이 같은 일을 하는 이유와
+    같다 (`svc_getDrilldown`): 증감률은 전월이 0이면 `null`(신규)이어야 하는데,
+    프론트가 그 판정을 하려면 **전월 금액 자체**가 필요하다. 화면에서 다시 조회하면
+    같은 탭을 두 번 읽는다 — 시트 비용은 읽는 행이 아니라 **호출 횟수**에 붙는다 (Q-93).
+
+    `|| 0`으로 접는 이유: 전월에 그 구독 행이 없으면 "안 썼다"가 맞다. 좌석을
+    안 가졌던 달도 쓴 금액은 $0이고, `comparePeriods`가 그때 `신규`로 표시한다 —
+    여기서 `null`로 두면 화면이 "모른다"와 "신규"를 가르지 못한다.
+  */
+  var previousRows = repo_readPersonRollup({ month: svc_previousMonth_(month), email: email });
+  var previousSpend = {};
+  for (var q = 0; q < previousRows.length; q++) {
+    previousSpend[previousRows[q].subscriptionKey] =
+      (previousSpend[previousRows[q].subscriptionKey] || 0) + previousRows[q].spendUsd;
+  }
+  for (var r = 0; r < rows.length; r++) {
+    rows[r].previousSpendUsd = previousSpend[rows[r].subscriptionKey] || 0;
+    /*
+      표시 이름을 **서버가 준다.** 전에는 화면이 `claude-ent` 같은 키를 그대로
+      찍고 있었다. 프론트에 이름표를 박으면 구독이 늘 때 갈리고(§9.8), 사용량
+      분석처럼 그룹 목록을 따로 조회하게 하면 임직원 화면이 관리자 조회를
+      부르게 된다. 레지스트리 조회라 시트를 읽지 않는다.
+      등급을 가리지 못한 행은 **그룹 키**로 들어오는데 `config_subscriptionLabel`이
+      그 경우도 받아 그룹 이름을 준다.
+    */
+    rows[r].label = config_subscriptionLabel(rows[r].subscriptionKey);
+  }
+
   return {
     month: month,
     email: email,

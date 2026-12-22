@@ -107,7 +107,13 @@ export function LicensesPage() {
         </p>
       )}
 
+      {/*
+        두 목록 다 수십 줄이 된다 (부여 대상은 그룹사 재직자 전원이라 특히 길다 —
+        Q-86). 접을 수 없으면 아래 묶음이 화면 밖으로 밀려 **있는 줄도 모른다.**
+        제목에 인원수가 적혀 있어 접어 둬도 몇 명인지는 보인다.
+      */}
       <Panel
+        collapsible
         title={`해지 대상 ${formatCount(toRevoke.length, '명')}`}
         description="퇴사자 명부에 있는데 아직 Claude를 쓸 수 있는 사람"
       >
@@ -155,6 +161,7 @@ export function LicensesPage() {
       </Panel>
 
       <Panel
+        collapsible
         title={`부여 대상 ${formatCount(toGrant.length, '명')}`}
         description="그룹사 도메인 재직자 중 조직 멤버도 대기 초대도 아닌 사람"
       >

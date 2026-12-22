@@ -267,4 +267,27 @@ describe('LicensesPage — 부여 대상 (Q-86)', () => {
     expect(await screen.findByRole('row', { name: /^신입/ })).toBeInTheDocument();
     expect(screen.queryByText(/초대할 수 있는 좌석/)).not.toBeInTheDocument();
   });
+  it('묶음 제목을 눌러 목록을 접고 다시 펼칠 수 있다', async () => {
+    /*
+      목록이 수십 줄이라 접을 수 없으면 아래 묶음이 화면 밖으로 밀린다.
+      접어도 제목의 인원수는 남아야 한다 — 숫자까지 사라지면 "없다"로 읽힌다.
+    */
+    const user = userEvent.setup();
+    renderWithProviders(<LicensesPage />);
+
+    const toggle = await screen.findByRole('button', { name: /해지 대상 2명/ });
+    expect(screen.getByRole('row', { name: /김주연B/ })).toBeInTheDocument();
+
+    await user.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('row', { name: /김주연B/ })).not.toBeInTheDocument();
+    // 접어도 인원수는 보인다.
+    expect(toggle).toHaveTextContent('해지 대상 2명');
+    // 다른 묶음은 그대로 열려 있다 — 하나를 접으면 전부 접히면 안 된다.
+    expect(screen.getByRole('row', { name: /^신입/ })).toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(screen.getByRole('row', { name: /김주연B/ })).toBeInTheDocument();
+  });
 });

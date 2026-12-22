@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../test/render-with-providers';
 import { MyUsagePage } from './MyUsagePage';
 import { fetchMyUsage } from '../../api/usage';
@@ -50,8 +51,24 @@ const MIXED: MyUsageResult = {
     isUnlimited: false,
   },
   subscriptions: [
-    person({ subscriptionKey: 'claude-ent', spendUsd: 50, limitUsd: 200, requests: 120 }),
-    person({ subscriptionKey: 'claude-team-premium', spendUsd: 125, limitUsd: null }),
+    person({
+      subscriptionKey: 'claude-ent',
+      label: 'Claude Enterprise',
+      spendUsd: 50,
+      limitUsd: 200,
+      requests: 120,
+      previousSpendUsd: 40,
+      products: { Chat: 20, ClaudeCode: 30, ClaudeDesign: 0, Cowork: 0, Other: 0 },
+    }),
+    person({
+      // 선결제는 제품별 금액이 전부 0이라 비중을 **요청수**로 잰다 (Q-63).
+      subscriptionKey: 'claude-team-premium',
+      label: 'Claude Team Premium',
+      spendUsd: 125,
+      limitUsd: null,
+      previousSpendUsd: 0,
+      productRequests: { Chat: 300, ClaudeCode: 100, ClaudeDesign: 0, Cowork: 0, Other: 0 },
+    }),
   ],
 };
 
@@ -82,8 +99,9 @@ describe('MyUsagePage', () => {
 
   it('표에는 선결제 좌석도 그대로 남는다 — 타일에서 뺀 것은 숨기려는 게 아니다', async () => {
     renderWithProviders(<MyUsagePage />);
-    expect(await screen.findByText('claude-team-premium')).toBeInTheDocument();
-    expect(screen.getByText('claude-ent')).toBeInTheDocument();
+    // 구독 이름은 서버가 준다 (`label`). 화면이 `claude-team-premium` 같은 키를 짓지 않는다.
+    expect(await screen.findByRole('button', { name: /Claude Team Premium/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Claude Enterprise/ })).toBeInTheDocument();
   });
 
   it('그 구독 기록이 없으면 $0이 아니라 —를 보여준다', async () => {
@@ -118,14 +136,77 @@ describe('MyUsagePage', () => {
     expect(await screen.findByText(/GAS 재배포 필요/)).toBeInTheDocument();
   });
 
-  it('조회 월 목록에 당월이 들어간다 — 전월에서 끊기지 않는다', async () => {
+  it('조회 월 목록에 당월이 들어가고 기본 선택도 당월이다', async () => {
     vi.setSystemTime(new Date(2026, 11, 14));
     renderWithProviders(<MyUsagePage />);
 
     const picker = await screen.findByLabelText('조회 월');
     const options = Array.from(picker.querySelectorAll('option')).map((o) => o.value);
     expect(options).toContain('2026-12');
-    // 기본 선택은 전월이다 (Q-27) — 달 초의 빈 화면을 막는다.
-    expect((picker as HTMLSelectElement).value).toBe('2026-11');
+    // 기본 선택도 당월이다 (Q-99) — 전월로 두면 늘 지난달이 떠 있고 그게 최신인 줄 안다.
+    expect((picker as HTMLSelectElement).value).toBe('2026-12');
+  });
+  it('구독 이름을 눌러 전월대비·제품 비중을 펼친다', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<MyUsagePage />);
+
+    const toggle = await screen.findByRole('button', { name: /Claude Enterprise/ });
+    // 기본은 접힘이다 — 구독 수만큼 한꺼번에 펼쳐지면 위의 요약 타일이 밀린다.
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('전월대비')).not.toBeInTheDocument();
+
+    await user.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const detail = screen.getByText('전월대비').closest<HTMLElement>('.me__detail-grid');
+    if (detail === null) throw new Error('상세 블록을 찾지 못했습니다');
+    // $40 → $50 = +25%
+    expect(detail).toHaveTextContent('+25.0%');
+    // 제품 비중: Chat $20 / 전체 $50 = 40%, Code 60%
+    expect(within(detail).getByText('Chat').parentElement).toHaveTextContent('40%');
+    expect(within(detail).getByText('Code').parentElement).toHaveTextContent('60%');
+    expect(detail).toHaveTextContent('사용금액');
+  });
+
+  it('선결제 구독의 비중은 요청수로 재고 그 사실을 적는다', async () => {
+    /*
+      선결제는 제품별 금액이 전부 0이라 금액으로는 분모가 0이 된다 (Q-63).
+      요청수로 재되 **무엇으로 쟀는지 화면에 적는다** — 같은 표에서 기준이
+      섞이는데 밝히지 않으면 두 숫자를 같은 뜻으로 읽는다.
+    */
+    const user = userEvent.setup();
+    renderWithProviders(<MyUsagePage />);
+
+    await user.click(await screen.findByRole('button', { name: /Claude Team Premium/ }));
+
+    const detail = screen
+      .getByText(/선결제 구독이라 제품별 금액이 없습니다/)
+      .closest<HTMLElement>('.me__detail-grid');
+    if (detail === null) throw new Error('상세 블록을 찾지 못했습니다');
+    expect(detail).toHaveTextContent('요청수');
+    // 요청 300 / 400 = 75%
+    expect(within(detail).getByText('Chat').parentElement).toHaveTextContent('75%');
+  });
+
+  it('전월에 그 구독 행이 없으면 `신규`로 적는다', async () => {
+    // 0에서 늘어난 비율은 정의되지 않는다. 임의로 +100%를 만들면 처음 도입한
+    // 구독이 전부 급증으로 보인다.
+    const user = userEvent.setup();
+    renderWithProviders(<MyUsagePage />);
+
+    await user.click(await screen.findByRole('button', { name: /Claude Team Premium/ }));
+
+    expect(screen.getByText('전월대비').parentElement).toHaveTextContent('신규');
+  });
+
+  it('구버전 백엔드가 이름을 안 보내면 구독 키를 그대로 쓴다', async () => {
+    // 스키마가 통째로 실패해 화면이 안 뜨는 것보다 낫다 (Q-71).
+    vi.mocked(fetchMyUsage).mockResolvedValue({
+      ...MIXED,
+      subscriptions: [person({ subscriptionKey: 'claude-ent', spendUsd: 50 })],
+    });
+    renderWithProviders(<MyUsagePage />);
+
+    expect(await screen.findByRole('button', { name: /claude-ent/ })).toBeInTheDocument();
   });
 });
