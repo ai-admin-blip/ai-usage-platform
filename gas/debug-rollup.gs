@@ -348,10 +348,36 @@ function debug_inspectSummary(month) {
         ' · ' +
         summary.exchangeRateSource,
     );
-    Logger.log(
-      '  실청구(수기)  : ' +
-        (summary.billing.hasData ? '$' + summary.billing.totalUsd.toFixed(2) : '미입력'),
-    );
+    /*
+      `hasData`가 true인데 **합계는 null일 수 있다** (Q-44): 행은 있는데 금액 칸이
+      비었거나 통화를 환산하지 못하면 합계를 내지 않는다. 그걸 안 막아 `.toFixed()`가
+      터지면서 **진단이 통째로 죽었다** (2026-12-22) — 아래 구독별 줄까지 못 찍혔다.
+      행 수를 함께 찍어 **`미입력`과 구분**한다. 「아직 안 적었다」와 「적었는데 합계를
+      못 낸다」는 사람이 할 조치가 다르다.
+    */
+    var billingText = '미입력';
+    if (summary.billing.hasData) {
+      billingText =
+        summary.billing.totalUsd === null
+          ? summary.billing.rows.length + '건 입력됨 — 금액이 비어 합계를 낼 수 없음'
+          : '$' + summary.billing.totalUsd.toFixed(2);
+    }
+    Logger.log('  실청구(수기)  : ' + billingText);
+
+    // 합계를 못 낼 때는 **어느 줄 때문인지** 보여준다. 건수만 알면 시트에서 다시 찾아야 한다.
+    if (summary.billing.hasData && summary.billing.totalUsd === null) {
+      for (var b = 0; b < summary.billing.rows.length; b++) {
+        var bill = summary.billing.rows[b];
+        Logger.log(
+          '    · ' +
+            bill.label +
+            ' — USD ' +
+            (bill.billedUsd === null ? '(없음)' : bill.billedUsd) +
+            ' / KRW ' +
+            (bill.billedKrw === null ? '(없음)' : bill.billedKrw),
+        );
+      }
+    }
     Logger.log('');
 
     /*
