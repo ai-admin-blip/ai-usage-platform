@@ -30,9 +30,10 @@ const TIER_LABEL: Record<SubscriptionInfo['tier'], string> = {
  * **보유 인원과 사용 인원을 나눔** 이유: 선결제는 좌석을 가지기만 해도 요금이
  * 나간다 (Q-21). 사용 인원만 보여주면 **돈은 나가는데 화면에는 없는** 좌석이 생긴다.
  *
- * **배정 좌석과 설정 좌석을 나란히** 두는 이유: 도입률의 분모는 배정 좌석이지만, 둘의
- * 차이(미배정 좌석)도 돈이 나가는 자리다. 한 칸만 보여주면 "도입률이 낮다"가 안 쓰는
- * 사람 탓인지 안 나눠준 좌석 탓인지 가려지지 않는다.
+ * **배정 좌석 옆은 `잔여 좌석`이다** (2026-12-22). 전에는 `설정 좌석`이었는데,
+ * `배정 + 잔여 = 설정`이라 담는 정보는 같으면서 **조치할 숫자**를 바로 읽게 한다 —
+ * 질문은 늘 "아직 안 준 좌석이 몇 개인가"이고, 설정 좌석은 그 답을 암산으로만 준다.
+ * 미배정 좌석을 감추는 것이 아니라 **그것만 꺼내 보여주는 것**이다 (Q-26).
  *
  * **등급별 구독은 배정 좌석과 보유 인원이 같은 값이다** (2026-12-22). 그 구독들은
  * 제공사 API가 없어 **명부가 유일한 배정 기록**이고, 한 좌석이 한 사람에게 붙으므로
@@ -74,7 +75,7 @@ export function SeatStatus({ subscriptions }: SeatStatusProps) {
               배정 좌석
             </th>
             <th role="columnheader" scope="col" className="seat-status__num">
-              설정 좌석
+              잔여 좌석
             </th>
             <th role="columnheader" scope="col" className="seat-status__num">
               도입률
@@ -117,11 +118,23 @@ export function SeatStatus({ subscriptions }: SeatStatusProps) {
                     formatCount(assigned, '석')
                   )}
                 </td>
-                <td role="cell" data-label="설정 좌석" className="seat-status__num">
-                  {item.seatTotal === null ? (
+                {/*
+                  설정 좌석 자리에 **잔여**를 둔다 (2026-12-22). 설정은 사라지지 않는다 —
+                  `배정 + 잔여 = 설정`이라 같은 정보를 담되, **조치해야 할 숫자**를
+                  바로 읽게 한다. 아직 아무에게도 안 준 좌석이 몇 개인지가 질문이고,
+                  설정 좌석은 그 답을 암산으로만 준다.
+
+                  음수를 0으로 접지 않는다 (Q-57) — 배정이 설정을 넘었다는 것도 알아야
+                  할 사실이다. 보통 `API연동`의 좌석수가 낡았다는 신호다.
+
+                  설정 좌석을 못 찾았으면 잔여를 **셀 수 없다.** `0석`으로 찍으면
+                  "빈 좌석이 없다"로 읽혀 정반대 뜻이 된다 (§9.8).
+                */}
+                <td role="cell" data-label="잔여 좌석" className="seat-status__num">
+                  {item.seatTotal === null || assigned === null ? (
                     <span className="seat-status__unknown">설정 없음</span>
                   ) : (
-                    formatCount(item.seatTotal, '석')
+                    formatCount(item.seatTotal - assigned, '석')
                   )}
                 </td>
                 <td role="cell" data-label="도입률" className="seat-status__num">

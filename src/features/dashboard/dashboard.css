@@ -96,8 +96,13 @@
 }
 
 @media (min-width: 1024px) {
+  /*
+    장수를 **고정하지 않는다** (2026-12-22). 좌석 카드 두 장은 등급이 갈린 그룹에서
+    숨고, 그룹별 금액 카드는 서버가 고른 그룹 수만큼 늘어난다 — `repeat(4, 1fr)`로
+    박아 두면 다섯 장째가 혼자 두 번째 줄에 남아 빈 자리 셋이 생긴다.
+  */
   .kpi-row {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
   }
 
   /* 추이 차트는 넓어야 추세가 보인다. 2:1로 나눈다. */

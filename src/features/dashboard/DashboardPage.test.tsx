@@ -37,6 +37,10 @@ const PREPAID_GROUP = {
   billingMode: 'prepaid',
   hasCustomLimit: false,
   detailAxes: { product: true, model: true, requests: true },
+  // 상단에 따로 카드를 띄울 그룹. **어느 그룹인지는 서버가 정한다** (§9.8).
+  kpiCard: true,
+  // 탭과 무관한 그 달 전체 금액이다. 탭을 눌렀을 때의 금액과 같아야 한다.
+  spendUsd: 7925,
 } as const;
 
 /** ChatGPT Enterprise — OpenAI 내보내기가 계정별 금액만 준다 (Q-25). */
@@ -194,6 +198,64 @@ describe('DashboardPage', () => {
         분자에 1, 분모에 2로 잡혀 항상 낮게 나온다.
       */
       expect(await screen.findByText(/도입률 64\.2%/)).toBeInTheDocument();
+    });
+
+    it('서버가 고른 그룹은 금액 카드를 따로 띄운다', async () => {
+      /*
+        선결제 좌석 요금은 **써도 안 써도 같은 금액**이 매달 나간다 (Q-20).
+        탭을 눌러야만 보이면 총무팀이 매달 확인해야 할 고정비가 화면에서 사라진다.
+      */
+      renderWithProviders(<DashboardPage />);
+
+      // 탭 막대에도 `Claude Team`이 있으므로 KPI 행 안으로 좁혀 본다.
+      const kpiRow = (await screen.findByText('$18,298')).closest('.kpi-row');
+      expect(kpiRow).not.toBeNull();
+      const card = within(kpiRow as HTMLElement)
+        .getByText('Claude Team')
+        .closest('div');
+      expect(within(card as HTMLElement).getByText('$7,925')).toBeInTheDocument();
+    });
+
+    it('탭을 바꿔도 그룹 카드 금액은 그대로다', async () => {
+      // 카드가 답하는 질문은 "이 플랜에 매달 얼마가 나가나"다. 탭을 타면
+      // 다른 탭에서 0원으로 보여, 고정비가 사라진 것처럼 읽힌다.
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      await userEvent.click(screen.getByRole('tab', { name: 'Claude Enterprise' }));
+
+      await waitFor(() => {
+        const kpiRow = screen.getByText('$18,298').closest('.kpi-row');
+        const card = within(kpiRow as HTMLElement)
+          .getByText('Claude Team')
+          .closest('div');
+        expect(within(card as HTMLElement).getByText('$7,925')).toBeInTheDocument();
+      });
+    });
+
+    it('구버전 백엔드가 카드 칸을 안 보내면 카드만 빠진다', async () => {
+      /*
+        GAS는 "붙여넣기 ≠ 배포"라(§9.2) 구버전이 살아 있을 수 있다. 스키마를
+        필수로 두면 **대시보드가 통째로 안 뜬다** (Q-71이 정확히 그 사고였다).
+      */
+      vi.mocked(fetchUsageSummary).mockResolvedValue({
+        ...SUMMARY,
+        // 구버전이 보내던 칸만 적는다 — `kpiCard`·`spendUsd`가 없다.
+        groups: SUMMARY.groups.map((group) => ({
+          groupKey: group.groupKey,
+          label: group.label,
+          provider: group.provider,
+          company: group.company,
+          billingMode: group.billingMode,
+          hasCustomLimit: group.hasCustomLimit,
+          detailAxes: group.detailAxes,
+        })),
+      });
+      renderWithProviders(<DashboardPage />);
+
+      // 나머지 카드는 그대로 뜬다.
+      expect(await screen.findByText('$18,298')).toBeInTheDocument();
+      expect(screen.queryByText('$7,925')).not.toBeInTheDocument();
     });
 
     it('한도 초과자 카드를 띄우지 않는다', async () => {
@@ -373,7 +435,7 @@ describe('DashboardPage', () => {
       expect(within(row).getByText('100.0%')).toBeInTheDocument();
     });
 
-    it('할당 항목이 없는 구독도 배정과 설정을 따로 보여준다', async () => {
+    it('할당 항목이 없는 구독도 배정과 잔여를 따로 보여준다', async () => {
       /*
         **이 테스트가 없어서 한 번 놓쳤다** (2026-12-22). 등급별 구독은 배정 좌석이
         설정 좌석으로 되돌아가, 아직 아무에게도 주지 않은 좌석이 **배정된 것처럼**
@@ -386,19 +448,22 @@ describe('DashboardPage', () => {
       await screen.findByText('$18,298');
 
       const row = screen.getByRole('row', { name: /Claude Team Premium/ });
+      // 배정 29석 · 잔여 1석 (설정 30 − 배정 29). 전에는 배정도 30석이라 잔여가 0이었다.
       expect(within(row).getByText('29석')).toBeInTheDocument();
-      expect(within(row).getByText('30석')).toBeInTheDocument();
+      expect(within(row).getByText('1석')).toBeInTheDocument();
     });
 
-    it('설정 좌석과 배정 좌석을 나란히 보여준다', async () => {
-      // 둘의 차이(미배정 좌석)도 돈이 나가는 자리다. 한 칸만 보이면 도입률이 낮을 때
+    it('배정 좌석과 잔여 좌석을 나란히 보여준다', async () => {
+      // 미배정 좌석도 돈이 나가는 자리다. 배정만 보이면 도입률이 낮을 때
       // 안 쓰는 사람 탓인지 안 나눠준 좌석 탓인지 가려진다.
       renderWithProviders(<DashboardPage />);
       await screen.findByText('$18,298');
 
       const row = screen.getByRole('row', { name: /Claude Enterprise/ });
       expect(within(row).getByText('407석')).toBeInTheDocument();
-      expect(within(row).getByText('420석')).toBeInTheDocument();
+      // 설정 420 − 배정 407 = 잔여 13석. 설정 좌석은 둘을 더하면 나온다.
+      expect(within(row).getByText('13석')).toBeInTheDocument();
+      expect(within(row).queryByText('420석')).not.toBeInTheDocument();
       // 333/407 = 81.8% — 분모가 설정 좌석(420)이 아니라 배정 좌석이다.
       expect(within(row).getByText('81.8%')).toBeInTheDocument();
     });

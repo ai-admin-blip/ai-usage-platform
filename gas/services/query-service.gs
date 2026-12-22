@@ -48,7 +48,17 @@ function svc_getUsageSummary(payload) {
   var groupKey = lib_cleanText(payload && payload.groupKey);
   var filter = svc_buildGroupFilter_(groupKey);
 
-  var rows = repo_readMonthlyRollup(svc_withMonth_(filter, month));
+  /*
+    그 달 전체를 **한 번** 읽고 탭 필터는 메모리에서 건다.
+
+    상단 KPI의 그룹별 금액 카드는 **탭과 무관하게** 그 달 전체를 보여줘야 한다
+    (탭을 바꿨다고 팀플랜 비용이 사라지면 카드를 둔 뜻이 없다). 필터를 걸어
+    읽으면 그 값을 알 수 없어 시트를 한 번 더 열어야 하는데, 비용은 읽는 행 수가
+    아니라 **시트 호출 횟수**에 붙는다 (Q-93 — 호출당 약 280ms, 6만 셀을 읽어도 400ms).
+    그래서 더 많이 읽고 덜 호출하는 쪽이 싸다.
+  */
+  var allRows = repo_readMonthlyRollup({ month: month });
+  var rows = svc_filterRowsByGroup_(allRows, filter);
   var previous = svc_previousMonth_(month);
   var previousRows = repo_readMonthlyRollup(svc_withMonth_(filter, previous));
 
@@ -163,7 +173,8 @@ function svc_getUsageSummary(payload) {
     previousMonth: previous,
     groupKey: groupKey,
     // 탭 막대를 서버 레지스트리로 그린다. 프론트에 5개를 박아두면 구독이 늘 때 갈린다.
-    groups: config_listGroups(),
+    // 그룹마다 그 달 금액을 함께 담는다 — 상단 카드가 쓴다.
+    groups: svc_fillGroupSpend_(config_listGroups(), allRows),
     spendUsd: totals.spendUsd,
     previousSpendUsd: svc_sumRows_(previousRows).spendUsd,
     requests: totals.requests,
@@ -216,6 +227,47 @@ function svc_reportsRequests_(subscriptionKey) {
  * @param {string} groupKey 그룹 키. 빈 문자열이면 전체
  * @returns {Object} 조회 필터
  */
+/**
+ * 이미 읽은 집계 행에 **그룹 필터를 메모리에서** 건다.
+ *
+ * 판정 기준을 `repo_readMonthlyRollup`의 `groupKeys` 조건과 **똑같이** 맞춘다.
+ * 등급을 가리지 못한 사용량은 집계 탭에 **그룹 키**로 들어가므로, 구독 키만
+ * 비교하면 탭 합계가 전체 합계와 어긋난다 (§9.8).
+ * @param {Object[]} rows 그 달 전체 집계 행
+ * @param {{groupKeys?: string[]}} filter 그룹 필터 (`svc_buildGroupFilter_` 결과)
+ * @returns {Object[]} 걸러진 행. 필터가 없으면 원본을 그대로 돌려준다
+ */
+function svc_filterRowsByGroup_(rows, filter) {
+  if (!filter || !filter.groupKeys) return rows;
+  var out = [];
+  for (var i = 0; i < rows.length; i++) {
+    if (filter.groupKeys.indexOf(rows[i].subscriptionKey) > -1) out.push(rows[i]);
+  }
+  return out;
+}
+
+/**
+ * 그룹 목록에 **그 달 금액**을 채운다 (상단 KPI 카드용).
+ *
+ * `config_keysForGroup`을 쓰는 이유: 탭 필터와 **같은 규칙**이어야 카드 금액과
+ * 그 탭을 눌렀을 때의 금액이 같아진다. 다르게 세면 사용자가 둘을 비교하다
+ * 집계가 틀렸다고 읽는다.
+ * @param {Object[]} groups `config_listGroups()` 결과 (제자리에서 채운다)
+ * @param {Object[]} allRows 그 달 **전체** 집계 행 (탭 필터 전)
+ * @returns {Object[]} 금액이 채워진 같은 배열
+ */
+function svc_fillGroupSpend_(groups, allRows) {
+  for (var g = 0; g < groups.length; g++) {
+    var keys = config_keysForGroup(groups[g].groupKey);
+    var sum = 0;
+    for (var i = 0; i < allRows.length; i++) {
+      if (keys.indexOf(allRows[i].subscriptionKey) > -1) sum += allRows[i].spendUsd;
+    }
+    groups[g].spendUsd = sum;
+  }
+  return groups;
+}
+
 function svc_buildGroupFilter_(groupKey) {
   if (!groupKey) return {};
   return { groupKeys: config_keysForGroup(groupKey) };

@@ -20,7 +20,10 @@ type KpiRowProps = {
 };
 
 /**
- * 대시보드 상단 KPI 3장.
+ * 대시보드 상단 KPI 카드.
+ *
+ * 장수가 고정이 아니다: 좌석 카드 두 장은 등급이 갈린 그룹에서 숨고,
+ * 그룹별 금액 카드는 **서버가 고른 그룹 수**만큼 늘어난다.
  *
  * 한도 초과자 카드를 뺀 이유: 선결제 구독(Enterprise 외 전부)은 한도 개념이 없고,
  * 후결제인 Claude Enterprise만 맞춤한도를 갖는다. 전 구독을 한 장으로 세면
@@ -57,6 +60,17 @@ export function KpiRow({ summary, hideSeatCards = false }: KpiRowProps) {
   */
   const spareSeats = summary.seatTotal - summary.seatAssignedTotal;
 
+  /*
+    그룹별 금액 카드 (2026-12-22). **어느 그룹을 띄울지는 서버가 정한다** —
+    프론트에 그룹 키를 박으면 구독이 늘거나 이름이 바뀔 때 조용히 갈린다 (§9.8).
+
+    `kpiCard`·`spendUsd`가 **선택 칸**이라 구버전 백엔드에서는 목록이 비고 카드만
+    안 그려진다. 스키마를 필수로 두면 대시보드가 통째로 안 뜬다 (Q-71·Q-80).
+  */
+  const groupCards = summary.groups.filter(
+    (group) => group.kpiCard === true && group.spendUsd !== undefined,
+  );
+
   return (
     <div className="kpi-row">
       <StatTile
@@ -75,6 +89,24 @@ export function KpiRow({ summary, hideSeatCards = false }: KpiRowProps) {
             : '실청구 미입력'
         }
       />
+
+      {/*
+        **탭과 무관하게 그 달 전체**를 보여준다. 선결제 좌석 요금이라 써도 안 써도
+        같은 금액이 나가는데(Q-20), 탭을 눌러야만 보이면 총무팀이 매달 확인해야 할
+        고정비가 화면에서 사라진다. 본사와 자회사를 **합치지 않는 이유**는 따로
+        계약돼 있어 합산하면 어느 쪽이 늘었는지 안 보이기 때문이다 (D-2).
+
+        `hideSeatCards`를 타지 않는다 — 그 플래그는 등급이 갈린 그룹에서 **좌석**
+        카드가 뜻을 잃어 숨기는 것이고, 금액은 등급을 합쳐도 그대로 맞다.
+      */}
+      {groupCards.map((group) => (
+        <StatTile
+          key={group.groupKey}
+          label={group.label}
+          value={formatMoney(group.spendUsd ?? null, { compact: true })}
+          hint="탭과 무관하게 그 달 전체 · 좌석 요금"
+        />
+      ))}
 
       {!hideSeatCards && (
         <>
