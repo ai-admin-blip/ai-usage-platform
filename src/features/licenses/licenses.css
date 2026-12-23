@@ -96,6 +96,18 @@
   margin: 0;
 }
 
+/*
+  날짜 칸(퇴사일·입사월)은 **줄바꿈하지 않는다.**
+
+  `2026-12`가 `2026-`/`12`로 쪼개져 한 줄짜리 값이 두 줄을 차지하고 있었다. 이메일
+  칸이 `break-all`로 얼마든지 줄어드는 반면 날짜는 더 줄어들 데가 없는데, 표가 폭을
+  나눌 때 **가장 짧은 칸부터 접힌다.** 접지 않겠다고 적어 두면 그만큼의 폭이 먼저
+  배정된다 — 고정 폭을 주면 글꼴이 바뀔 때마다 다시 맞춰야 한다.
+*/
+.license-table__date {
+  white-space: nowrap;
+}
+
 .license-table__email {
   color: var(--color-text-muted);
   word-break: break-all;

@@ -87,12 +87,12 @@ export function LicenseTable({
             부서
           </th>
           {showLeftAt && (
-            <th role="columnheader" scope="col">
+            <th role="columnheader" scope="col" className="license-table__date">
               퇴사일
             </th>
           )}
           {showGrantInfo && (
-            <th role="columnheader" scope="col">
+            <th role="columnheader" scope="col" className="license-table__date">
               입사월
             </th>
           )}
@@ -141,12 +141,12 @@ export function LicenseTable({
                 {row.department}
               </td>
               {showLeftAt && (
-                <td role="cell" data-label="퇴사일">
+                <td role="cell" data-label="퇴사일" className="license-table__date">
                   {row.leftAt === '' ? '—' : (row.leftAt ?? '—')}
                 </td>
               )}
               {showGrantInfo && (
-                <td role="cell" data-label="입사월">
+                <td role="cell" data-label="입사월" className="license-table__date">
                   {row.joinedAt === '' ? '—' : (row.joinedAt ?? '—')}
                 </td>
               )}
