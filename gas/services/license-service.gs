@@ -269,6 +269,7 @@ function svc_listLicenseCandidates() {
       name: resigned[r].name,
       division: lib_cleanText(resigned[r].org.division, '미지정'),
       department: lib_cleanText(resigned[r].org.department, '미지정'),
+      // `YYYY-MM-DD`로 정규화된 값이다 (`repo_buildMemberRecord_`).
       leftAt: resigned[r].leftDate || '',
       role: member.role,
     });

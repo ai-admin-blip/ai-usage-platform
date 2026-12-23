@@ -123,6 +123,58 @@ function lib_normalizeMonth(raw) {
 }
 
 /**
+ * 날짜 표기를 `YYYY-MM-DD`로 정규화한다.
+ *
+ * 시트의 날짜 칸은 **셀 서식에 따라 Date로도 문자열로도** 온다. 그대로 화면에
+ * 보내면 Date가 `Thu Dec 31 2026 00:00:00 GMT+0900 (한국 표준시)`로 찍힌다 —
+ * 사람이 읽을 수 있는 날짜가 아니고, 같은 열에서 사람마다 표기가 달라진다.
+ *
+ * `lib_normalizeMonth`와 같은 이유로 **`Utilities.formatDate`를 쓰지 않는다**:
+ * 그것은 Apps Script 서비스 호출이라 순수 JS보다 비교할 수 없이 비싸다 (Q-92).
+ * KST는 서머타임이 없어 **항상 UTC+9**이므로, `+9시간` 뒤 UTC 게터로 읽은
+ * 연·월·일은 `Asia/Seoul`로 포맷한 값과 같다.
+ * 날짜 **비교**에도 이 값을 쓴다. `YYYY-MM-DD`는 **사전순이 곧 날짜순**이라
+ * 시각·시간대가 끼어들지 않는다 — `Date`로 바꿔 비교하면 자정 근처에서 하루가
+ * 밀린다 (Q-53이 같은 종류의 사고였다. 시간대를 맞추려다 하루를 잃었다).
+ * @param {*} raw 시트에서 읽은 원본 값 (Date 또는 `2025. 11. 11` 같은 문자열)
+ * @returns {string|null} `YYYY-MM-DD` 또는 읽지 못하면 null
+ */
+function lib_normalizeDate(raw) {
+  if (raw instanceof Date && !isNaN(raw.getTime())) {
+    var kst = new Date(raw.getTime() + KST_OFFSET_MS);
+    return (
+      kst.getUTCFullYear() +
+      '-' +
+      lib_pad2(kst.getUTCMonth() + 1) +
+      '-' +
+      lib_pad2(kst.getUTCDate())
+    );
+  }
+
+  var matched = /(\d{4})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})/.exec(
+    String(raw === null || raw === undefined ? '' : raw),
+  );
+  if (!matched) return null;
+
+  return matched[1] + '-' + lib_pad2(matched[2]) + '-' + lib_pad2(matched[3]);
+}
+
+/**
+ * 날짜 칸을 **화면에 보여줄 글자**로 만든다.
+ *
+ * 읽지 못한 값을 `''`로 지우지 않는 이유: 명부에 `2026년 말`처럼 적힌 칸이 있으면
+ * 화면에서 `—`가 되어 **"퇴사일이 적혀 있지 않다"와 구분되지 않는다.** 모르는 것과
+ * 비어 있는 것은 다르다 (§9.8). 읽었으면 정규화한 값을, 못 읽었으면 적힌 그대로 준다.
+ * @param {*} raw 시트에서 읽은 원본 값
+ * @returns {string} `YYYY-MM-DD` · 원문 · 빈 문자열
+ */
+function lib_dateText(raw) {
+  var normalized = lib_normalizeDate(raw);
+  if (normalized !== null) return normalized;
+  return lib_cleanText(raw, '');
+}
+
+/**
  * 한 자리 숫자를 두 자리 문자열로 맞춘다.
  * @param {string|number} value 숫자 또는 숫자 문자열
  * @returns {string} 두 자리로 맞춰진 문자열

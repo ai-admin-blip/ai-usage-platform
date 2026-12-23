@@ -137,11 +137,19 @@ function repo_buildMemberRecord_(row, grouped, baseGroup, isActive) {
     /*
       퇴사일 (표시용 문자열). 퇴사자 명부에만 있고 재직자 명부에는 열이 없어 빈 문자열이 된다.
 
-      월(`YYYY-MM`)이 아니라 **원문 그대로** 두는 이유: 화면에 "언제 퇴사했는지"를 날짜까지
+      월(`YYYY-MM`)이 아니라 **날짜까지** 두는 이유: 화면에 "언제 퇴사했는지"를 날짜까지
       보여줘야 관리자가 해지해도 되는 사람인지 판단한다. 월로 접으면 그달 말 퇴사자와
       그달 초 퇴사자가 같아 보인다.
+
+      ⚠️ 전에는 `lib_cleanText`였다. 그러면 날짜 서식이 걸린 셀이 **Date로 들어와
+      `String()`을 거치면서** `Thu Dec 31 2026 00:00:00 GMT+0900 (한국 표준시)`로
+      굳었다 — 라이선스·명부 정리 화면에 그대로 찍혔다. 여기서 굳고 나면 뒤에서는
+      되돌릴 수 없다(그 글자에는 `YYYY-MM-DD` 꼴이 없어 다시 파싱되지 않는다).
+      **정규화는 Date가 아직 Date인 이 자리에서 해야 한다.**
+      읽지 못한 값은 `lib_dateText`가 원문 그대로 둔다 — `2026년 말`처럼 적힌 칸을
+      지우면 "퇴사일이 비어 있다"와 구분되지 않는다 (§9.8).
     */
-    leftDate: lib_cleanText(io_cell(row, hr[MEMBER_ORG_HEADERS.LEFT_AT]), ''),
+    leftDate: lib_dateText(io_cell(row, hr[MEMBER_ORG_HEADERS.LEFT_AT])),
     isActive: isActive,
     seats: repo_buildSeats_(row, grouped, email),
   };

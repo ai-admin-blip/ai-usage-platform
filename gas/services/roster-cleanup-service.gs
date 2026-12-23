@@ -62,7 +62,7 @@ function svc_findResignedInActive() {
       날의 사람이 **영영 안 잡힌다** — 좌석 요금은 그동안 계속 나간다.
       날짜를 못 읽으면 **제외하지 않는다.** 빈 칸 하나가 사람을 조용히 숨기면 안 된다.
     */
-    var leftKey = svc_dateKey_(resigned[i].leftDate);
+    var leftKey = lib_normalizeDate(resigned[i].leftDate) || '';
     if (leftKey !== '' && leftKey > today) {
       futureCount += 1;
       continue;
@@ -129,32 +129,6 @@ function svc_findResignedInActive() {
  */
 function svc_todayDateKey_() {
   return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
-}
-
-/**
- * 명부의 날짜 값을 비교용 키(`YYYY-MM-DD`)로 바꾼다.
- *
- * 문자열로 비교하는 이유: `YYYY-MM-DD`는 **사전순이 곧 날짜순**이라 시각·시간대가
- * 끼어들지 않는다. `Date`로 바꿔 비교하면 자정 근처에서 하루가 밀린다 (Q-53이
- * 같은 종류의 사고였다 — 시간대를 맞추려다 하루를 잃었다).
- *
- * 시트의 날짜가 `2025. 11. 11` 같은 **문자열**로도 들어온다 (`docs/04-sheet-spec.md`).
- * @param {*} raw 시트에서 읽은 값
- * @returns {string} `YYYY-MM-DD`. 읽지 못하면 빈 문자열
- */
-function svc_dateKey_(raw) {
-  if (raw instanceof Date && !isNaN(raw.getTime())) {
-    return Utilities.formatDate(raw, 'Asia/Seoul', 'yyyy-MM-dd');
-  }
-
-  var matched = /(\d{4})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})/.exec(
-    String(raw === null || raw === undefined ? '' : raw),
-  );
-  if (!matched) return '';
-
-  var month = matched[2].length === 1 ? '0' + matched[2] : matched[2];
-  var day = matched[3].length === 1 ? '0' + matched[3] : matched[3];
-  return matched[1] + '-' + month + '-' + day;
 }
 
 /**
