@@ -1,0 +1,58 @@
+/*
+  배경 영상. 로그인 화면과 앱 화면이 같은 엘리먼트를 쓴다.
+*/
+
+/*
+  `z-index: -1`이 본문 뒤로 가면서도 **배경색에 가리지 않는** 이유:
+  `html`에 배경이 없으면 `body`의 배경이 **캔버스로 올라가** 그려진다(CSS 배경
+  전파). 그래서 `body` 자신은 아무것도 칠하지 않고, 음수 z-index 요소가 그 위에
+  온다. `global.css`가 지금 정확히 그 모양이다 (`html`에 배경 없음).
+  ⚠️ `html`이나 `#root`에 **불투명 배경을 주면 영상이 통째로 가려진다.**
+
+  `position: fixed`라 스크롤해도 따라온다 — `absolute`로 두면 긴 표를 내릴 때
+  영상이 위로 흘러가 버려 아래쪽은 빈 배경이 된다.
+  `pointer-events: none`: 영상 위에서도 본문 클릭·드래그가 그대로 먹어야 한다.
+*/
+.video-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/*
+  `object-fit: cover`: 화면 비율이 영상과 달라도 **여백 없이** 채운다. `contain`으로
+  두면 위아래에 검은 띠가 생겨 배경이 아니라 재생기처럼 보인다. 가장자리가 잘리는
+  것은 받아들인다 — 배경이라 중앙만 보이면 된다.
+*/
+.video-bg__media {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/*
+  영상 위에 한 겹 깔아 **톤을 눌러 둔다.** 그냥 두면 밝은 장면에서 패널 테두리와
+  글자가 영상에 묻히고, 장면이 바뀔 때마다 화면 인상이 출렁인다.
+
+  색을 `--color-bg`에서 섞는 이유: 라이트/다크 테마를 따라가야 한 쪽에서만
+  뿌옇거나 너무 어두워지지 않는다. `color-mix`를 모르는 브라우저를 위해 **중립
+  회색 한 줄을 먼저** 둔다 — 그 줄이 없으면 선언이 통째로 무시돼 스크림이 사라진다.
+*/
+.video-bg__scrim {
+  position: absolute;
+  inset: 0;
+  background: rgb(127 127 127 / 45%);
+  background: color-mix(in srgb, var(--color-bg) 62%, transparent);
+}
+
+/*
+  인쇄에는 배경 영상이 의미가 없다. 브라우저가 첫 프레임을 통짜 이미지로 찍어
+  표 뒤에 깔면 읽을 수 없는 종이가 나온다 (§4.8 — 인쇄 시 장식을 숨긴다).
+*/
+@media print {
+  .video-bg {
+    display: none;
+  }
+}
