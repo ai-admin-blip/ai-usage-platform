@@ -22,8 +22,15 @@ function debug_inspectRoster() {
     );
     Logger.log('');
 
+    /*
+      **제외한 사람을 먼저 찍는다** (Q-104). 전에는 `rows`만 보고 「지울 것이 없다」고
+      끝냈는데, 퇴사일이 아직 안 온 사람과 이메일이 안 맞아 못 찾은 사람이 그 한 줄
+      뒤에 통째로 숨었다 — 양쪽 명부에 다 있는 사람이 로그에도 화면에도 없었다.
+    */
+    svc_logRosterExclusions_(found);
+
     if (found.rows.length === 0) {
-      Logger.log('✅ 퇴사자가 재직자 명부에 남아 있지 않습니다. 지울 것이 없습니다.');
+      Logger.log('✅ 지금 지울 사람은 없습니다.');
       return;
     }
 
@@ -251,4 +258,46 @@ function debug_colLabel_(index) {
     n = Math.floor(n / 26) - 1;
   }
   return label;
+}
+
+/**
+ * 제외된 사람을 로그에 찍는다. 아무것도 바꾸지 않는다.
+ *
+ * 왜 따로 찍는가 (Q-104): 「지울 것이 없다」와 「지울 수는 없지만 양쪽에 다 있다」는
+ * 다른 상태다. 한 줄로 합치면 명부를 고쳐야 하는 사람이 고칠 거리를 못 받는다.
+ * @param {Object} found `svc_findResignedInActive()` 결과
+ * @returns {void}
+ */
+function svc_logRosterExclusions_(found) {
+  var future = found.futureRows || [];
+  if (future.length > 0) {
+    Logger.log('⏳ 퇴사일이 아직 오지 않아 제외: ' + future.length + '명 (아직 재직 중)');
+    for (var f = 0; f < future.length; f++) {
+      // 이메일을 통째로 찍지 않는다 (§5.7).
+      Logger.log(
+        '  · ' +
+          future[f].name +
+          ' (' +
+          lib_maskEmail(future[f].email) +
+          ') — 퇴사일 ' +
+          (future[f].leftDate === '' ? '미상' : future[f].leftDate),
+      );
+    }
+    Logger.log('');
+  }
+
+  if (found.notInActiveCount > 0) {
+    Logger.log(
+      'ℹ️ 퇴사자 ' +
+        found.notInActiveCount +
+        '명은 재직자 명부에서 찾지 못했습니다 (대부분 이미 정리된 사람입니다).',
+    );
+    if (found.rows.length === 0 && future.length === 0) {
+      // 전원이 여기로 빠졌다면 정리가 끝난 것이거나 **이메일 철자가 다른 것**이다.
+      Logger.log(
+        '   맞추는 키는 **사내이메일**입니다. 양쪽에 있는 줄 아는 사람이 안 보이면 철자를 대조하세요.',
+      );
+    }
+    Logger.log('');
+  }
 }

@@ -32,7 +32,10 @@ var ROSTER_CLEANUP_DETECT_ACTION = '명부정리필요';
  *
  * 이메일로 맞추는 이유: 명부 양쪽에서 공통으로 신뢰할 수 있는 유일한 키다. 성명은
  * 동명이인이 있고(`김주연B`처럼 접미가 붙는다) 부서·직책은 바뀐다.
- * @returns {{rows: Object[], activeCount: number, resignedCount: number}} 겹치는 사람과 양쪽 인원수
+ * 퇴사일이 **아직 오지 않은** 사람은 지우지 않지만 `futureRows`로 돌려준다 (Q-104).
+ * 지우지 않는 것과 **보여주지 않는 것**은 다른 일이다 — 수만 세고 버리면
+ * 양쪽 명부에 다 있는 사람이 화면 어디에도 없게 된다.
+ * @returns {{rows: Object[], futureRows: Object[], activeCount: number, resignedCount: number}} 겹치는 사람과 양쪽 인원수
  */
 function svc_findResignedInActive() {
   var activeIndex = repo_indexMemberRows(SHEET_NAMES.ACTIVE_MEMBERS);
@@ -42,9 +45,10 @@ function svc_findResignedInActive() {
   var today = svc_todayDateKey_();
 
   var rows = [];
+  var futureRows = [];
   var seen = {};
   var nameMismatchCount = 0;
-  var futureCount = 0;
+  var notInActiveCount = 0;
 
   for (var i = 0; i < resigned.length; i++) {
     var email = resigned[i].email;
@@ -52,54 +56,54 @@ function svc_findResignedInActive() {
     seen[email] = true;
 
     var activeRows = activeIndex[email];
-    if (!activeRows) continue;
+    if (!activeRows) {
+      /*
+        재직자 명부에서 못 찾았다. **대부분은 정상이다** — 이미 정리된 퇴사자다.
+        그래도 세는 이유: 맞추는 키가 사내이메일 하나뿐이라(Q-35), 두 명부의
+        철자가 다르면 **양쪽에 다 있는 사람도 여기로 빠진다.** 세어 두면
+        화면이 "전원 못 찾음"일 때 이메일을 의심하라고 말할 수 있다.
+      */
+      notInActiveCount += 1;
+      continue;
+    }
+
+    var row = svc_buildRosterCleanupRow_(
+      resigned[i],
+      activeRows,
+      activeNames[email] || '',
+      leftIndex[email] || [],
+    );
 
     /*
-      **퇴사일이 오늘보다 뒤면 아직 재직 중이다.** 미리 적어 둔 행이라 건드리지 않는다.
+      **퇴사일이 오늘보다 뒤면 아직 재직 중이다.** 미리 적어 둔 행이라 지우지 않는다.
 
       「오늘인 날만」으로 좁히지 않는 이유 (2026-12-14 확정): 명부에는 보통 **퇴사한
       뒤에** 적는다. 그날 하루만 보면 하루라도 늦게 적힌 사람과, 그날 트리거가 실패한
       날의 사람이 **영영 안 잡힌다** — 좌석 요금은 그동안 계속 나간다.
       날짜를 못 읽으면 **제외하지 않는다.** 빈 칸 하나가 사람을 조용히 숨기면 안 된다.
+
+      ⚠️ 전에는 수만 세고 **사람을 버렸다** (2026-12-28, Q-104). 그래서 월말 퇴사자처럼
+      퇴사일이 아직 안 온 사람은 양쪽 명부에 다 있는데도 화면 어디에도 없었고,
+      전원이 그 상태면 화면이 「지울 것이 없습니다」라고 **없는 사실을 말했다.**
+      이제 목록째 돌려준다 — 지우지 않는 것과 보여주지 않는 것은 다른 일이다.
     */
     var leftKey = lib_normalizeDate(resigned[i].leftDate) || '';
     if (leftKey !== '' && leftKey > today) {
-      futureCount += 1;
+      futureRows.push(row);
       continue;
     }
 
-    // 퇴사자에게 남아 있는 좌석. 이게 그대로 과다 계상 금액이다.
-    var seatKeys = [];
-    for (var s = 0; s < resigned[i].seats.length; s++) {
-      seatKeys.push(resigned[i].seats[s].subscriptionKey);
-    }
-
-    /*
-      **이름이 다르면 알린다 — 다르다고 빼지는 않는다** (2026-12-14 확정).
-      맞추는 키는 이메일이다 (Q-35: 성명은 동명이인이 있고 `김주연B`처럼 접미가
-      붙으며 부서·직책은 바뀐다). 이름까지 같아야 지우게 하면 개명·오타 하나로
-      **안 지워지고 좌석 요금이 매달 계속 쌓인다** — Q-35가 막으려던 바로 그 일이다.
-      그래서 판정은 이메일로 하고, 사람이 눌러야 하는 자리에 **의심할 거리**만 올린다.
-    */
-    var activeName = activeNames[email] || '';
-    var nameMatches = lib_cleanText(activeName) === lib_cleanText(resigned[i].name);
-    if (!nameMatches) nameMismatchCount += 1;
-
-    rows.push({
-      email: email,
-      name: resigned[i].name,
-      activeName: activeName,
-      nameMatches: nameMatches,
-      activeRowNumbers: activeRows,
-      // 값을 옮겨 넣을 퇴사자 명부 행. 없으면 옮기지 못한다 — 그 사실을 화면이 말한다.
-      leftRowNumbers: leftIndex[email] || [],
-      leftDate: resigned[i].leftDate,
-      seatKeys: seatKeys,
-    });
+    if (!row.nameMatches) nameMismatchCount += 1;
+    rows.push(row);
   }
 
   return {
     rows: rows,
+    /*
+      퇴사일이 아직 안 와 **지우지 않는** 사람. 화면이 따로 보여준다.
+      지우는 경로는 `rows`만 보므로 여기 담겨도 지워질 수 없다.
+    */
+    futureRows: futureRows,
     activeCount: Object.keys(activeIndex).length,
     resignedCount: resigned.length,
     // 화면이 「확인이 필요한 건수」를 맨 위에서 셀 수 있게 미리 센다 (Q-46과 같은 판단).
@@ -108,7 +112,9 @@ function svc_findResignedInActive() {
       퇴사일이 미래라 이번에 건너뛴 사람 수. **세어서 알린다** — 숫자가 안 맞는데
       이유가 화면에 없으면 기능이 고장난 줄 안다.
     */
-    futureCount: futureCount,
+    futureCount: futureRows.length,
+    // 퇴사자 명부에는 있는데 재직자 명부에서 못 찾은 수. 전원이 이것이면 이메일을 의심한다.
+    notInActiveCount: notInActiveCount,
     /*
       화면이 **사람을 골라** 지울 수 있는 백엔드인지 알리는 표시 (Q-87).
 
@@ -118,6 +124,46 @@ function svc_findResignedInActive() {
       그리고, 없으면 전부 지우는 예전 버튼으로 돌아간다.
     */
     supportsSelection: true,
+  };
+}
+
+/**
+ * 퇴사자 레코드와 명부 색인을 화면이 쓰는 한 행으로 조립한다.
+ *
+ * 따로 뺀 이유: 지울 사람과 **퇴사일이 아직 안 온 사람**이 같은 모양이어야
+ * 화면이 같은 표로 그린다. 두 자리에서 각각 만들면 한쪽에만 칸이 빠진다.
+ * @param {Object} person 퇴사자 명부 레코드
+ * @param {number[]} activeRowNumbers 재직자 명부의 행 번호
+ * @param {string} activeName 재직자 명부의 성명 (없으면 빈 문자열)
+ * @param {number[]} leftRowNumbers 퇴사자 명부의 행 번호
+ * @returns {Object} 화면 한 행
+ */
+function svc_buildRosterCleanupRow_(person, activeRowNumbers, activeName, leftRowNumbers) {
+  // 퇴사자에게 남아 있는 좌석. 이게 그대로 과다 계상 금액이다.
+  var seatKeys = [];
+  for (var s = 0; s < person.seats.length; s++) {
+    seatKeys.push(person.seats[s].subscriptionKey);
+  }
+
+  /*
+    **이름이 다르면 알린다 — 다르다고 빼지는 않는다** (2026-12-14 확정).
+    맞추는 키는 이메일이다 (Q-35: 성명은 동명이인이 있고 `김주연B`처럼 접미가
+    붙으며 부서·직책은 바뀐다). 이름까지 같아야 지우게 하면 개명·오타 하나로
+    **안 지워지고 좌석 요금이 매달 계속 쌓인다** — Q-35가 막으려던 바로 그 일이다.
+    그래서 판정은 이메일로 하고, 사람이 눌러야 하는 자리에 **의심할 거리**만 올린다.
+  */
+  var nameMatches = lib_cleanText(activeName) === lib_cleanText(person.name);
+
+  return {
+    email: person.email,
+    name: person.name,
+    activeName: activeName,
+    nameMatches: nameMatches,
+    activeRowNumbers: activeRowNumbers,
+    // 값을 옮겨 넣을 퇴사자 명부 행. 없으면 옮기지 못한다 — 그 사실을 화면이 말한다.
+    leftRowNumbers: leftRowNumbers,
+    leftDate: person.leftDate,
+    seatKeys: seatKeys,
   };
 }
 
