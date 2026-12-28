@@ -154,14 +154,22 @@ export const usageSummarySchema = z.object({
   seatTotal: z.number(),
   /** 배정된 좌석 합계. **도입률의 분모**는 이쪽이다 */
   seatAssignedTotal: z.number(),
+  /*
+    ⛔ `activeSeatCount`(구독별 활성 인원의 합)는 **지웠다** (2026-12-28, Q-106).
+    도입률이 `설정 좌석 대비 보유 인원`이 되면서 쓰는 데가 없어졌는데, 이름이
+    「도입률의 분자」라 남겨 두면 다음 화면이 그걸 집어 쓴다 (Q-99와 같은 판단).
+    구독별 활성 인원은 `subscriptions[].activeUserCount`에 그대로 있다.
+  */
   /**
-   * 도입률의 **분자**. 구독별 활성 인원을 더한 값이다.
+   * 그 달 썼지만 **명부에 그 좌석이 없는** 사람 수 (Q-105).
    *
-   * `activeUserCount`(고유 인원)와 다른 이유: 분모가 **구독별 좌석의 합**이라
-   * 분자도 같은 축이어야 한다. 두 구독을 쓰는 사람은 좌석을 둘 차지한다 —
-   * 사람 수로 나누면 도입률이 항상 실제보다 낮게 나온다 (2026-12-08 수정).
+   * 도입률의 분자에서 빠진 인원이다 — 퇴사자이거나 명부에 아직 없는 사람이다.
+   * 빼되 **숨기지 않는다**: 조용히 빼면 "왜 사용 인원이 보유 인원보다 적지"로
+   * 읽히고, 조용히 더하면 도입률이 100%를 넘는다. 둘 다 사람을 헛돌게 한다.
+   *
+   * **선택 칸이다** — 구버전 백엔드는 보내지 않는다 (Q-71·Q-80과 같은 이유).
    */
-  activeSeatCount: z.number(),
+  offRosterActiveCount: z.number().optional(),
   overLimitCount: z.number(),
   /** 적용 환율 (원/달러). 타당한 값이 없으면 null */
   exchangeRateKrwPerUsd: z.number().nullable(),

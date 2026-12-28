@@ -60,11 +60,6 @@ const SUMMARY: UsageSummary = {
   requests: 179441,
   tokens: 9_804_000_000,
   activeUserCount: 333,
-  /*
-    도입률의 분자 — 구독별 활성 인원의 합이다 (333 + 20 + 1).
-    고유 인원(333)과 다른 이유는 두 구독을 쓰는 사람이 좌석을 둘 차지하기 때문이다.
-  */
-  activeSeatCount: 354,
   seatTotal: 564,
   // 배정 좌석 합계 — claude-ent가 420→407이라 13석 적다.
   seatAssignedTotal: 551,
@@ -80,7 +75,11 @@ const SUMMARY: UsageSummary = {
       tier: 'none',
       billingMode: 'postpaid',
       seatTotal: 420,
-      // 계약 420석 중 실제 배정은 407석. 도입률의 분모는 이쪽이다.
+      /*
+        설정 420석 중 명부 좌석은 407석 — **차이가 있는 값으로 고정한다.**
+        둘이 같으면 도입률이 100%라 분모가 설정인지 배정인지 구분되지 않는다
+        (Q-96에서 같은 함정을 한 번 밟았다). 운영 실값과는 다를 수 있다.
+      */
       seatAssigned: 407,
       seatReason: '',
       activeUserCount: 333,
@@ -173,10 +172,15 @@ describe('DashboardPage', () => {
       renderWithProviders(<DashboardPage />);
 
       expect(await screen.findByText('$18,298')).toBeInTheDocument();
-      // 분모는 **배정** 좌석(551)이다. 설정 564석으로 나누면 미배정 13석이 분모에 섞인다.
-      expect(screen.getByText('551 / 564')).toBeInTheDocument();
+      /*
+        설정 좌석을 **아는 구독만** 더한다 (Q-106): claude-ent 407/420 +
+        Team Premium 29/30 = 436/450. Team Standard는 설정 좌석이 `null`이라
+        분모에 못 들어가므로 보유 1명도 분자에서 뺀다 — 섞으면 서로 다른
+        모집단의 비가 된다.
+      */
+      expect(screen.getByText('436 / 450')).toBeInTheDocument();
       // 잔여석은 줄일지 더 나눠줄지를 정하는 조치 대상이라 작게 함께 둔다.
-      expect(screen.getByText('잔여 13석')).toBeInTheDocument();
+      expect(screen.getByText('잔여 14석')).toBeInTheDocument();
       // `333명`은 좌석 현황 표에도 나오므로 KPI 카드 안으로 좁혀 본다.
       const activeCard = screen.getByText('활성 사용자').closest('div');
       expect(activeCard).not.toBeNull();
@@ -187,20 +191,20 @@ describe('DashboardPage', () => {
       renderWithProviders(<DashboardPage />);
 
       /*
-        354/551 = 64.2%.
-        분모는 계약(564)이 아니라 **배정** 좌석이고,
-        분자는 고유 인원(333)이 아니라 **활성 좌석 수**(354)이다 —
-        둘 다 좌석이라 단위가 맞는다. 사람 수로 나누면 두 구독을 쓰는 사람이
-        분자에 1, 분모에 2로 잡혀 항상 낮게 나온다.
+        436/450 = 96.9% (Q-106). **설정 좌석 대비 보유 인원**이다.
+        분모를 `배정`으로 두면 배정과 보유가 같은 값이라(Q-98) 언제나 100%가 되고,
+        분자를 `사용 인원`으로 두면 **안 나눠준 좌석과 받고도 안 쓴 사람이 한
+        숫자에 섞여** 어느 쪽을 손봐야 하는지 알 수 없다.
+        실제 사용은 `활성 사용자` 카드와 좌석 현황 표의 `사용 인원`이 말한다.
       */
-      expect(await screen.findByText(/도입률 64\.2%/)).toBeInTheDocument();
+      expect(await screen.findByText(/도입률 96\.9%/)).toBeInTheDocument();
     });
 
     it('한도 초과자 카드를 띄우지 않는다', async () => {
       // 선결제 구독에는 한도가 없어 전 구독 합산 초과자는 뜻이 없다.
       renderWithProviders(<DashboardPage />);
 
-      await screen.findByText(/도입률 64\.2%/);
+      await screen.findByText(/도입률 96\.9%/);
       expect(screen.queryByText('한도 초과자')).not.toBeInTheDocument();
     });
 
@@ -369,8 +373,9 @@ describe('DashboardPage', () => {
       expect(within(row).getByText('프리미엄')).toBeInTheDocument();
       // 보유 인원과 사용 인원이 둘 다 29명이다 — 좌석을 받은 사람이 전부 썼다.
       expect(within(row).getAllByText('29명')).toHaveLength(2);
-      // 29/29 = 100.0%. 분모는 설정 좌석(30)이 아니라 **배정** 좌석이다 (Q-26).
-      expect(within(row).getByText('100.0%')).toBeInTheDocument();
+      // 29/30 = 96.7%. **설정 좌석 대비 보유 인원**이다 (Q-106) — 배정으로 나누면
+      // 보유와 같은 값이라 언제나 100%가 되어 아무것도 말하지 않는다.
+      expect(within(row).getByText('96.7%')).toBeInTheDocument();
     });
 
     it('할당 항목이 없는 구독도 배정과 잔여를 따로 보여준다', async () => {
@@ -402,8 +407,31 @@ describe('DashboardPage', () => {
       // 설정 420 − 배정 407 = 잔여 13석. 설정 좌석은 둘을 더하면 나온다.
       expect(within(row).getByText('13석')).toBeInTheDocument();
       expect(within(row).queryByText('420석')).not.toBeInTheDocument();
-      // 333/407 = 81.8% — 분모가 설정 좌석(420)이 아니라 배정 좌석이다.
-      expect(within(row).getByText('81.8%')).toBeInTheDocument();
+      // 407/420 = 96.9% — 보유 인원 / 설정 좌석 (Q-106). 사용 인원(333명)은
+      // 같은 행의 제 칸에 그대로 남아 있다.
+      expect(within(row).getByText('96.9%')).toBeInTheDocument();
+      expect(within(row).getByText('333명')).toBeInTheDocument();
+    });
+
+    it('명부에 좌석이 없어 사용 인원에서 뺀 사람을 수로 적는다', async () => {
+      /*
+        Q-105: 분모(배정 좌석)는 명부에서 오고 분자는 로우데이터에서 왔다. 퇴사자와
+        명부에 없는 자회사 사람이 섞여 **도입률이 102.3%**로 찍혔다. 이제 분자를
+        명부 집합으로 거르는데, 그러면 "왜 사용 인원이 줄었지"가 된다 — 수로 적는다.
+      */
+      vi.mocked(fetchUsageSummary).mockResolvedValue({ ...SUMMARY, offRosterActiveCount: 9 });
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      expect(screen.getByText(/명부에 좌석이 없는 9명/)).toBeInTheDocument();
+    });
+
+    it('명부 밖 인원이 없으면 그 줄을 적지 않는다', async () => {
+      // 늘 떠 있으면 배경이 되어 정작 있을 때 아무도 안 읽는다 (Q-89).
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      expect(screen.queryByText(/명부에 좌석이 없는/)).not.toBeInTheDocument();
     });
 
     it('좌석수를 못 찾으면 0석이 아니라 설정 없음으로 알린다', async () => {

@@ -7,6 +7,12 @@ import './dashboard.css';
 type SeatStatusProps = {
   /** 구독 레지스트리 정보 (등급까지 쪼개진 단위) */
   readonly subscriptions: readonly SubscriptionInfo[];
+  /**
+   * 그 달 썼지만 명부에 좌석이 없어 **사용 인원에서 빠진** 사람 수 (Q-105).
+   *
+   * 구버전 백엔드는 보내지 않는다 — 그때는 줄을 그리지 않는다 (Q-71).
+   */
+  readonly offRosterActiveCount?: number | undefined;
 };
 
 /** 등급 표시 이름. 코드값을 그대로 쓰면 화면에 `premium`이 뜬다. */
@@ -35,10 +41,19 @@ const TIER_LABEL: Record<SubscriptionInfo['tier'], string> = {
  * 질문은 늘 "아직 안 준 좌석이 몇 개인가"이고, 설정 좌석은 그 답을 암산으로만 준다.
  * 미배정 좌석을 감추는 것이 아니라 **그것만 꺼내 보여주는 것**이다 (Q-26).
  *
+ * **도입률은 `설정 좌석 대비 보유 인원`이다** (2026-12-28, Q-106). 묻는 것은
+ * "사 둔 좌석을 얼마나 나눠줬나"이고, 실제로 얼마나 쓰는지는 `사용 인원` 칸이
+ * 따로 말한다. 둘을 한 숫자로 합치면 **안 나눠준 좌석과 받고도 안 쓴 사람이
+ * 섞여** 어느 쪽을 손봐야 하는지 알 수 없다.
+ *
  * **배정 좌석과 보유 인원은 같은 값이다** (2026-12-22). 둘 다 그 달 **명부 좌석**을
  * 세고, 한 좌석이 한 사람에게 붙으므로 정의가 같다 — 중복이 아니다.
- * 사용 인원만 로우데이터에서 온다. 그래서 **사용 > 배정**이 나올 수 있는데,
- * 그건 고장이 아니라 **명부에 없는 사람이 쓰고 있다**는 신호다 (Q-60).
+ *
+ * 사용 인원도 **명부에 좌석이 있는 사람만** 센다 (2026-12-28, Q-105). 전에는
+ * 로우데이터를 그대로 세서 퇴사자와 명부에 없는 자회사 사람이 섞였고,
+ * **사용 > 배정**이 되어 도입률이 102.3%로 찍혔다. 비율은 분자가 분모의
+ * 부분집합일 때만 뜻이 있다. 빠진 사람은 표 밑에 **수로 적는다** — 그게
+ * 「명부를 채우라」는 신호이고, 백분율 안에 묻어 두면 아무도 그렇게 읽지 못한다.
  *
  * **`계약 좌석`이 아니라 `설정 좌석`인 이유** (Q-95): Enterprise 2종만 계약서에서 오는
  * 수량이고, Claude Team·ChatGPT Business는 **관리자가 콘솔에서 좌석을 언제든 더할 수
@@ -46,9 +61,10 @@ const TIER_LABEL: Record<SubscriptionInfo['tier'], string> = {
  * 나가는 수량**으로 읽히는데, 그 구독들은 실제로 부여된 좌석만큼만 나간다.
  * @param props 컴포넌트 입력
  * @param props.subscriptions 구독 레지스트리 정보
+ * @param props.offRosterActiveCount 명부에 좌석이 없어 사용 인원에서 빠진 사람 수
  * @returns 좌석 현황 표
  */
-export function SeatStatus({ subscriptions }: SeatStatusProps) {
+export function SeatStatus({ subscriptions, offRosterActiveCount }: SeatStatusProps) {
   if (subscriptions.length === 0) return null;
 
   const missing = subscriptions.filter((item) => item.seatTotal === null);
@@ -91,7 +107,14 @@ export function SeatStatus({ subscriptions }: SeatStatusProps) {
               비는 것보다는 낫다.
             */
             const assigned = item.seatAssigned ?? item.seatTotal;
-            const adoption = calculateAdoptionRate(item.activeUserCount, assigned ?? 0);
+            /*
+              **설정 좌석 대비 보유 인원**이다 (2026-12-28, Q-106). 분모가 `배정`이
+              아닌 이유: 배정 좌석과 보유 인원은 **정의가 같아 늘 같은 값**이라
+              (Q-98) 그 비율은 언제나 100%가 된다 — 아무것도 말하지 않는다.
+              분자가 `사용 인원`이 아닌 이유는 `calculateAdoptionRate`에 적었다.
+              설정 좌석을 못 찾으면 `null`이라 `—`가 된다 (§9.8).
+            */
+            const adoption = calculateAdoptionRate(item.personCount, item.seatTotal ?? 0);
 
             return (
               <tr role="row" key={item.key}>
@@ -145,6 +168,18 @@ export function SeatStatus({ subscriptions }: SeatStatusProps) {
           })}
         </tbody>
       </table>
+
+      {/*
+        명부에 좌석이 없어 사용 인원에서 빠진 사람 (Q-105). **좌석수 경고보다 먼저**
+        적는다 — 숫자가 왜 줄었는지가 먼저 궁금하다.
+      */}
+      {offRosterActiveCount !== undefined && offRosterActiveCount > 0 && (
+        <p className="dashboard__note" role="note">
+          <span aria-hidden="true">⚠️ </span>
+          명부에 좌석이 없는 {formatCount(offRosterActiveCount, '명')}은 사용 인원과 도입률에서
+          뺐습니다 — 퇴사했거나 명부에 아직 없는 사람입니다. 명부를 채우면 도입률에 반영됩니다.
+        </p>
+      )}
 
       {missing.length > 0 && (
         <p className="dashboard__note" role="note">

@@ -145,7 +145,10 @@ export function DashboardPage() {
             isEmpty={(data.summary.data?.subscriptions ?? []).length === 0}
             onRetry={data.summary.reload}
           >
-            <SeatStatus subscriptions={data.summary.data?.subscriptions ?? []} />
+            <SeatStatus
+              subscriptions={data.summary.data?.subscriptions ?? []}
+              offRosterActiveCount={data.summary.data?.offRosterActiveCount}
+            />
           </DataState>
         </Panel>
 

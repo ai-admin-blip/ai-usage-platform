@@ -36,17 +36,24 @@ export function KpiRow({ summary }: KpiRowProps) {
   const { formatMoney } = useCurrency();
   const change = comparePeriods(summary.spendUsd, summary.previousSpendUsd);
   /*
-    도입률의 분모는 **배정된 좌석**이다 (설정 좌석이 아니다).
-    Claude Enterprise는 420석을 계약했지만 실제 배정은 407석이다. 설정 좌석으로 나누면
-    "배정받고도 안 쓰는 사람"과 "아직 아무에게도 안 준 좌석"이 한 숫자에 섞여,
-    도입률이 낮을 때 어느 쪽을 손봐야 하는지 알 수 없다.
+    **설정 좌석을 아는 구독만 더해서** 도입률과 잔여석을 낸다 (2026-12-28, Q-106).
+
+    `API연동`에서 좌석수를 못 찾은 구독은 `seatTotal`이 `null`이라 분모에 못 들어가는데
+    (§9.8), 그 구독의 보유 인원은 `seatAssignedTotal`에 들어 있다. 섞으면 **분모에 없는
+    사람이 분자에 남아** 도입률이 100%를 넘고 잔여석이 실제보다 적게 보인다 —
+    Q-105에서 고친 것과 **같은 종류의 어긋남**이다.
   */
+  const comparable = summary.subscriptions.filter((item) => item.seatTotal !== null);
+  const seatTotalSum = comparable.reduce((sum, item) => sum + (item.seatTotal ?? 0), 0);
+  const seatHolderSum = comparable.reduce((sum, item) => sum + (item.seatAssigned ?? 0), 0);
+
   /*
-    분자는 **활성 좌석 수**다 (2026-12-08 수정). 전에는 고유 인원을 썼는데
-    분모는 구독별 좌석을 더한 값이라 **단위가 서로 달랐다.** Claude Enterprise와
-    Team을 함께 쓰는 사람은 분자에 1, 분모에 2로 잡혀 도입률이 항상 낮게 나왔다.
+    도입률은 **설정 좌석 대비 보유 인원**이다 (Q-106). 분모를 `배정`으로 두면
+    배정과 보유가 같은 값이라(Q-98) 언제나 100%가 되고, 분자를 `사용 인원`으로
+    두면 **안 나눠준 좌석과 받고도 안 쓴 사람이 한 숫자에 섞인다.**
+    실제 사용은 왼쪽 `활성 사용자` 카드와 좌석 현황 표의 `사용 인원`이 말한다.
   */
-  const adoptionRate = calculateAdoptionRate(summary.activeSeatCount, summary.seatAssignedTotal);
+  const adoptionRate = calculateAdoptionRate(seatHolderSum, seatTotalSum);
   /*
     잔여석 = 설정 − 배정. **아직 아무에게도 안 준 좌석**이라 줄일지 더 나눠줄지를
     정하는 자리다. 음수가 나올 수 있다 — 배정이 설정을 넘으면(초과 배정) 그것도
@@ -54,7 +61,7 @@ export function KpiRow({ summary }: KpiRowProps) {
     ⚠️ 이 좌석이 **돈이 나가는지는 구독마다 다르다** (Q-95). Enterprise는 계약 수량이라
     안 줘도 나가지만, Team·Business는 관리자가 좌석을 더하는 방식이라 부여한 만큼만 나간다.
   */
-  const spareSeats = summary.seatTotal - summary.seatAssignedTotal;
+  const spareSeats = seatTotalSum - seatHolderSum;
 
   return (
     <div className="kpi-row">
@@ -97,10 +104,15 @@ export function KpiRow({ summary }: KpiRowProps) {
         사용 인원은 왼쪽 `활성 사용자` 카드가 이미 말해주고, 구독별 도입률은
         아래 좌석 현황 표에 남아 있다. 세 숫자를 한 칸에 몰면 어느 것도 안 읽힌다.
         잔여석을 **작게 밑에** 두는 이유는 그것이 주 지표가 아니라 조치 대상이기 때문이다.
+
+        세 숫자가 **모두 같은 구독 집합**에서 나온다 (Q-106). 배정만 전체를 세고
+        설정은 아는 것만 세면 `405 / 420`처럼 **서로 다른 모집단의 비**가 되고,
+        그 비인 도입률도 덩달아 어긋난다. 좌석수를 못 찾은 구독은 아래 좌석 현황
+        표가 ⚠️로 따로 알린다 — 여기서 조용히 섞는 것보다 낫다.
       */}
       <StatTile
         label="좌석 현황"
-        value={`${formatCount(summary.seatAssignedTotal)} / ${formatCount(summary.seatTotal)}`}
+        value={`${formatCount(seatHolderSum)} / ${formatCount(seatTotalSum)}`}
         secondary={`잔여 ${formatCount(spareSeats, '석')}`}
         hint={`설정 좌석 대비 배정 좌석 · 도입률 ${formatPercent(adoptionRate)}`}
       />

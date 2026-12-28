@@ -119,18 +119,23 @@ export function calculateLimitUsage(spendUsd: number, limit: SpendLimit): LimitU
 }
 
 /**
- * 좌석 대비 실제 사용자 비율(도입률)을 계산한다.
+ * 설정 좌석 대비 **좌석을 가진 인원** 비율(도입률)을 계산한다.
+ *
+ * **분자가 사용 인원이 아니라 보유 인원인 이유** (2026-12-28, Q-106): 이 비율이
+ * 답하는 질문은 "사 둔 좌석을 얼마나 나눠줬나"다. 사용 인원으로 재면 **안 나눠준
+ * 좌석과 받고도 안 쓴 사람이 한 숫자에 섞여**, 낮을 때 좌석을 더 나눠야 하는지
+ * 쓰라고 독려해야 하는지 알 수 없다. 실제 사용은 `사용 인원` 칸이 따로 말한다.
  *
  * 좌석 수가 0일 때 `null`을 돌려주는 이유: 명부의 구독별 좌석이 전부 비어 있는 상태가
  * 실제로 있었다(Q-15). 그때 0을 돌려주면 "아무도 안 쓴다"로 보이는데,
- * 사실은 **셀 수 없는 것**이다.
- * @param activeUserCount 해당 기간에 실제로 사용한 인원
- * @param seatCount 계약 좌석 수
+ * 사실은 **셀 수 없는 것**이다. `API연동`에서 설정 좌석을 못 찾은 구독도 같다.
+ * @param seatHolderCount 그 달 좌석을 가진 인원 (명부 기준)
+ * @param seatCount 설정 좌석 수
  * @returns 도입률 (1 = 100%). 좌석 수가 0 이하면 null
  */
-export function calculateAdoptionRate(activeUserCount: number, seatCount: number): number | null {
+export function calculateAdoptionRate(seatHolderCount: number, seatCount: number): number | null {
   if (!(seatCount > 0)) return null;
-  return activeUserCount / seatCount;
+  return seatHolderCount / seatCount;
 }
 
 /**
