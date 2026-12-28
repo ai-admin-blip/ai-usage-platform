@@ -69,6 +69,24 @@ function svc_getUsageSummary(payload) {
   */
   var rosterSeats = svc_readRosterSeats(month, svc_buildRollupContext_(), repo_readSummary());
 
+  /*
+    **당월은 API 실측, 과거 달은 명부다** (2026-12-28, Q-107).
+
+    `API연동`의 `할당시트수`는 매일 08:50에 Claude API에서 받아 쓴다 — **멤버 +
+    대기 중인 초대**이고(Q-38), 그게 콘솔이 보여주는 숫자다. 명부로 세면 아직
+    초대를 수락하지 않은 사람과 명부에 없는 자회사 사용자가 빠져 **콘솔보다
+    적게** 나온다(실측 400석 vs 명부 397석).
+
+    잔여 좌석은 「지금 몇 명 더 초대할 수 있나」에 답하는 **조치용 숫자**라,
+    콘솔과 다르면 빈 좌석이 없는데 초대를 보내 400 오류를 본다 (Q-39).
+    그래서 당월만큼은 콘솔이 정답이다.
+
+    그런데 그 칸은 **현재 값 하나**라 과거 달에 쓰면 10월을 골라도 12월 숫자가
+    나온다 — Q-98이 명부로 옮긴 이유가 그것이다. 그래서 **당월에만** 쓴다.
+    한 칸에 출처가 둘이므로 `seatSource`로 밝히고 화면이 적는다.
+  */
+  var currentMonth = lib_normalizeMonth(new Date()) || '';
+
   // 활성 사용자는 행마다 집계돼 있어 단순 합산하면 중복된다. 개인 집계 탭에서 센다.
   var people = repo_readPersonRollup(svc_withMonth_(filter, month));
 
@@ -141,6 +159,18 @@ function svc_getUsageSummary(payload) {
     var seatHolderCount = rosterSeats.counts[SUBSCRIPTIONS[i].key] || 0;
 
     /*
+      당월이고 제공사 실측이 있으면 그쪽을 쓴다 (Q-107). 항목이 없는 구독
+      (선결제 6종)은 `null`이라 그대로 명부로 센다 — API가 없어 명부가 유일한
+      기록이다 (Q-95).
+    */
+    var picked = svc_pickSeatAssigned(
+      month,
+      currentMonth,
+      repo_getSubscriptionSeatAssigned(SUBSCRIPTIONS[i].key, apiConfig),
+      seatHolderCount,
+    );
+
+    /*
       도입률의 분모는 **배정된 좌석**이고, 그 값은 **명부가 유일한 기록**이다 (Q-26).
 
       `API연동`의 `할당시트수`를 더 이상 쓰지 않는다. 그 칸은 매일 API에서 받아
@@ -152,7 +182,7 @@ function svc_getUsageSummary(payload) {
       사용 인원이 배정 좌석보다 많아져 도입률이 100%를 넘는다. 0으로 접지 않는다
       (Q-57): 그건 고장이 아니라 **명부를 채우라는 신호**다.
     */
-    var assigned = seatHolderCount;
+    var assigned = picked.assigned;
     seatAssignedTotal += assigned;
 
     subscriptions.push({
@@ -170,8 +200,16 @@ function svc_getUsageSummary(payload) {
       // 좌석수를 못 찾은 이유. 화면이 `0석`과 `설정 없음`을 구분해 보여준다.
       seatReason: described.reason,
       activeUserCount: svc_countKeys_(activeBySubscription[SUBSCRIPTIONS[i].key] || {}),
-      // 명부·로우데이터에 그 달 행이 있는 인원. 선결제 요금의 근거다.
-      personCount: seatHolderCount,
+      /*
+        보유 인원 = 배정 좌석이다 (Q-98 — 한 좌석이 한 사람에게 붙는다).
+        **두 칸을 갈라 두지 않는 이유**: 출처가 같은데 숫자가 다르면 어느 쪽이
+        맞는지 화면에서 가릴 수 없다. 당월이면 둘 다 API 실측이다 (Q-107).
+      */
+      personCount: assigned,
+      // 좌석 숫자의 출처. 화면이 「당월은 콘솔 실측」이라고 적을 수 있어야 한다.
+      seatSource: picked.source,
+      // 명부로 센 값. 실측과 다르면 **명부에 없는 좌석**이 있다는 뜻이다.
+      rosterSeatCount: seatHolderCount,
       limitUsd: repo_getSubscriptionLimitUsd(SUBSCRIPTIONS[i].key, apiConfig),
     });
   }

@@ -109,3 +109,32 @@ function svc_readRosterSeats(month, context, summary) {
 
   return { counts: counts, holders: holders };
 }
+
+/**
+ * 그 달 **배정 좌석을 어디서 가져올지** 고른다 (Q-107).
+ *
+ * 당월이면 제공사 API 실측(`API연동`의 `할당시트수`, 매일 08:50 동기화)을 쓴다.
+ * 콘솔이 보여주는 수는 **멤버 + 수락 대기 중인 초대**라(Q-38) 명부로는 셀 수 없고,
+ * 잔여 좌석이 콘솔과 어긋나면 **빈 좌석이 없는데 초대를 보내 400을 본다** (Q-39).
+ *
+ * 과거 달에 실측을 쓰지 않는 이유: 그 칸은 **현재 값 하나**라 10월을 골라도 12월
+ * 숫자가 나온다 (Q-98). 월별로 맞는 유일한 기록은 명부다.
+ *
+ * 실측이 `null`인 구독(선결제 6종 — `API연동`에 할당 항목이 없다)은 당월에도
+ * 명부로 센다. API가 없어 명부가 유일한 기록이다 (Q-95).
+ *
+ * 함수로 빼 둔 이유: 이 **한 줄이 숫자의 성격을 가른다.** 호출부 안에 묻어 두면
+ * 경계(당월/전월, 실측 없음)를 테스트로 잠글 수 없다 — Q-96에서 폴백이 살아 있는
+ * 채로 테스트를 통과한 적이 있다.
+ * @param {string} month 조회 월 (`YYYY-MM`)
+ * @param {string} currentMonth 오늘이 속한 월 (`YYYY-MM`, KST)
+ * @param {number|null} apiAssigned 제공사 실측 좌석 수. 항목이 없으면 null
+ * @param {number} rosterSeatCount 그 달 명부 좌석 수
+ * @returns {{assigned: number, source: string}} 쓸 값과 출처 (`api` 또는 `roster`)
+ */
+function svc_pickSeatAssigned(month, currentMonth, apiAssigned, rosterSeatCount) {
+  if (month === currentMonth && apiAssigned !== null && apiAssigned !== undefined) {
+    return { assigned: apiAssigned, source: 'api' };
+  }
+  return { assigned: rosterSeatCount, source: 'roster' };
+}
