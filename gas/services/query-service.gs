@@ -67,7 +67,7 @@ function svc_getUsageSummary(payload) {
     ⚠️ 명부의 라이선스 칸은 매일 09:00에 API와 맞춰진다 (Q-42) — 그 동기화가
     멈추면 이 숫자도 함께 낡는다.
   */
-  var rosterSeats = svc_countRosterSeats(month, svc_buildRollupContext_(), repo_readSummary());
+  var rosterSeats = svc_readRosterSeats(month, svc_buildRollupContext_(), repo_readSummary());
 
   // 활성 사용자는 행마다 집계돼 있어 단순 합산하면 중복된다. 개인 집계 탭에서 센다.
   var people = repo_readPersonRollup(svc_withMonth_(filter, month));
@@ -82,27 +82,51 @@ function svc_getUsageSummary(payload) {
   */
   var activeEmails = {};
   var activeBySubscription = {};
+  var offRosterEmails = {};
   for (var p = 0; p < people.length; p++) {
     if (svc_reportsRequests_(people[p].subscriptionKey) && people[p].requests === 0) continue;
 
+    /*
+      **활성 사용자 카드는 거르지 않는다.** 그 카드가 답하는 질문은 "그 달에 실제로
+      쓴 사람이 몇 명인가"라, 명부에 없든 퇴사했든 쓴 것은 쓴 것이다 (Q-31).
+    */
     activeEmails[people[p].email] = true;
 
     // 구독(=등급)별로도 센다. 좌석수가 등급별로 따로 관리되므로 사용 인원도 같은 축이어야
     // 도입률이 맞는다. 합쳐 세면 프리미엄 좌석을 스탠다드 사용자가 채운 것처럼 보인다.
     var subKey = people[p].subscriptionKey;
+
+    /*
+      **명부에 좌석이 없는 사람은 도입률의 분자에서 뺀다** (2026-12-28, Q-105).
+
+      분모(배정 좌석)는 명부에서 오고 분자는 로우데이터에서 온다. 퇴사자와 명부에
+      없는 자회사 도메인 사용자가 로우데이터에만 있어 **두 집합이 어긋났고**,
+      Claude Enterprise가 배정 400석에 도입률 **102.3%**로 찍혔다. 비율은 분자가
+      분모의 **부분집합**일 때만 뜻이 있다 (Q-65가 단위에서 세운 것과 같은 규칙).
+
+      빼되 **숨기지 않는다** — `offRosterActiveCount`로 세어 화면이 「명부에 없는
+      N명」이라고 적는다. 전에는 그 사실이 `102.3%`라는 숫자 안에 묻혀 있어,
+      명부를 채우라는 신호였는데도 아무도 그렇게 읽지 못했다 (Q-98의 의도).
+
+      ⚠️ **공유 계정은 대조하지 않는다.** 그쪽 로우데이터는 `공용:<계정>` 가상
+      사용자라(Q-1·Q-30) 명부의 사내이메일과 **신원 공간이 다르다** — 대조하면
+      전원이 명부 밖으로 몰려 ChatGPT Enterprise 도입률이 0%가 된다.
+    */
+    var sub = config_findSubscription(subKey);
+    if (sub && !sub.isSharedAccount) {
+      var holders = rosterSeats.holders[subKey] || {};
+      if (!holders[people[p].email]) {
+        offRosterEmails[people[p].email] = true;
+        continue;
+      }
+    }
+
     if (!activeBySubscription[subKey]) activeBySubscription[subKey] = {};
     activeBySubscription[subKey][people[p].email] = true;
   }
 
   var seatTotal = 0;
   var seatAssignedTotal = 0;
-  /*
-    도입률의 분자다. **고유 인원이 아니라 활성 좌석 수**여야 한다 (2026-12-08 수정).
-    전에는 `activeUserCount`(고유 이메일)를 줬는데, 분모는 구독별 좌석을 더한 값이라
-    **단위가 서로 다르다.** Claude Enterprise와 Team을 함께 쓰는 사람은 분자에 1,
-    분모에 2로 잡혀 도입률이 항상 실제보다 낮게 나왔다.
-  */
-  var activeSeatCount = 0;
   var subscriptions = [];
   for (var i = 0; i < SUBSCRIPTIONS.length; i++) {
     // 탭이 선택돼 있으면 그 그룹의 구독만 좌석·한도에 반영한다.
@@ -114,7 +138,7 @@ function svc_getUsageSummary(payload) {
     if (seats !== null) seatTotal += seats;
 
     // 그 달 그 구독의 좌석을 가졌던 인원(명부 기준). 배정 좌석과 보유 인원이 함께 쓴다.
-    var holders = rosterSeats[SUBSCRIPTIONS[i].key] || 0;
+    var seatHolderCount = rosterSeats.counts[SUBSCRIPTIONS[i].key] || 0;
 
     /*
       도입률의 분모는 **배정된 좌석**이고, 그 값은 **명부가 유일한 기록**이다 (Q-26).
@@ -128,7 +152,7 @@ function svc_getUsageSummary(payload) {
       사용 인원이 배정 좌석보다 많아져 도입률이 100%를 넘는다. 0으로 접지 않는다
       (Q-57): 그건 고장이 아니라 **명부를 채우라는 신호**다.
     */
-    var assigned = holders;
+    var assigned = seatHolderCount;
     seatAssignedTotal += assigned;
 
     subscriptions.push({
@@ -147,11 +171,9 @@ function svc_getUsageSummary(payload) {
       seatReason: described.reason,
       activeUserCount: svc_countKeys_(activeBySubscription[SUBSCRIPTIONS[i].key] || {}),
       // 명부·로우데이터에 그 달 행이 있는 인원. 선결제 요금의 근거다.
-      personCount: holders,
+      personCount: seatHolderCount,
       limitUsd: repo_getSubscriptionLimitUsd(SUBSCRIPTIONS[i].key, apiConfig),
     });
-
-    activeSeatCount += svc_countKeys_(activeBySubscription[SUBSCRIPTIONS[i].key] || {});
   }
 
   // 통화 토글과 **같은 경로**로 환율을 받는다. 요약이 따로 읽으면 두 숫자가 어긋난다.
@@ -173,8 +195,13 @@ function svc_getUsageSummary(payload) {
     // KPI 도입률의 분모. 계약 좌석이 아니라 **배정된 좌석**이다 — 아직 아무에게도 주지
     // 않은 여유분을 분모에 넣으면 "배정받고 안 쓰는 사람"과 섞여 어느 쪽인지 알 수 없다.
     seatAssignedTotal: seatAssignedTotal,
-    // 도입률은 **좌석 / 좌석**으로 잰다. `activeUserCount`(사람)로 나누면 단위가 어긋난다.
-    activeSeatCount: activeSeatCount,
+    /*
+      그 달 썼지만 **명부에 그 좌석이 없는** 사람 수 (Q-105). 도입률의 분자에서
+      빠진 인원이다 — 퇴사자이거나 명부에 아직 없는 사람이다.
+      숫자가 줄어든 이유를 화면이 말할 수 있어야 한다: 조용히 빼면 "왜 사용 인원이
+      보유 인원보다 적지"로 읽히고, 조용히 더하면 도입률이 100%를 넘는다.
+    */
+    offRosterActiveCount: svc_countKeys_(offRosterEmails),
     overLimitCount: svc_countOverLimit_(people),
     exchangeRateKrwPerUsd: exchangeRate.rateKrwPerUsd,
     // 어느 달 환율인지 함께 준다. 편집기 진단 로그가 `(없음)`의 **이유**를 말할 수 있어야

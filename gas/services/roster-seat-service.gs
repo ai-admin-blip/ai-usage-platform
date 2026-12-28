@@ -13,7 +13,7 @@
  */
 
 /**
- * 그 달 **명부 기준** 구독별 좌석 수를 센다.
+ * 그 달 **명부 기준** 구독별 좌석을 읽는다 — 수와 **누가 가졌는지**를 함께 준다.
  *
  * 왜 집계 탭이 아니라 명부인가 (2026-12-22): `_집계_개인월별`에는 **후결제 구독의
  * 좌석 행이 없다.** 선결제만 좌석 행을 만들기 때문에(`svc_addPrepaidSeatPeople`),
@@ -27,13 +27,20 @@
  * 계약 시작월을 **못 찾아도 세는** 이유: 비용은 모르면 계상하지 않는 것이 맞지만
  * (Q-21 — 임의로 깔면 없는 비용이 생긴다), 인원은 모른다고 0으로 접으면
  * **사람이 사라진다.** `null`은 0이 아니다 (§9.8).
+ *
+ * **누가 가졌는지도 함께 주는 이유** (2026-12-28, Q-105): 도입률의 분자(그 달 실제로
+ * 쓴 사람)가 **로우데이터**에서 오는데 분모는 여기서 온다. 두 집합이 다르면 —
+ * 퇴사자나 명부에 없는 자회사 사람이 로우데이터에만 있으면 — **도입률이 100%를
+ * 넘는다.** 분자를 이 집합으로 걸러야 「배정 좌석 중 몇 %가 쓰였나」가 성립한다.
  * @param {string} month `YYYY-MM`
  * @param {Object} context `svc_buildRollupContext_()` 결과 (`employees`를 쓴다)
  * @param {Object} summary `repo_readSummary()` 결과 (계약 시작월)
- * @returns {Object} `{구독키: 좌석수}`. 그 달 좌석이 없는 구독은 키가 없다
+ * @returns {{counts: Object<string, number>, holders: Object<string, Object<string, boolean>>}}
+ *   `counts`는 좌석 수(공유 계정은 계정 단위로 접힌다), `holders`는 구독키 → 사내이메일 집합.
+ *   그 달 좌석이 없는 구독은 키가 없다
  * @throws {Error} 월 형식이 `YYYY-MM`이 아닐 때
  */
-function svc_countRosterSeats(month, context, summary) {
+function svc_readRosterSeats(month, context, summary) {
   var target = lib_normalizeMonth(month) || '';
   if (target === '') throw new Error('월은 YYYY-MM 형식이어야 합니다: ' + month);
 
@@ -47,6 +54,12 @@ function svc_countRosterSeats(month, context, summary) {
   }
 
   var counts = {};
+  /*
+    구독키 → 그 좌석을 가진 **사내이메일** 집합. 도입률의 분자를 거르는 데 쓴다.
+    공유 계정은 접지 않고 **공유자 전원**을 담는다 — 수를 세는 쪽(`counts`)과 달리
+    여기는 "이 사람이 그 좌석을 가졌나"를 묻는 자리라 접으면 나머지가 남이 된다.
+  */
+  var holders = {};
   // 공유 계정은 좌석의 단위가 **사람이 아니라 계정**이다 (Q-30).
   // 사람 단위로 세면 ChatGPT Enterprise가 48석이 아니라 152석이 된다.
   var seenAccounts = {};
@@ -71,6 +84,13 @@ function svc_countRosterSeats(month, context, summary) {
       );
       if (target < start) continue;
 
+      /*
+        **접기 전에** 담는다. 공유 계정은 아래에서 계정 단위로 접히는데, 거기서
+        담으면 같은 계정을 쓰는 둘째 사람부터 좌석이 없는 것으로 읽힌다.
+      */
+      if (!holders[key]) holders[key] = {};
+      holders[key][employee.email] = true;
+
       var sub = config_findSubscription(key);
       if (sub && sub.isSharedAccount) {
         /*
@@ -87,5 +107,5 @@ function svc_countRosterSeats(month, context, summary) {
     }
   }
 
-  return counts;
+  return { counts: counts, holders: holders };
 }
