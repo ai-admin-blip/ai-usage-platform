@@ -140,10 +140,110 @@ function debug_printSheetCoverage_(sheetName, month, monthly, person) {
     requests += rows[r].requests;
   }
   Logger.log('  로우 합계: $' + spend.toFixed(2) + ' · 요청 ' + requests);
+  debug_printRowShape_(rows);
+  debug_printPersonKeys_(person, keys);
 
   if (rows.length > 0 && debug_countByKey_(person, keys) === 0) {
     Logger.log('  ⚠ 로우는 있는데 개인 집계가 0행입니다 — 재집계가 필요하거나 키가 안 맞습니다.');
   }
+}
+
+/**
+ * 로우데이터의 **모양**을 찍는다 — 몇 명이 몇 행에 흩어져 있는지.
+ *
+ * 왜 행 수만으로는 부족한가 (2026-12-28): `로우 223행 → 개인 19행`만 보고는
+ * **223행이 몇 사람의 것인지** 알 수 없다. 한 사람이 제품×모델 조합으로 223행을
+ * 만든 것과, 20명이 나눠 쓴 것은 같은 숫자로 보이는데 **할 일이 정반대다** —
+ * 앞은 제공사가 사람을 안 주는 것이고, 뒤는 집계가 사람을 잃은 것이다.
+ *
+ * 요청이 한 사람에게 쏠렸는지도 함께 찍는다. 활성 사용자가 1명으로 나올 때
+ * "정말 한 명이 다 썼다"와 "나머지 행의 요청수가 비었다"를 가른다.
+ *
+ * 이메일은 가려서 찍는다 (§5.7) — 로그는 복사돼 어디로든 간다.
+ * @param {Object[]} rows 사용량 행
+ * @returns {void}
+ */
+function debug_printRowShape_(rows) {
+  if (rows.length === 0) return;
+
+  var emails = {};
+  var withRequests = 0;
+  var byEmail = {};
+  var totalRequests = 0;
+
+  for (var i = 0; i < rows.length; i++) {
+    emails[rows[i].accountEmail] = true;
+    if (rows[i].requests > 0) withRequests += 1;
+    byEmail[rows[i].accountEmail] = (byEmail[rows[i].accountEmail] || 0) + rows[i].requests;
+    totalRequests += rows[i].requests;
+  }
+
+  Logger.log(
+    '  로우 모양: 이메일 ' +
+      Object.keys(emails).length +
+      '종 · 요청>0 인 행 ' +
+      withRequests +
+      '개 / ' +
+      rows.length +
+      '행',
+  );
+
+  if (totalRequests === 0) return;
+
+  var topEmail = '';
+  var topRequests = 0;
+  var emailKeys = Object.keys(byEmail);
+  for (var e = 0; e < emailKeys.length; e++) {
+    if (byEmail[emailKeys[e]] > topRequests) {
+      topRequests = byEmail[emailKeys[e]];
+      topEmail = emailKeys[e];
+    }
+  }
+
+  Logger.log(
+    '     요청 상위 1명: ' +
+      lib_maskEmail(topEmail) +
+      ' ' +
+      topRequests +
+      '건 (' +
+      Math.round((topRequests / totalRequests) * 1000) / 10 +
+      '%)',
+  );
+}
+
+/**
+ * 개인 집계가 **어떤 구독 키로** 들어갔는지 찍는다.
+ *
+ * 왜 필요한가 (2026-12-28): 사용량 탭을 등급이 다른 구독이 공유하면
+ * (`Claude_팀프리미엄` → 프리미엄·스탠다드) 명부 좌석으로 등급을 가린다. 못 가린
+ * 행은 **그룹 키**로 기록되는데, 좌석 현황 표의 `사용 인원`은 구독 키로만 세므로
+ * 그 행은 **어느 줄에도 안 잡힌다.** 합계는 맞고 줄만 비어 보인다.
+ *
+ * 키마다 `요청>0`인 행 수를 함께 센다 — 좌석 요금 행(요청 0, Q-21)과 실제 사용 행이
+ * 같은 키에 섞여 있어, 행 수만으로는 "집계는 됐는데 아무도 안 썼다"를 분간할 수 없다.
+ * @param {Object[]} person 개인 집계 행
+ * @param {Object<string, boolean>} keys 이 탭에 속하는 구독 키 집합
+ * @returns {void}
+ */
+function debug_printPersonKeys_(person, keys) {
+  var counts = {};
+  var active = {};
+
+  for (var i = 0; i < person.length; i++) {
+    var key = person[i].subscriptionKey;
+    if (!keys[key]) continue;
+    counts[key] = (counts[key] || 0) + 1;
+    if (person[i].requests > 0) active[key] = (active[key] || 0) + 1;
+  }
+
+  var found = Object.keys(counts).sort();
+  if (found.length === 0) return;
+
+  var parts = [];
+  for (var f = 0; f < found.length; f++) {
+    parts.push(found[f] + ' ' + counts[found[f]] + '행(요청>0 ' + (active[found[f]] || 0) + ')');
+  }
+  Logger.log('  개인 집계 키: ' + parts.join(' · '));
 }
 
 /**
