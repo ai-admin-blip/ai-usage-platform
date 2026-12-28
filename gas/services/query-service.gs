@@ -152,11 +152,24 @@ function svc_getUsageSummary(payload) {
     if (groupKey !== '' && SUBSCRIPTIONS[i].groupKey !== groupKey) continue;
 
     var described = repo_describeSubscriptionSeatTotal(SUBSCRIPTIONS[i].key, apiConfig);
-    var seats = described.seatTotal;
-    if (seats !== null) seatTotal += seats;
 
-    // 그 달 그 구독의 좌석을 가졌던 인원(명부 기준). 배정 좌석과 보유 인원이 함께 쓴다.
+    // 그 달 그 구독의 좌석을 가졌던 인원(명부 기준). 설정·배정·보유가 함께 쓴다.
     var seatHolderCount = rosterSeats.counts[SUBSCRIPTIONS[i].key] || 0;
+
+    /*
+      과거 달에는 시트의 좌석수를 쓰지 않는다 — 그 칸은 **현재 값 하나**라
+      11월 칸에 12월 숫자가 들어간다 (2026-12-28). 계약 수량인 구독만 예외다.
+      판단 근거는 `svc_pickSeatTotal`에 적었다.
+    */
+    var pickedTotal = svc_pickSeatTotal(
+      month,
+      currentMonth,
+      SUBSCRIPTIONS[i].seatTotalIsContract !== false,
+      described.seatTotal,
+      seatHolderCount,
+    );
+    var seats = pickedTotal.total;
+    if (seats !== null) seatTotal += seats;
 
     /*
       당월이고 제공사 실측이 있으면 그쪽을 쓴다 (Q-107). 항목이 없는 구독
@@ -199,6 +212,9 @@ function svc_getUsageSummary(payload) {
       seatAssigned: assigned,
       // 좌석수를 못 찾은 이유. 화면이 `0석`과 `설정 없음`을 구분해 보여준다.
       seatReason: described.reason,
+      // 설정 좌석의 출처. 과거 달의 선결제 구독은 명부라 **늘 100%**가 되는데,
+      // 그 이유가 화면에 없으면 지표가 고장난 것으로 읽힌다.
+      seatTotalSource: pickedTotal.source,
       activeUserCount: svc_countKeys_(activeBySubscription[SUBSCRIPTIONS[i].key] || {}),
       /*
         보유 인원 = 배정 좌석이다 (Q-98 — 한 좌석이 한 사람에게 붙는다).

@@ -138,3 +138,44 @@ function svc_pickSeatAssigned(month, currentMonth, apiAssigned, rosterSeatCount)
   }
   return { assigned: rosterSeatCount, source: 'roster' };
 }
+
+/**
+ * 그 달 **설정 좌석을 어디서 가져올지** 고른다 (2026-12-28).
+ *
+ * `API연동`의 좌석수는 **현재 시점의 한 값**이라, 과거 달에 그대로 쓰면 11월 칸에
+ * 12월 숫자가 들어간다 — 배정 좌석에서 Q-98이 고친 것과 **같은 사고**인데 설정
+ * 좌석만 남아 있었다. 11월 Claude Team이 보유 18명 / 설정 29석으로 찍혀
+ * 도입률 62.1%가 나왔다. 그 달에 29석을 사 두었다는 기록은 **어디에도 없다.**
+ *
+ * 구독마다 답이 다른 이유는 **좌석수의 성격이 다르기 때문**이다 (Q-95):
+ *
+ * - `seatTotalIsContract: true` (Enterprise 2종) — 계약서에서 오는 **고정 수량**이다.
+ *   안 줘도 돈이 나가고 달마다 바뀌지 않으므로 과거 달에도 그대로 쓴다.
+ *   Claude Enterprise의 `400 / 420`은 그래서 뜻이 있다.
+ * - `false` (선결제 6종) — 관리자가 콘솔에서 **필요할 때 더하는** 수라 시트 값은
+ *   사람이 적어 둔 참고값이다. 과거 달에는 **그 달 명부 좌석**을 쓴다 — 필요할 때
+ *   사는 플랜에서 "그 달에 있던 좌석"에 가장 가까운 기록이 그것이다.
+ *
+ * 그 결과 과거 달 선결제 구독은 설정 = 배정 = 보유가 되어 **도입률 100% · 잔여 0석**이다.
+ * 이것은 측정이 아니라 **가정**이므로 화면이 출처를 밝힌다 (`seatTotalSource`) —
+ * 밝히지 않으면 "11월은 왜 늘 100%인가"를 다시 묻게 된다.
+ *
+ * 당월은 시트 값을 그대로 쓴다. 그 값이 가리키는 시점이 바로 지금이라 맞고,
+ * 사 두고 아직 안 준 좌석(잔여석)을 그때는 봐야 한다.
+ *
+ * ⚠️ `currentMonth`를 읽지 못했으면(`''`) **시트 값으로 돌아간다.** 판정 불가를
+ * "과거 달"로 읽으면 모든 달이 명부로 접혀 잔여석이 영영 0석이 된다 (§9.8).
+ * @param {string} month 조회 월 (`YYYY-MM`)
+ * @param {string} currentMonth 오늘이 속한 월 (`YYYY-MM`, KST). 모르면 `''`
+ * @param {boolean} isContract 좌석수가 계약 수량인지 (`seatTotalIsContract`)
+ * @param {number|null} configTotal `API연동`의 좌석수. 못 찾으면 null
+ * @param {number} rosterSeatCount 그 달 명부 좌석 수
+ * @returns {{total: number|null, source: string}} 쓸 값과 출처 (`config` 또는 `roster`)
+ */
+function svc_pickSeatTotal(month, currentMonth, isContract, configTotal, rosterSeatCount) {
+  if (isContract) return { total: configTotal, source: 'config' };
+  if (currentMonth === '' || month >= currentMonth) {
+    return { total: configTotal, source: 'config' };
+  }
+  return { total: rosterSeatCount, source: 'roster' };
+}

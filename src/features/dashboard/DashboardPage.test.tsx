@@ -481,6 +481,46 @@ describe('DashboardPage', () => {
       expect(note).toHaveTextContent('수락 대기 중인 초대');
     });
 
+    it('과거 달의 설정 좌석이 명부면 그렇다고 적는다', async () => {
+      /*
+        2026-12-28: `API연동`의 좌석수는 **현재 값 하나**라 과거 달에 쓰면 11월
+        칸에 12월 숫자가 들어간다. 좌석을 필요할 때 더하는 구독은 과거 달에
+        명부로 되돌아가는데, 그러면 설정 = 배정이라 **도입률이 늘 100%**가 된다.
+        측정이 아니라 가정이라 적지 않으면 지표가 고장난 것으로 읽힌다.
+      */
+      vi.mocked(fetchUsageSummary).mockResolvedValue({
+        ...SUMMARY,
+        subscriptions: SUMMARY.subscriptions.map((item) =>
+          item.key === 'claude-team-premium'
+            ? {
+                ...item,
+                seatTotalSource: 'roster' as const,
+                seatTotal: 18,
+                seatAssigned: 18,
+                personCount: 18,
+              }
+            : item,
+        ),
+      });
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      expect(screen.getByText(/지난달의/)).toHaveTextContent('기록이 없어');
+
+      const row = screen.getByRole('row', { name: /Claude Team Premium/ });
+      // 18 / 18 = 100% · 잔여 0석. 그 달에 부여된 좌석만큼 있었다고 본다.
+      expect(within(row).getByText('100.0%')).toBeInTheDocument();
+      expect(within(row).getByText('0석')).toBeInTheDocument();
+    });
+
+    it('설정 좌석이 시트 값이면 그 안내를 적지 않는다', async () => {
+      // 계약 수량이 정해진 구독은 과거 달에도 계약 좌석 그대로다 (Q-95).
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      expect(screen.queryByText(/지난달의/)).not.toBeInTheDocument();
+    });
+
     it('과거 달이면 실측 안내를 적지 않는다', async () => {
       // 늘 떠 있으면 배경이 되어 정작 당월에 아무도 안 읽는다 (Q-89).
       renderWithProviders(<DashboardPage />);

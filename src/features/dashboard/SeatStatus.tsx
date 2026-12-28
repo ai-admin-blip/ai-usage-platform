@@ -85,6 +85,14 @@ export function SeatStatus({ subscriptions, offRosterActiveCount }: SeatStatusPr
   const seatGaps = apiSeatRows.filter(
     (item) => item.rosterSeatCount !== undefined && item.rosterSeatCount !== item.personCount,
   );
+  /*
+    과거 달의 선결제 구독은 **설정 좌석도 명부**다 (2026-12-28). 좌석을 콘솔에서
+    필요할 때 더하는 플랜이라 시트의 현재 값을 과거 달에 쓸 수 없는데, 그 달에
+    몇 석을 사 두었는지는 **어디에도 기록이 없다.** 그래서 「그 달에 부여된 좌석
+    만큼 있었다」고 본다 — 설정 = 배정이 되어 **도입률이 늘 100%**가 된다.
+    측정이 아니라 가정이므로 적는다. 안 적으면 지표가 고장난 것으로 읽힌다.
+  */
+  const rosterTotalRows = subscriptions.filter((item) => item.seatTotalSource === 'roster');
 
   return (
     <>
@@ -191,6 +199,15 @@ export function SeatStatus({ subscriptions, offRosterActiveCount }: SeatStatusPr
           당월의 <strong>보유 인원·배정 좌석</strong>은 제공사 콘솔 실측입니다 (멤버 + 수락 대기
           중인 초대). 지난달을 고르면 <strong>명부 기준</strong>으로 바뀝니다 — 실측값은 현재 시점
           하나뿐이라 과거 달에 쓰면 어느 달을 골라도 같은 숫자가 나옵니다.
+        </p>
+      )}
+
+      {rosterTotalRows.length > 0 && (
+        <p className="dashboard__note" role="note">
+          지난달의 <strong>설정 좌석</strong>은 그 달 명부에 부여돼 있던 좌석 수입니다 — 좌석을
+          필요할 때 더하는 구독은 <strong>그 달에 몇 석을 두었는지 기록이 없어</strong>, 부여된 만큼
+          있었다고 봅니다. 그래서 도입률이 100%로 나옵니다. 계약 수량이 정해진 Enterprise는 과거
+          달에도 계약 좌석 그대로입니다.
         </p>
       )}
 
