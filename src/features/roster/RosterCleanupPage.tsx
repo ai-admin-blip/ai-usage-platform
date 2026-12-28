@@ -50,7 +50,23 @@ export function RosterCleanupPage() {
 
   const data = targets.data ?? null;
   const rows = useMemo(() => data?.rows ?? [], [data]);
+  /*
+    퇴사일이 아직 오지 않은 사람 (Q-104). **지우지는 않지만 보여준다** — 양쪽 명부에
+    다 있는데 화면 어디에도 없으면 명부가 틀린 줄 알고 고칠 수 없는 것을 고치려 한다.
+    구버전 백엔드는 이 칸을 보내지 않는다 (Q-71과 같은 선택 칸).
+  */
+  const futureRows = useMemo(() => data?.futureRows ?? [], [data]);
   const seatHolders = rows.filter((row) => row.seatKeys.length > 0).length;
+
+  /*
+    아무도 안 걸렸을 때의 문구. 「없습니다」로 끝내지 않는 이유 (Q-104): 맞추는 키는
+    **사내이메일 하나**라, 두 명부의 철자가 다르면 양쪽에 다 있는 사람도 안 걸린다.
+    그때 「남아 있지 않습니다」는 사실이 아니라 **못 찾았다는 뜻**이다.
+  */
+  const emptyMessage =
+    data !== null && (data.notInActiveCount ?? 0) > 0
+      ? `퇴사자 ${formatCount(data.notInActiveCount ?? 0, '명')} 모두 재직자 명부에서 찾지 못했습니다. 대부분 이미 정리된 사람이지만, 맞추는 키가 사내이메일 하나라 두 명부의 철자가 다르면 찾지 못합니다 — 양쪽에 있는 줄 아는 사람이 안 보이면 이메일을 대조해주세요.`
+      : '퇴사자가 재직자 명부에 남아 있지 않습니다. 지울 것이 없습니다.';
 
   /*
     구버전 백엔드는 이 칸을 보내지 않는다 (§9.2). 그때는 체크박스를 아예 그리지 않고
@@ -141,11 +157,11 @@ export function RosterCleanupPage() {
         <DataState
           isLoading={targets.isLoading}
           error={targets.error}
-          isEmpty={data !== null && rows.length === 0}
-          emptyMessage="퇴사자가 재직자 명부에 남아 있지 않습니다. 지울 것이 없습니다."
+          isEmpty={data !== null && rows.length === 0 && futureRows.length === 0}
+          emptyMessage={emptyMessage}
           onRetry={targets.reload}
         >
-          {data !== null && rows.length > 0 && (
+          {data !== null && (rows.length > 0 || futureRows.length > 0) && (
             <>
               <ul className="roster__facts">
                 {/*
@@ -158,10 +174,11 @@ export function RosterCleanupPage() {
                     <strong>매달 요금이 계상됩니다.</strong>
                   </li>
                 )}
-                {data.futureCount > 0 && (
+                {futureRows.length > 0 && (
                   <li>
-                    퇴사일이 <strong>아직 오지 않은 {formatCount(data.futureCount, '명')}</strong>은
-                    제외했습니다 — 아직 재직 중입니다. 그날이 지나면 목록에 들어옵니다.
+                    퇴사일이 <strong>아직 오지 않은 {formatCount(futureRows.length, '명')}</strong>
+                    은 아직 재직 중이라 지우지 않습니다 — <strong>아래에 따로</strong> 보여줍니다.
+                    그날이 지나면 위 목록으로 들어옵니다.
                   </li>
                 )}
                 {data.nameMismatchCount > 0 && (
@@ -171,196 +188,279 @@ export function RosterCleanupPage() {
                     <strong>사내이메일</strong>입니다.
                   </li>
                 )}
-                <li>
-                  지우기 <strong>전에</strong> 한도·라이선스·부여월·계정이메일을 퇴사자 명부의 같은
-                  사람 행으로 옮깁니다. <strong>열 이름으로 맞추므로</strong> 두 명부의 열 순서가
-                  달라도 밀리지 않습니다.
-                </li>
-                <li>
-                  라이선스 칸은 <strong>`해지됨`</strong>으로 적습니다 — 체크박스 값을 그대로 옮기면
-                  해지된 좌석이 살아 있는 것으로 읽힙니다 (Q-23·Q-34).
-                </li>
-                <li>
-                  옮긴 뒤 재직자 명부의 해당 행을 <strong>통째로</strong> 지웁니다 —{' '}
-                  <strong>되돌릴 수 없습니다.</strong> 옮기지 못한 사람은 지우지 않습니다.
-                </li>
-                <li>
-                  지운 뒤에는 <strong>과거 달 금액이 달라집니다.</strong> 사용량 분석에서
-                  재집계해주세요.
-                </li>
+                {/* 지우는 절차 설명은 **지울 사람이 있을 때만** 적는다. 없는데 적으면 겁만 준다. */}
+                {rows.length > 0 && (
+                  <>
+                    <li>
+                      지우기 <strong>전에</strong> 한도·라이선스·부여월·계정이메일을 퇴사자 명부의
+                      같은 사람 행으로 옮깁니다. <strong>열 이름으로 맞추므로</strong> 두 명부의 열
+                      순서가 달라도 밀리지 않습니다.
+                    </li>
+                    <li>
+                      라이선스 칸은 <strong>`해지됨`</strong>으로 적습니다 — 체크박스 값을 그대로
+                      옮기면 해지된 좌석이 살아 있는 것으로 읽힙니다 (Q-23·Q-34).
+                    </li>
+                    <li>
+                      옮긴 뒤 재직자 명부의 해당 행을 <strong>통째로</strong> 지웁니다 —{' '}
+                      <strong>되돌릴 수 없습니다.</strong> 옮기지 못한 사람은 지우지 않습니다.
+                    </li>
+                    <li>
+                      지운 뒤에는 <strong>과거 달 금액이 달라집니다.</strong> 사용량 분석에서
+                      재집계해주세요.
+                    </li>
+                  </>
+                )}
               </ul>
 
-              <table role="table" className="data-table roster__table">
-                <caption className="visually-hidden">양쪽 명부에 모두 있는 사람</caption>
-                <thead
-                  role="rowgroup"
-                  className={canSelect ? 'data-table__head--select' : undefined}
-                >
-                  <tr role="row">
-                    {canSelect && (
-                      <th
-                        role="columnheader"
-                        scope="col"
-                        className="roster__check data-table__keep"
-                      >
-                        <label className="roster__hit">
-                          <input
-                            type="checkbox"
-                            checked={isAllSelected}
-                            onChange={toggleAll}
-                            aria-label="전체 선택"
-                            disabled={selectableEmails.length === 0}
-                          />
-                          <span className="data-table__keep-text">전체 선택</span>
-                        </label>
-                      </th>
-                    )}
-                    <th role="columnheader" scope="col">
-                      성명
-                    </th>
-                    <th role="columnheader" scope="col">
-                      사내이메일
-                    </th>
-                    <th role="columnheader" scope="col">
-                      퇴사일
-                    </th>
-                    <th role="columnheader" scope="col">
-                      남은 좌석
-                    </th>
-                    <th role="columnheader" scope="col" className="roster__num">
-                      지울 행
-                    </th>
-                  </tr>
-                </thead>
-                <tbody role="rowgroup">
-                  {rows.map((row) => (
-                    <tr role="row" key={row.email}>
-                      {canSelect && (
-                        <td role="cell" data-label="선택" className="roster__check">
-                          <label className="roster__hit">
-                            <input
-                              type="checkbox"
-                              checked={selected.has(row.email)}
-                              onChange={() => toggle(row.email)}
-                              disabled={row.leftRowNumbers.length === 0}
-                              aria-label={`${row.name} 선택`}
-                            />
-                          </label>
-                        </td>
-                      )}
-                      <th role="rowheader" scope="row">
-                        {row.name}
-                        {/*
+              {rows.length > 0 && (
+                <>
+                  <table role="table" className="data-table roster__table">
+                    <caption className="visually-hidden">양쪽 명부에 모두 있는 사람</caption>
+                    <thead
+                      role="rowgroup"
+                      className={canSelect ? 'data-table__head--select' : undefined}
+                    >
+                      <tr role="row">
+                        {canSelect && (
+                          <th
+                            role="columnheader"
+                            scope="col"
+                            className="roster__check data-table__keep"
+                          >
+                            <label className="roster__hit">
+                              <input
+                                type="checkbox"
+                                checked={isAllSelected}
+                                onChange={toggleAll}
+                                aria-label="전체 선택"
+                                disabled={selectableEmails.length === 0}
+                              />
+                              <span className="data-table__keep-text">전체 선택</span>
+                            </label>
+                          </th>
+                        )}
+                        <th role="columnheader" scope="col">
+                          성명
+                        </th>
+                        <th role="columnheader" scope="col">
+                          사내이메일
+                        </th>
+                        <th role="columnheader" scope="col">
+                          퇴사일
+                        </th>
+                        <th role="columnheader" scope="col">
+                          남은 좌석
+                        </th>
+                        <th role="columnheader" scope="col" className="roster__num">
+                          지울 행
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody role="rowgroup">
+                      {rows.map((row) => (
+                        <tr role="row" key={row.email}>
+                          {canSelect && (
+                            <td role="cell" data-label="선택" className="roster__check">
+                              <label className="roster__hit">
+                                <input
+                                  type="checkbox"
+                                  checked={selected.has(row.email)}
+                                  onChange={() => toggle(row.email)}
+                                  disabled={row.leftRowNumbers.length === 0}
+                                  aria-label={`${row.name} 선택`}
+                                />
+                              </label>
+                            </td>
+                          )}
+                          <th role="rowheader" scope="row">
+                            {row.name}
+                            {/*
                           이름이 다르면 표시를 단다. 숨기지 않는 이유는 위와 같다 —
                           빼면 안 지워지고 요금이 계속 쌓인다.
                         */}
-                        {!row.nameMatches && (
-                          <span className="roster__tag">
-                            재직자 명부: {row.activeName === '' ? '(비어 있음)' : row.activeName}
-                          </span>
-                        )}
-                      </th>
-                      <td role="cell" data-label="사내이메일" className="roster__email">
-                        {row.email}
-                      </td>
-                      <td role="cell" data-label="퇴사일">
-                        {row.leftDate === '' ? (
-                          /*
+                            {!row.nameMatches && (
+                              <span className="roster__tag">
+                                재직자 명부:{' '}
+                                {row.activeName === '' ? '(비어 있음)' : row.activeName}
+                              </span>
+                            )}
+                          </th>
+                          <td role="cell" data-label="사내이메일" className="roster__email">
+                            {row.email}
+                          </td>
+                          <td role="cell" data-label="퇴사일">
+                            {row.leftDate === '' ? (
+                              /*
                             퇴사일을 못 읽어도 **제외하지 않는다.** 빈 칸 하나가 사람을
                             조용히 숨기면 안 된다. 대신 모른다고 적는다.
                           */
-                          <span className="roster__muted">미상</span>
-                        ) : (
-                          row.leftDate
-                        )}
-                      </td>
-                      <td role="cell" data-label="남은 좌석">
-                        {row.seatKeys.length === 0 ? (
-                          <span className="roster__muted">없음</span>
-                        ) : (
-                          row.seatKeys.join(', ')
-                        )}
-                      </td>
-                      <td role="cell" data-label="지울 행" className="roster__num">
-                        {row.activeRowNumbers.join(', ')}
-                        {/*
+                              <span className="roster__muted">미상</span>
+                            ) : (
+                              row.leftDate
+                            )}
+                          </td>
+                          <td role="cell" data-label="남은 좌석">
+                            {row.seatKeys.length === 0 ? (
+                              <span className="roster__muted">없음</span>
+                            ) : (
+                              row.seatKeys.join(', ')
+                            )}
+                          </td>
+                          <td role="cell" data-label="지울 행" className="roster__num">
+                            {row.activeRowNumbers.join(', ')}
+                            {/*
                           옮길 곳이 없으면 **지우지 않는다.** 행에 그 사실을 적어
                           왜 안 지워졌는지 결과를 보기 전에 알 수 있게 한다.
                         */}
-                        {row.leftRowNumbers.length === 0 && (
-                          <span className="roster__tag">옮길 곳 없음</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                            {row.leftRowNumbers.length === 0 && (
+                              <span className="roster__tag">옮길 곳 없음</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
 
-              {error !== null && (
-                <p className="roster__error" role="alert">
-                  {error}
-                </p>
-              )}
+                  {error !== null && (
+                    <p className="roster__error" role="alert">
+                      {error}
+                    </p>
+                  )}
 
-              {isConfirming ? (
-                <div className="roster__confirm" role="alertdialog" aria-label="명부 정리 확인">
-                  <p className="roster__confirm-text">
-                    {/*
+                  {isConfirming ? (
+                    <div className="roster__confirm" role="alertdialog" aria-label="명부 정리 확인">
+                      <p className="roster__confirm-text">
+                        {/*
                       확인 창에 **고른 사람의 이름을 적는다.** 숫자만 적으면 체크를
                       잘못 눌렀을 때 마지막으로 되돌아볼 자리가 없다 — 되돌릴 수 없는
                       작업이라 여기가 마지막 관문이다 (§5.4).
                     */}
-                    {canSelect ? (
-                      <>
-                        <strong>{chosenNames}</strong>
-                      </>
-                    ) : (
-                      formatCount(rows.length, '명')
-                    )}
-                    의 한도·라이선스를 퇴사자 명부로 옮긴 뒤, 재직자 명부에서 그 행을 지웁니다.{' '}
-                    <strong>되돌릴 수 없습니다.</strong> 계속할까요?
-                  </p>
-                  <div className="roster__buttons">
+                        {canSelect ? (
+                          <>
+                            <strong>{chosenNames}</strong>
+                          </>
+                        ) : (
+                          formatCount(rows.length, '명')
+                        )}
+                        의 한도·라이선스를 퇴사자 명부로 옮긴 뒤, 재직자 명부에서 그 행을 지웁니다.{' '}
+                        <strong>되돌릴 수 없습니다.</strong> 계속할까요?
+                      </p>
+                      <div className="roster__buttons">
+                        <button
+                          type="button"
+                          className="roster__button roster__button--danger"
+                          disabled={isApplying}
+                          onClick={() => void apply()}
+                        >
+                          {isApplying ? '옮기고 지우는 중…' : '옮기고 지운다'}
+                        </button>
+                        <button
+                          type="button"
+                          className="roster__button"
+                          disabled={isApplying}
+                          onClick={() => setIsConfirming(false)}
+                        >
+                          취소
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
                     <button
                       type="button"
                       className="roster__button roster__button--danger"
-                      disabled={isApplying}
-                      onClick={() => void apply()}
+                      disabled={chosen.length === 0}
+                      onClick={() => setIsConfirming(true)}
                     >
-                      {isApplying ? '옮기고 지우는 중…' : '옮기고 지운다'}
+                      {canSelect
+                        ? `선택한 ${formatCount(chosen.length, '명')} 옮기고 지우기`
+                        : `${formatCount(rows.length, '명')} 옮기고 지우기`}
                     </button>
-                    <button
-                      type="button"
-                      className="roster__button"
-                      disabled={isApplying}
-                      onClick={() => setIsConfirming(false)}
-                    >
-                      취소
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className="roster__button roster__button--danger"
-                  disabled={chosen.length === 0}
-                  onClick={() => setIsConfirming(true)}
-                >
-                  {canSelect
-                    ? `선택한 ${formatCount(chosen.length, '명')} 옮기고 지우기`
-                    : `${formatCount(rows.length, '명')} 옮기고 지우기`}
-                </button>
-              )}
+                  )}
 
-              {/*
+                  {/*
                 고를 수 없는 백엔드라는 것을 **적는다.** 체크박스만 안 보이면
                 기능이 고장난 줄 알고, 모른 채 누르면 전원이 지워진다.
               */}
-              {!canSelect && (
-                <p className="roster__note roster__warn">
-                  이 버튼은 <strong>위 목록 전원</strong>을 지웁니다. 사람을 골라 지우려면 GAS를
-                  재배포해주세요.
+                  {!canSelect && (
+                    <p className="roster__note roster__warn">
+                      이 버튼은 <strong>위 목록 전원</strong>을 지웁니다. 사람을 골라 지우려면 GAS를
+                      재배포해주세요.
+                    </p>
+                  )}
+                </>
+              )}
+
+              {/*
+                지울 사람은 없는데 퇴사 예정자만 있는 경우. **「지울 것이 없습니다」로
+                끝내지 않는다** — 양쪽 명부에 다 있는 사람이 아래에 보이는데 위에서
+                없다고 하면 화면이 스스로를 부정한다 (Q-104).
+              */}
+              {rows.length === 0 && futureRows.length > 0 && (
+                <p className="roster__note">
+                  <strong>지금 지울 사람은 없습니다.</strong> 아래는 퇴사일이 아직 오지 않아 지우지
+                  않는 사람입니다.
                 </p>
+              )}
+
+              {/*
+                퇴사일이 아직 오지 않은 사람 (Q-104). 체크박스를 두지 않는다 — 서버도
+                이들은 지우지 않으므로, 고르게 두면 눌러 놓고 아무 일도 안 일어난다 (Q-41).
+              */}
+              {futureRows.length > 0 && (
+                <section className="roster__section">
+                  <h2 className="roster__section-title">
+                    퇴사일이 아직 오지 않은 사람 {formatCount(futureRows.length, '명')}
+                  </h2>
+                  <p className="roster__note roster__section-note">
+                    양쪽 명부에 모두 있지만 <strong>아직 재직 중</strong>이라 지우지 않습니다. 좌석
+                    요금은 그동안 정상적으로 나갑니다. 퇴사일이 지나면 위 목록으로 들어옵니다.
+                  </p>
+                  <table role="table" className="data-table roster__table">
+                    <caption className="visually-hidden">퇴사일이 아직 오지 않은 사람</caption>
+                    <thead role="rowgroup">
+                      <tr role="row">
+                        <th role="columnheader" scope="col">
+                          성명
+                        </th>
+                        <th role="columnheader" scope="col">
+                          사내이메일
+                        </th>
+                        <th role="columnheader" scope="col">
+                          퇴사일
+                        </th>
+                        <th role="columnheader" scope="col">
+                          남은 좌석
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody role="rowgroup">
+                      {futureRows.map((row) => (
+                        <tr role="row" key={row.email}>
+                          <th role="rowheader" scope="row">
+                            {row.name}
+                          </th>
+                          <td role="cell" data-label="사내이메일" className="roster__email">
+                            {row.email}
+                          </td>
+                          <td role="cell" data-label="퇴사일">
+                            {row.leftDate === '' ? (
+                              <span className="roster__muted">미상</span>
+                            ) : (
+                              row.leftDate
+                            )}
+                          </td>
+                          <td role="cell" data-label="남은 좌석">
+                            {row.seatKeys.length === 0 ? (
+                              <span className="roster__muted">없음</span>
+                            ) : (
+                              row.seatKeys.join(', ')
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
               )}
             </>
           )}

@@ -183,3 +183,24 @@
   cursor: not-allowed;
   opacity: 0.4;
 }
+
+/*
+  퇴사일이 아직 오지 않은 사람 묶음 (Q-104). 지울 목록과 **선을 그어** 나눈다 —
+  같은 흐름에 이어 붙이면 위 버튼이 이 표의 사람까지 지우는 것으로 읽힌다.
+*/
+.roster__section {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--color-border);
+}
+
+.roster__section-title {
+  margin: 0 0 4px;
+  font-size: var(--font-size-base);
+  font-weight: 600;
+}
+
+.roster__section-note {
+  margin-top: 0;
+  margin-bottom: 12px;
+}

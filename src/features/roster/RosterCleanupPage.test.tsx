@@ -12,8 +12,22 @@ const TARGETS: ResignedInActive = {
   activeCount: 480,
   resignedCount: 12,
   nameMismatchCount: 1,
-  // 퇴사일이 아직 오지 않아 제외된 사람. 아직 재직 중이다.
+  // 퇴사일이 아직 오지 않아 **지우지 않는** 사람. 아직 재직 중이다 (Q-104).
   futureCount: 1,
+  futureRows: [
+    {
+      email: 'leaving@thesmc.co.kr',
+      name: '이예정',
+      activeName: '이예정',
+      nameMatches: true,
+      activeRowNumbers: [91],
+      leftRowNumbers: [5],
+      leftDate: '2026-12-31',
+      seatKeys: ['claude-ent'],
+    },
+  ],
+  // 퇴사자 명부에는 있는데 재직자 명부에서 못 찾은 수. 대부분은 이미 정리된 사람이다.
+  notInActiveCount: 9,
   // 지금 서버는 사람을 골라 지울 수 있다 (Q-87).
   supportsSelection: true,
   rows: [
@@ -121,11 +135,65 @@ describe('RosterCleanupPage', () => {
       rows: [],
       nameMismatchCount: 0,
       futureCount: 0,
+      futureRows: [],
+      notInActiveCount: 0,
     });
     renderWithProviders(<RosterCleanupPage />);
 
     expect(await screen.findByText(/지울 것이 없습니다/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /옮기고 지우기/ })).not.toBeInTheDocument();
+  });
+
+  it('퇴사일이 아직 안 온 사람을 목록으로 보여준다 — 수만 세고 버리지 않는다', async () => {
+    renderWithProviders(<RosterCleanupPage />);
+
+    /*
+      Q-104: 전에는 수만 세고 사람을 버렸다. 양쪽 명부에 다 있는데 화면 어디에도
+      없으면 명부가 틀린 줄 알고 **고칠 수 없는 것을 고치려 한다.**
+    */
+    expect(await screen.findByRole('rowheader', { name: '이예정' })).toBeInTheDocument();
+    expect(screen.getByText('leaving@thesmc.co.kr')).toBeInTheDocument();
+    expect(screen.getByText('2026-12-31')).toBeInTheDocument();
+  });
+
+  it('퇴사 예정자만 있으면 「지울 것이 없다」로 끝내지 않는다', async () => {
+    vi.mocked(fetchResignedInActive).mockResolvedValue({
+      ...TARGETS,
+      rows: [],
+      nameMismatchCount: 0,
+    });
+    renderWithProviders(<RosterCleanupPage />);
+
+    // 아래에 사람이 보이는데 위에서 「없다」고 하면 화면이 스스로를 부정한다.
+    expect(await screen.findByRole('rowheader', { name: '이예정' })).toBeInTheDocument();
+    expect(screen.queryByText(/남아 있지 않습니다/)).not.toBeInTheDocument();
+    expect(screen.getByText(/지금 지울 사람은 없습니다/)).toBeInTheDocument();
+  });
+
+  it('퇴사 예정자는 고를 수 없다 — 서버도 지우지 않는다', async () => {
+    renderWithProviders(<RosterCleanupPage />);
+
+    await screen.findByRole('rowheader', { name: '이예정' });
+    // 체크박스는 지울 목록에만 있다. 고르게 두면 눌러 놓고 아무 일도 안 일어난다 (Q-41).
+    expect(screen.queryByRole('checkbox', { name: '이예정 선택' })).not.toBeInTheDocument();
+  });
+
+  it('아무도 못 찾았으면 이메일을 대조하라고 말한다', async () => {
+    vi.mocked(fetchResignedInActive).mockResolvedValue({
+      ...TARGETS,
+      rows: [],
+      nameMismatchCount: 0,
+      futureCount: 0,
+      futureRows: [],
+      notInActiveCount: 12,
+    });
+    renderWithProviders(<RosterCleanupPage />);
+
+    /*
+      맞추는 키가 사내이메일 하나라(Q-35), 철자가 다르면 양쪽에 다 있는 사람도
+      안 걸린다. 그때 「남아 있지 않습니다」는 사실이 아니라 **못 찾았다는 뜻**이다.
+    */
+    expect(await screen.findByText(/이메일을 대조해주세요/)).toBeInTheDocument();
   });
 
   it('옮길 곳이 없는 사람은 행에 표시를 단다 — 지우지 않기 때문이다', async () => {
@@ -134,10 +202,13 @@ describe('RosterCleanupPage', () => {
     expect(await screen.findByText('옮길 곳 없음')).toBeInTheDocument();
   });
 
-  it('퇴사일이 미래라 제외된 인원을 알린다', async () => {
+  it('퇴사일이 미래라 지우지 않는 인원을 알린다', async () => {
     renderWithProviders(<RosterCleanupPage />);
     // 숫자가 안 맞는데 이유가 화면에 없으면 기능이 고장난 줄 안다.
-    expect(await screen.findByText(/아직 오지 않은/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: /퇴사일이 아직 오지 않은 사람/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/아래에 따로/)).toBeInTheDocument();
   });
 
   it('퇴사일을 못 읽어도 제외하지 않고 미상으로 적는다', async () => {
