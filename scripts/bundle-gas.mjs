@@ -70,9 +70,16 @@ async function main() {
   }
 
   await mkdir(OUT_DIR, { recursive: true });
-  await writeFile(OUT_FILE, parts.join('\n'), 'utf8');
+  const content = parts.join('\n');
+  await writeFile(OUT_FILE, content, 'utf8');
 
-  const lineCount = parts.join('\n').split('\n').length;
+  /*
+    마지막 조각이 빈 문자열이라 내용이 **개행으로 끝난다.** 그대로 `split('\n')`을
+    세면 끝의 빈 칸까지 한 줄로 쳐서 **편집기가 보여주는 줄 수보다 늘 1줄 많다**
+    (2026-12-28에 CLAUDE.md의 번들 줄 수가 1줄씩 틀려 있던 것이 이것이다).
+    문서에 적는 숫자가 사람이 편집기에서 확인하는 숫자와 달라서는 안 된다.
+  */
+  const lineCount = content.replace(/\n$/, '').split('\n').length;
   console.log(`${files.length}개 파일 → ${OUT_FILE} (${lineCount}줄)`);
 }
 
