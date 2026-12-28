@@ -46,8 +46,11 @@ const TIER_LABEL: Record<SubscriptionInfo['tier'], string> = {
  * 따로 말한다. 둘을 한 숫자로 합치면 **안 나눠준 좌석과 받고도 안 쓴 사람이
  * 섞여** 어느 쪽을 손봐야 하는지 알 수 없다.
  *
- * **배정 좌석과 보유 인원은 같은 값이다** (2026-12-22). 둘 다 그 달 **명부 좌석**을
- * 세고, 한 좌석이 한 사람에게 붙으므로 정의가 같다 — 중복이 아니다.
+ * **배정 좌석과 보유 인원은 같은 값이다** (2026-12-22). 한 좌석이 한 사람에게
+ * 붙으므로 정의가 같다 — 중복이 아니다. **당월은 둘 다 제공사 API 실측이고
+ * 과거 달은 명부다** (Q-107): 콘솔이 세는 수는 멤버 + 대기 중인 초대라(Q-38)
+ * 명부로는 셀 수 없고, 잔여 좌석이 콘솔과 어긋나면 빈 좌석이 없는데 초대를
+ * 보내 400을 본다 (Q-39). 출처가 둘이므로 표 밑에 **어느 쪽인지 적는다.**
  *
  * 사용 인원도 **명부에 좌석이 있는 사람만** 센다 (2026-12-28, Q-105). 전에는
  * 로우데이터를 그대로 세서 퇴사자와 명부에 없는 자회사 사람이 섞였고,
@@ -68,6 +71,20 @@ export function SeatStatus({ subscriptions, offRosterActiveCount }: SeatStatusPr
   if (subscriptions.length === 0) return null;
 
   const missing = subscriptions.filter((item) => item.seatTotal === null);
+
+  /*
+    당월은 좌석 수가 **제공사 API 실측**이다 (Q-107). 한 칸에 출처가 둘이라
+    밝히지 않으면 11월과 12월 숫자의 성격이 다르다는 것을 알 수 없고,
+    「왜 지난달은 콘솔과 안 맞지」가 된다.
+  */
+  const apiSeatRows = subscriptions.filter((item) => item.seatSource === 'api');
+  /*
+    실측과 명부가 다른 구독. 차이는 **대기 중인 초대**이거나 **명부에 없는
+    사용자**다. 숫자만 맞춰 놓고 차이를 숨기면 명부는 영영 안 채워진다.
+  */
+  const seatGaps = apiSeatRows.filter(
+    (item) => item.rosterSeatCount !== undefined && item.rosterSeatCount !== item.personCount,
+  );
 
   return (
     <>
@@ -168,6 +185,28 @@ export function SeatStatus({ subscriptions, offRosterActiveCount }: SeatStatusPr
           })}
         </tbody>
       </table>
+
+      {apiSeatRows.length > 0 && (
+        <p className="dashboard__note" role="note">
+          당월의 <strong>보유 인원·배정 좌석</strong>은 제공사 콘솔 실측입니다 (멤버 + 수락 대기
+          중인 초대). 지난달을 고르면 <strong>명부 기준</strong>으로 바뀝니다 — 실측값은 현재 시점
+          하나뿐이라 과거 달에 쓰면 어느 달을 골라도 같은 숫자가 나옵니다.
+        </p>
+      )}
+
+      {seatGaps.length > 0 && (
+        <p className="dashboard__note" role="note">
+          <span aria-hidden="true">⚠️ </span>
+          {seatGaps
+            .map(
+              (item) =>
+                `${item.label} 실측 ${formatCount(item.personCount, '석')} · 명부 ${formatCount(item.rosterSeatCount ?? 0, '석')}`,
+            )
+            .join(' / ')}
+          . 차이는 <strong>수락 대기 중인 초대</strong>이거나 <strong>명부에 없는 사용자</strong>
+          입니다 — 명부를 채우면 지난달 숫자도 맞아집니다.
+        </p>
+      )}
 
       {/*
         명부에 좌석이 없어 사용 인원에서 빠진 사람 (Q-105). **좌석수 경고보다 먼저**

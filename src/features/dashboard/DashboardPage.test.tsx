@@ -434,6 +434,61 @@ describe('DashboardPage', () => {
       expect(screen.queryByText(/명부에 좌석이 없는/)).not.toBeInTheDocument();
     });
 
+    it('당월은 좌석 수가 콘솔 실측이라고 밝힌다', async () => {
+      /*
+        Q-107: 한 칸에 출처가 둘이다. 밝히지 않으면 11월과 12월 숫자의 성격이
+        다르다는 것을 알 수 없고 「왜 지난달은 콘솔과 안 맞지」가 된다.
+      */
+      vi.mocked(fetchUsageSummary).mockResolvedValue({
+        ...SUMMARY,
+        subscriptions: SUMMARY.subscriptions.map((item) =>
+          item.key === 'claude-ent'
+            ? { ...item, seatSource: 'api' as const, seatAssigned: 400, personCount: 400 }
+            : item,
+        ),
+      });
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      expect(screen.getByText(/당월의/)).toHaveTextContent('콘솔 실측');
+      const row = screen.getByRole('row', { name: /Claude Enterprise/ });
+      // 400/420 = 95.2% · 잔여 20석 — 콘솔과 같은 숫자다.
+      expect(within(row).getByText('95.2%')).toBeInTheDocument();
+      expect(within(row).getByText('20석')).toBeInTheDocument();
+    });
+
+    it('실측과 명부가 다르면 차이를 적는다', async () => {
+      // 숫자만 맞춰 놓고 차이를 숨기면 명부는 영영 안 채워진다.
+      vi.mocked(fetchUsageSummary).mockResolvedValue({
+        ...SUMMARY,
+        subscriptions: SUMMARY.subscriptions.map((item) =>
+          item.key === 'claude-ent'
+            ? {
+                ...item,
+                seatSource: 'api' as const,
+                seatAssigned: 400,
+                personCount: 400,
+                rosterSeatCount: 397,
+              }
+            : item,
+        ),
+      });
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      const note = screen.getByText(/실측 400석/);
+      expect(note).toHaveTextContent('명부 397석');
+      expect(note).toHaveTextContent('수락 대기 중인 초대');
+    });
+
+    it('과거 달이면 실측 안내를 적지 않는다', async () => {
+      // 늘 떠 있으면 배경이 되어 정작 당월에 아무도 안 읽는다 (Q-89).
+      renderWithProviders(<DashboardPage />);
+      await screen.findByText('$18,298');
+
+      expect(screen.queryByText(/콘솔 실측/)).not.toBeInTheDocument();
+    });
+
     it('좌석수를 못 찾으면 0석이 아니라 설정 없음으로 알린다', async () => {
       // `API연동` 그룹 헤더가 바뀌면 조용히 null이 된다. 0석을 사실로 믿게 두면 안 된다.
       renderWithProviders(<DashboardPage />);
