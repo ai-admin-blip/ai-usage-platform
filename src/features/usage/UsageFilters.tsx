@@ -121,10 +121,30 @@ export function UsageFilters({
         </span>
       </label>
 
+      {/*
+        퇴사자 포함 (Q-110). 기본은 **가리기**다 — 조치할 수 없는 행이기 때문이다 (Q-60).
+        그래도 켤 수 있게 두는 이유: 과거 달에는 그 사람의 로우데이터가 **실제로 있어**,
+        가린 채로 두면 이름으로 검색해도 안 나와 기록이 없는 것처럼 보인다.
+        탭과 무관하게 **항상 보인다** — 어느 구독에서든 그 달에 퇴사자가 있을 수 있다.
+      */}
+      <label className="usage-filters__field usage-filters__field--toggle" htmlFor="usage-resigned">
+        <span className="usage-filters__label">퇴사자</span>
+        <span className="usage-filters__checkbox">
+          <input
+            id="usage-resigned"
+            type="checkbox"
+            checked={filter.includeResigned}
+            onChange={(event) => onChange({ ...filter, includeResigned: event.target.checked })}
+          />
+          <span>포함</span>
+        </span>
+      </label>
+
       {(filter.division !== '' ||
         filter.department !== '' ||
         filter.query !== '' ||
         filter.hideUnused ||
+        filter.includeResigned ||
         filter.onlyReview) && (
         <button
           className="usage-filters__reset"

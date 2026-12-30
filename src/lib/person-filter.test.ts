@@ -77,11 +77,42 @@ describe('filterPeople', () => {
   });
 
   describe('퇴사자', () => {
-    it('퇴사자는 필터와 무관하게 항상 가린다', () => {
+    it('기본으로 가린다', () => {
       // 이미 나간 사람은 관리자가 조치할 수 있는 대상이 아니다.
       const rows = [...PEOPLE, person({ email: 'gone@thesmc.co.kr', isResigned: true })];
 
       expect(filterPeople(rows, EMPTY_PERSON_FILTER)).toHaveLength(3);
+    });
+
+    it('`퇴사자 포함`을 켜면 보여준다', () => {
+      // Q-110: 과거 달에는 그 사람의 로우데이터가 실제로 있다. 가린 채로 두면
+      // 이름으로 검색해도 안 나와 **기록이 없는 것처럼** 보인다.
+      const rows = [...PEOPLE, person({ email: 'gone@thesmc.co.kr', isResigned: true })];
+
+      expect(filterPeople(rows, { ...EMPTY_PERSON_FILTER, includeResigned: true })).toHaveLength(4);
+    });
+
+    it('포함을 켜도 다른 조건은 그대로 건다', () => {
+      // 「포함」은 퇴사 여부만 푼다 — 검색어·본부까지 풀면 필터가 통째로 느슨해진다.
+      const rows = [
+        ...PEOPLE,
+        person({ email: 'gone@thesmc.co.kr', name: '박퇴사', isResigned: true }),
+      ];
+      const result = filterPeople(rows, {
+        ...EMPTY_PERSON_FILTER,
+        includeResigned: true,
+        query: '박퇴사',
+      });
+
+      expect(result).toHaveLength(1);
+      expect(result[0]?.email).toBe('gone@thesmc.co.kr');
+    });
+
+    it('명부 미매칭은 포함을 켜도 계속 가린다', () => {
+      // 이름이 없으면 누구의 사용인지 알 수 없어 보여줄 것이 없다 — 다른 축이다.
+      const rows = [person({ email: 'who@other.com', isUnmatched: true })];
+
+      expect(filterPeople(rows, { ...EMPTY_PERSON_FILTER, includeResigned: true })).toHaveLength(0);
     });
 
     it('값이 없으면 가리지 않는다', () => {

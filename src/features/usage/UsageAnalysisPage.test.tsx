@@ -345,6 +345,69 @@ describe('UsageAnalysisPage', () => {
     });
   });
 
+  describe('퇴사자 포함 (Q-110)', () => {
+    /** 퇴사자 한 명을 섞은 응답. */
+    const WITH_RESIGNED = {
+      ...RESULT,
+      people: [
+        ...PEOPLE,
+        person({
+          email: 'gone@thesmc.co.kr',
+          name: '박퇴사',
+          subscriptionKey: 'claude-ent',
+          isResigned: true,
+          spendUsd: 42,
+        }),
+      ],
+    };
+
+    it('기본은 가리고 제외했다고 적는다', async () => {
+      vi.mocked(fetchDrilldown).mockResolvedValue(WITH_RESIGNED);
+      renderWithProviders(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      expect(screen.queryByText('박퇴사')).not.toBeInTheDocument();
+      expect(screen.getByText(/퇴사자 1명 제외/)).toBeInTheDocument();
+    });
+
+    it('켜면 검색으로 찾을 수 있다', async () => {
+      // 과거 달 로우데이터가 있는 사람이라, 가린 채로 두면 기록이 없는 것처럼 보인다.
+      const user = userEvent.setup();
+      vi.mocked(fetchDrilldown).mockResolvedValue(WITH_RESIGNED);
+      renderWithProviders(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      await user.click(screen.getByRole('checkbox', { name: /퇴사자/ }));
+      await user.type(screen.getByLabelText('이름 · 이메일 검색'), '박퇴사');
+
+      expect(screen.getByText('박퇴사')).toBeInTheDocument();
+    });
+
+    it('켜면 그 행에 퇴사 표시를 단다', async () => {
+      // 섞여 있으면 한도를 올려 주거나 라이선스를 챙겨 줄 대상으로 읽힌다.
+      const user = userEvent.setup();
+      vi.mocked(fetchDrilldown).mockResolvedValue(WITH_RESIGNED);
+      renderWithProviders(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      await user.click(screen.getByRole('checkbox', { name: /퇴사자/ }));
+
+      expect(screen.getByText('퇴사')).toBeInTheDocument();
+    });
+
+    it('켜면 제외가 아니라 포함이라고 적는다', async () => {
+      // 합계가 달라지는 토글이라 어느 쪽인지가 숫자만큼 중요하다.
+      const user = userEvent.setup();
+      vi.mocked(fetchDrilldown).mockResolvedValue(WITH_RESIGNED);
+      renderWithProviders(<UsageAnalysisPage />);
+      await screen.findByText('소현진');
+
+      await user.click(screen.getByRole('checkbox', { name: /퇴사자/ }));
+
+      expect(screen.getByText(/퇴사자 1명 포함/)).toBeInTheDocument();
+    });
+  });
+
   describe('정렬', () => {
     it('기본은 사용금액 내림차순이다', async () => {
       renderWithProviders(<UsageAnalysisPage />);

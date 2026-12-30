@@ -172,7 +172,17 @@ export function UsageTable({
                   {person.department === '' ? NOT_AVAILABLE : person.department}
                 </th>
                 <td className="usage-table__sticky usage-table__sticky--second">
-                  <span className="usage-table__name">{person.name}</span>
+                  <span className="usage-table__name">
+                    {person.name}
+                    {/*
+                      퇴사자는 기본으로 가려져 있고, 「퇴사자 포함」을 켰을 때만 여기 있다
+                      (Q-110). 그래도 **행에 표시를 단다** — 섞여 있으면 한도를 올려 주거나
+                      라이선스를 챙겨 줄 대상으로 읽힌다. 이미 나간 사람이다.
+                    */}
+                    {person.isResigned === true && (
+                      <span className="usage-table__tag usage-table__tag--resigned">퇴사</span>
+                    )}
+                  </span>
                   <span className="usage-table__email">{person.email}</span>
                 </td>
                 <td>{person.position}</td>

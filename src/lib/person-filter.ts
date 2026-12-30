@@ -31,6 +31,17 @@ export type PersonFilter = {
    * 그래서 화면이 맞춤한도 탭에서만 이 필터를 보여준다.
    */
   readonly onlyReview: boolean;
+  /**
+   * 퇴사자 행도 보여줄지 (Q-110).
+   *
+   * 기본은 **가리기**다 — 관리 화면에서 조치할 수 없는 행을 매번 넘겨야 한다 (Q-60).
+   * 다만 과거 달에는 그 사람의 사용 기록이 **실제로 있고**, 「그때 누가 얼마를 썼나」를
+   * 되짚을 때는 퇴사 여부가 조건이 아니다. 가린 채로 두면 검색해도 안 나와
+   * **데이터가 없는 것처럼** 보인다.
+   *
+   * 끄고 켜는 것이라 합계가 달라진다 — 화면이 「포함」인지 「제외」인지 적는다.
+   */
+  readonly includeResigned: boolean;
 };
 
 /** 비어 있는 필터. */
@@ -40,6 +51,7 @@ export const EMPTY_PERSON_FILTER: PersonFilter = {
   query: '',
   hideUnused: false,
   onlyReview: false,
+  includeResigned: false,
 };
 
 /**
@@ -70,12 +82,16 @@ export function filterPeople(people: readonly PersonUsage[], filter: PersonFilte
 
   return people.filter((person) => {
     /*
-      퇴사자는 **항상 가린다.** 이미 나간 사람을 목록에 두면 관리자가
+      퇴사자는 **기본으로 가린다.** 이미 나간 사람을 목록에 두면 관리자가
       조치할 수 없는 행을 매번 넘겨야 한다. 가린 인원 수는 화면이 따로 말해주므로
       금액이 조용히 사라지지는 않는다 (`countResigned`).
       값이 없으면 가리지 않는다 — **판정하지 못한 것과 퇴사가 같아지면 안 된다.**
+
+      **다만 끌 수 있다** (Q-110). 과거 달에는 그 사람의 로우데이터가 실제로 있어,
+      가린 채로 두면 이름으로 검색해도 안 나와 **기록이 없는 것처럼** 보인다.
+      그때 묻는 질문은 "조치할 사람인가"가 아니라 "그 달에 누가 얼마를 썼나"다.
     */
-    if (person.isResigned === true) return false;
+    if (person.isResigned === true && !filter.includeResigned) return false;
     /*
       명부에서 못 찾은 행도 가린다. 이름이 없으면 누구의 사용인지 알 수 없어
       관리자가 할 수 있는 일이 없다. 가린 수는 화면이 따로 말해준다(`countUnmatched`) —

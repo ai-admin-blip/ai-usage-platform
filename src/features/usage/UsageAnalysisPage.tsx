@@ -205,7 +205,14 @@ export function UsageAnalysisPage() {
         description={`필터 결과 ${formatCount(totals.headcount, '명')} · 합계 ${formatMoney(
           totals.totalSpendUsd,
         )}${reviewCount > 0 ? ` · 검토 필요 ${formatCount(reviewCount, '명')}` : ''}${
-          resignedCount > 0 ? ` · 퇴사자 ${formatCount(resignedCount, '명')} 제외` : ''
+          /*
+            퇴사자를 **제외했는지 포함했는지** 적는다 (Q-110). 켜고 끌 수 있게 된 뒤로는
+            수만 적으면 그 숫자가 합계에 들어간 것인지 빠진 것인지 알 수 없다 —
+            합계가 달라지는 토글이라 어느 쪽인지가 숫자만큼 중요하다.
+          */
+          resignedCount > 0
+            ? ` · 퇴사자 ${formatCount(resignedCount, '명')} ${filter.includeResigned ? '포함' : '제외'}`
+            : ''
         }${unmatchedCount > 0 ? ` · 명부 미매칭 ${formatCount(unmatchedCount)}행 제외` : ''}`}
       >
         <UsageFilters
