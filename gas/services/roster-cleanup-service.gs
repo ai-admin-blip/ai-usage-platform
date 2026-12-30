@@ -105,6 +105,15 @@ function svc_findResignedInActive() {
     */
     futureRows: futureRows,
     activeCount: Object.keys(activeIndex).length,
+    /*
+      화면이 **퇴사 예정자도 골라** 지울 수 있는 백엔드인지 알리는 표시 (Q-110).
+
+      `supportsSelection`과 **따로 두는 이유**: 선택 기능은 2026-12-17부터 있었지만
+      퇴사 예정자는 `found.rows`에 없어 이메일을 보내도 **조용히 버려졌다.** 한 표시로
+      묶으면 그 사이 버전에서 체크는 되는데 아무 일도 안 일어난다 — 되돌릴 수 없는
+      작업 옆에서 「눌렀는데 안 됐다」가 가장 혼란스럽다 (Q-87과 같은 판단).
+    */
+    supportsFutureSelection: true,
     resignedCount: resigned.length,
     // 화면이 「확인이 필요한 건수」를 맨 위에서 셀 수 있게 미리 센다 (Q-46과 같은 판단).
     nameMismatchCount: nameMismatchCount,
@@ -244,6 +253,11 @@ function trigger_detectResignedInActive() {
  * `payload.emails`를 주면 **그 사람만** 지운다 (Q-87). 생략하면 전부다 —
  * 편집기 진입점은 인자를 넘기지 못하기 때문이다 (§9.8). 빈 배열은 "전부"가 아니라
  * "하나도 고르지 않았다"로 본다.
+ *
+ * **퇴사일이 아직 안 온 사람은 이름을 찍었을 때만 지운다** (Q-110). 생략형(전부)은
+ * 예전 그대로 `rows`만 본다 — 트리거·편집기처럼 **사람이 목록을 보지 않는 경로**에서
+ * 아직 재직 중인 사람이 쓸려 나가면 안 된다 (Q-85). 반대로 화면에서 그 사람을 콕
+ * 집었다면 그건 판단이 선 것이고, 지금은 그 판단을 반영할 길이 아예 없었다.
  * @param {{confirm: boolean, emails: string[]}} payload `confirm: true`여야 실행한다
  * @param {Object} [session] 행위자 정보 (`{email}`)
  * @param {string} [requestId] 요청 ID (감사 로그 상관관계용)
@@ -265,6 +279,17 @@ function svc_removeResignedFromActive(payload, session, requestId) {
     화면에서 체크를 모두 푼 상태로 눌렀을 때 전원이 지워진다.
   */
   var rows = found.rows;
+
+  /*
+    퇴사일이 아직 안 온 사람의 이메일 (Q-110). **이름을 찍었을 때만** 후보가 되고,
+    감사 로그에도 그렇게 적는다 — 기본 동작으로 지워진 것과 사람이 앞당겨 고른 것이
+    같은 줄로 보이면, 나중에 「왜 아직 재직 중인 사람이 지워졌나」를 되짚을 수 없다.
+  */
+  var futureEmails = {};
+  for (var x = 0; x < found.futureRows.length; x++) {
+    futureEmails[found.futureRows[x].email] = true;
+  }
+
   if (payload.emails !== undefined) {
     if (!(payload.emails instanceof Array)) {
       throw new Error('emails는 배열이어야 합니다.');
@@ -273,9 +298,14 @@ function svc_removeResignedFromActive(payload, session, requestId) {
     for (var w = 0; w < payload.emails.length; w++) {
       wanted[lib_normalizeEmail(payload.emails[w])] = true;
     }
+    /*
+      **퇴사 예정자를 후보에 더한다 — 생략형(전부)에는 더하지 않는다** (Q-110).
+      두 목록은 서로 겹치지 않는다(`svc_findResignedInActive`가 하나로만 담는다).
+    */
+    var pool = found.rows.concat(found.futureRows);
     rows = [];
-    for (var f = 0; f < found.rows.length; f++) {
-      if (wanted[found.rows[f].email]) rows.push(found.rows[f]);
+    for (var f = 0; f < pool.length; f++) {
+      if (wanted[pool[f].email]) rows.push(pool[f]);
     }
     /*
       고른 이메일 중 **대상에 없는 것**은 조용히 버린다. 화면을 열어 둔 사이에
@@ -302,6 +332,7 @@ function svc_removeResignedFromActive(payload, session, requestId) {
   var moved = svc_moveMemberBlocksToLeft_(rows);
 
   var rowNumbers = [];
+  var futureDeleted = 0;
   for (var i = 0; i < rows.length; i++) {
     // 옮기지 못한 사람은 **지우지 않는다.** 왜 남았는지는 결과에 담겨 화면이 말한다.
     if (moved.failedEmails[rows[i].email]) continue;
@@ -309,6 +340,14 @@ function svc_removeResignedFromActive(payload, session, requestId) {
     for (var r = 0; r < rows[i].activeRowNumbers.length; r++) {
       rowNumbers.push(rows[i].activeRowNumbers[r]);
     }
+
+    /*
+      **퇴사일이 아직 안 온 사람은 그렇다고 적는다** (Q-110). 같은 문구로 남기면
+      기본 동작으로 지워진 사람과 구분되지 않아, 나중에 「왜 재직 중인 사람이
+      지워졌나」를 로그만으로는 되짚을 수 없다. 퇴사일도 함께 남긴다.
+    */
+    var isFuture = futureEmails[rows[i].email] === true;
+    if (isFuture) futureDeleted += 1;
 
     // 사람마다 한 줄씩 남긴다. 무엇을 지웠는지가 **지우기 전에** 기록돼야 한다.
     repo_appendAudit(
@@ -318,7 +357,9 @@ function svc_removeResignedFromActive(payload, session, requestId) {
         targetEmail: rows[i].email,
         before: '재직자 명부 ' + rows[i].activeRowNumbers.join(',') + '행',
         after:
-          '삭제 (퇴사자 명부에 존재) · 구독 블록 ' +
+          '삭제 (퇴사자 명부에 존재' +
+          (isFuture ? ' · 퇴사일 ' + (rows[i].leftDate || '미상') + ' 미도래 — 선택 삭제' : '') +
+          ') · 구독 블록 ' +
           (moved.cellsByEmail[rows[i].email] || 0) +
           '칸 이동',
         result: '성공',
@@ -333,6 +374,12 @@ function svc_removeResignedFromActive(payload, session, requestId) {
     people: rows,
     // 화면이 고른 수와 실제 지운 수를 맞춰 볼 수 있게 함께 돌려준다.
     selectedCount: rows.length,
+    /*
+      그중 **퇴사일이 아직 안 온 사람** 수 (Q-110). 화면이 결과에 한 줄 적는다 —
+      그 사람의 좌석은 이번 달 비용에서 빠지는데, 말하지 않으면 금액이 줄어든
+      이유를 알 수 없다 (Q-98: 과거 달 좌석도 지금 명부에서 센다).
+    */
+    futureDeletedCount: futureDeleted,
     skipped: false,
     movedCells: moved.writtenCells,
     movedRows: moved.writtenRows,

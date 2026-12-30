@@ -86,6 +86,17 @@ export const resignedInActiveSchema = z.object({
    * **화면이 아예 안 뜬다** (Q-71).
    */
   supportsSelection: z.boolean().optional(),
+  /**
+   * 서버가 **퇴사일이 아직 안 온 사람도** 골라 지울 수 있는지 (Q-110).
+   *
+   * `supportsSelection`과 **따로 두는 이유**: 선택 기능은 2026-12-17부터 있었지만
+   * 퇴사 예정자는 서버의 삭제 후보에 아예 없어 이메일을 보내도 **조용히 버려졌다.**
+   * 한 칸으로 묶으면 그 사이 버전에서 체크는 되는데 아무 일도 일어나지 않는다 —
+   * 되돌릴 수 없는 작업 옆에서 「눌렀는데 안 됐다」가 가장 혼란스럽다.
+   *
+   * **선택 칸이다.** 없으면 그 표는 예전처럼 읽기 전용으로 그린다 (Q-71).
+   */
+  supportsFutureSelection: z.boolean().optional(),
 });
 
 /** 명부 정리 대상. */
@@ -130,6 +141,14 @@ export const rosterCleanupReportSchema = z.object({
   unmatchedCells: z.array(unmatchedCellSchema).optional(),
   /** 실제로 대상이 된 인원. 화면이 고른 수와 맞춰 본다 */
   selectedCount: z.number().optional(),
+  /**
+   * 지운 사람 중 **퇴사일이 아직 오지 않았던** 인원 (Q-110).
+   *
+   * 결과에 한 줄 적기 위해 센다. 그 사람의 좌석은 **이번 달 비용에서도 빠지는데**
+   * (과거 달 좌석도 지금 명부에서 세기 때문이다 — Q-98), 말하지 않으면 금액이
+   * 줄어든 이유를 알 수 없다.
+   */
+  futureDeletedCount: z.number().optional(),
 });
 
 /** 명부 정리 결과. */

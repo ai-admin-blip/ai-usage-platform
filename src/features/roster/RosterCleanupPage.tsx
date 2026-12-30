@@ -1,12 +1,90 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { applyRosterCleanup, fetchResignedInActive } from '../../api/roster';
 import { DataState } from '../../components/DataState';
 import { Panel } from '../../components/Panel';
 import { clearCache } from '../../hooks/response-cache';
 import { useAsyncData } from '../../hooks/use-async-data';
 import { formatCount } from '../../lib/format';
-import type { RosterCleanupReport } from '../../types/roster';
+import type { ResignedInActiveRow, RosterCleanupReport } from '../../types/roster';
 import './roster.css';
+
+/**
+ * 집합에서 한 값을 켜고 끈다.
+ *
+ * 두 표가 각자 선택 집합을 들고 있어(Q-110) 같은 코드를 두 번 쓰게 됐다 (§4.3).
+ * @param current 지금 선택
+ * @param email 켜고 끌 사내이메일
+ * @returns 바뀐 선택 집합
+ */
+function toggleIn(current: ReadonlySet<string>, email: string): ReadonlySet<string> {
+  const next = new Set(current);
+  if (next.has(email)) next.delete(email);
+  else next.add(email);
+  return next;
+}
+
+/**
+ * 확인 창에 적을 이름을 줄인다.
+ *
+ * 다섯을 넘으면 접는 이유: 전부 늘어놓으면 확인 창이 표만큼 길어져
+ * **정작 아래 버튼이 화면 밖으로 밀린다.**
+ * @param source 이름을 찾을 행 목록
+ * @param emails 고른 사내이메일
+ * @returns `김웅지, 윤지호 외 3명` 꼴의 한 줄
+ */
+function summarizeNames(source: readonly ResignedInActiveRow[], emails: readonly string[]): string {
+  const names = source.filter((row) => emails.includes(row.email)).map((row) => row.name);
+  if (names.length <= 5) return names.join(', ');
+  return `${names.slice(0, 5).join(', ')} 외 ${formatCount(names.length - 5, '명')}`;
+}
+
+/** `ConfirmBox`의 입력. */
+type ConfirmBoxProps = {
+  /** 보조 기술이 읽을 창 이름 */
+  readonly label: string;
+  /** 실행 중인지. 두 버튼을 함께 잠근다 */
+  readonly isApplying: boolean;
+  /** 확인했을 때 */
+  readonly onConfirm: () => void;
+  /** 취소했을 때 */
+  readonly onCancel: () => void;
+  /** 창에 적을 문장 */
+  readonly children: ReactNode;
+};
+
+/**
+ * 되돌릴 수 없는 삭제의 **마지막 관문** (§5.4).
+ *
+ * 따로 뺀 이유: 지울 목록과 퇴사 예정자 목록 **둘 다** 이 창을 쓴다 (Q-110).
+ * 두 자리에 각각 쓰면 `role`·버튼 문구·잠금 처리가 갈려, 한쪽만 고쳐도 눈에 띄지 않는다.
+ * @param props 컴포넌트 입력
+ * @param props.label 창 이름
+ * @param props.isApplying 실행 중인지
+ * @param props.onConfirm 확인 콜백
+ * @param props.onCancel 취소 콜백
+ * @param props.children 창에 적을 문장
+ * @returns 확인 창 엘리먼트
+ */
+function ConfirmBox({ label, isApplying, onConfirm, onCancel, children }: ConfirmBoxProps) {
+  return (
+    <div className="roster__confirm" role="alertdialog" aria-label={label}>
+      <p className="roster__confirm-text">{children}</p>
+      <div className="roster__buttons">
+        <button
+          type="button"
+          className="roster__button roster__button--danger"
+          disabled={isApplying}
+          onClick={onConfirm}
+        >
+          {isApplying ? '옮기고 지우는 중…' : '옮기고 지운다'}
+        </button>
+        <button type="button" className="roster__button" disabled={isApplying} onClick={onCancel}>
+          취소
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /**
  * 명부 정리 화면.
@@ -28,8 +106,11 @@ import './roster.css';
  * 지우게 하면 개명·오타 하나로 안 지워지고 요금이 계속 쌓인다. 대신 그 행에
  * 표시를 달고 건수를 맨 위에서 센다.
  *
- * **퇴사일이 미래인 사람은 제외한다** — 아직 재직 중이다. 「오늘 하루」로 좁히지
- * 않는 이유: 명부에는 보통 퇴사한 뒤에 적어서, 하루라도 늦으면 영영 안 잡힌다.
+ * **퇴사일이 미래인 사람은 기본 대상에서 제외한다** — 아직 재직 중이다. 「오늘 하루」로
+ * 좁히지 않는 이유: 명부에는 보통 퇴사한 뒤에 적어서, 하루라도 늦으면 영영 안 잡힌다.
+ * 다만 **콕 집으면 지울 수 있다** (Q-110) — 아래 별도 표에서 골라 누른다. 쓸려
+ * 나가면 안 되는 것은 사람이 목록을 보지 않는 경로(트리거·편집기)이지, 보고 고른
+ * 판단이 아니다.
  *
  * **사람을 골라 지운다** (Q-87). 전부 아니면 아무것도가 아니다 — 한 사람만 급하거나
  * 한 사람만 미심쩍은 경우가 보통이고, 그때 전체 버튼뿐이면 **아무것도 못 누른다.**
@@ -43,7 +124,14 @@ export function RosterCleanupPage() {
   const targets = useAsyncData(load, 'roster-cleanup');
 
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [isConfirming, setIsConfirming] = useState(false);
+  /*
+    퇴사 예정자의 선택은 **따로 담는다** (Q-110). 한 집합에 섞으면 버튼 둘이 같은
+    상태를 보게 되어, 위 버튼이 아래 표의 사람까지 지우는 것으로 읽힌다 — Q-104가
+    두 표 사이에 선을 그은 이유가 그것이다.
+  */
+  const [selectedFuture, setSelectedFuture] = useState<ReadonlySet<string>>(new Set());
+  /** 확인 창을 띄운 쪽. 둘을 한 상태로 두어 **두 창이 동시에 뜨지 않게** 한다. */
+  const [confirming, setConfirming] = useState<'none' | 'due' | 'future'>('none');
   const [isApplying, setIsApplying] = useState(false);
   const [report, setReport] = useState<RosterCleanupReport | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -90,50 +178,79 @@ export function RosterCleanupPage() {
   const isAllSelected = selectableEmails.length > 0 && chosen.length === selectableEmails.length;
 
   /*
+    퇴사 예정자 쪽 (Q-110). **서버가 받아줄 때만** 고를 수 있게 한다 — 그 전 버전은
+    이메일을 받고도 후보에 없어 조용히 버렸다. 체크는 되는데 아무 일도 안 일어나는
+    것이, 되돌릴 수 없는 작업 옆에서는 가장 혼란스럽다 (Q-87과 같은 판단).
+  */
+  const canSelectFuture = data?.supportsFutureSelection === true;
+  const selectableFutureEmails = useMemo(
+    () => futureRows.filter((row) => row.leftRowNumbers.length > 0).map((row) => row.email),
+    [futureRows],
+  );
+  const chosenFuture = useMemo(
+    () =>
+      canSelectFuture
+        ? selectableFutureEmails.filter((email) => selectedFuture.has(email))
+        : /* 못 고르는 백엔드면 **하나도 고르지 않은 것**이다 — 전부로 접으면 안 된다. */
+          [],
+    [canSelectFuture, selectableFutureEmails, selectedFuture],
+  );
+  const isAllFutureSelected =
+    selectableFutureEmails.length > 0 && chosenFuture.length === selectableFutureEmails.length;
+
+  /*
     확인 창에 적을 이름. 많으면 앞 다섯만 적고 나머지는 수로 접는다 — 전부 늘어놓으면
     확인 창이 표만큼 길어져 **정작 아래 버튼이 화면 밖으로 밀린다.**
   */
-  const chosenNames = useMemo(() => {
-    const names = rows.filter((row) => chosen.includes(row.email)).map((row) => row.name);
-    if (names.length <= 5) return names.join(', ');
-    return `${names.slice(0, 5).join(', ')} 외 ${formatCount(names.length - 5, '명')}`;
-  }, [rows, chosen]);
+  const chosenNames = useMemo(() => summarizeNames(rows, chosen), [rows, chosen]);
+  const chosenFutureNames = useMemo(
+    () => summarizeNames(futureRows, chosenFuture),
+    [futureRows, chosenFuture],
+  );
 
   const toggle = useCallback((email: string) => {
-    setSelected((current) => {
-      const next = new Set(current);
-      if (next.has(email)) next.delete(email);
-      else next.add(email);
-      return next;
-    });
+    setSelected((current) => toggleIn(current, email));
   }, []);
 
   const toggleAll = useCallback(() => {
     setSelected((current) => (current.size > 0 ? new Set() : new Set(selectableEmails)));
   }, [selectableEmails]);
 
-  const apply = useCallback(async (): Promise<void> => {
-    setIsApplying(true);
-    setError(null);
-    try {
-      /*
-        고를 수 없는 백엔드면 **아무것도 보내지 않는다.** 구버전은 `emails`를 모르고
-        전원을 지우는데, 그때 화면이 "선택한 2명"이라고 말해 두면 말과 결과가
-        어긋난다. 보내지 않으면 화면도 「전부」라고 말하고 있으므로 일치한다.
-      */
-      setReport(await applyRosterCleanup(canSelect ? chosen : undefined));
-      setSelected(new Set());
-      // 명부가 바뀌면 **과거 달 좌석 요금이 전부** 바뀐다. 다른 메뉴의 캐시를 비운다.
-      clearCache();
-      // 지운 뒤 다시 조회한다. 화면에 옛 목록이 남으면 이미 지운 사람을 또 지우려 한다.
-      targets.reload();
-    } catch {
-      setError('지우지 못했습니다. 권한과 명부 헤더를 확인해주세요.');
-    } finally {
-      setIsApplying(false);
-      setIsConfirming(false);
-    }
-  }, [targets, chosen, canSelect]);
+  const toggleFuture = useCallback((email: string) => {
+    setSelectedFuture((current) => toggleIn(current, email));
+  }, []);
+
+  const toggleAllFuture = useCallback(() => {
+    setSelectedFuture((current) =>
+      current.size > 0 ? new Set() : new Set(selectableFutureEmails),
+    );
+  }, [selectableFutureEmails]);
+
+  /**
+   * 고른 사람을 옮기고 지운다.
+   * @param emails 지울 사람의 사내이메일. `undefined`면 **서버가 정한 대상 전원**
+   */
+  const apply = useCallback(
+    async (emails: readonly string[] | undefined): Promise<void> => {
+      setIsApplying(true);
+      setError(null);
+      try {
+        setReport(await applyRosterCleanup(emails));
+        setSelected(new Set());
+        setSelectedFuture(new Set());
+        // 명부가 바뀌면 **과거 달 좌석 요금이 전부** 바뀐다. 다른 메뉴의 캐시를 비운다.
+        clearCache();
+        // 지운 뒤 다시 조회한다. 화면에 옛 목록이 남으면 이미 지운 사람을 또 지우려 한다.
+        targets.reload();
+      } catch {
+        setError('지우지 못했습니다. 권한과 명부 헤더를 확인해주세요.');
+      } finally {
+        setIsApplying(false);
+        setConfirming('none');
+      }
+    },
+    [targets],
+  );
 
   return (
     <div className="roster">
@@ -327,49 +444,28 @@ export function RosterCleanupPage() {
                     </p>
                   )}
 
-                  {isConfirming ? (
-                    <div className="roster__confirm" role="alertdialog" aria-label="명부 정리 확인">
-                      <p className="roster__confirm-text">
-                        {/*
-                      확인 창에 **고른 사람의 이름을 적는다.** 숫자만 적으면 체크를
-                      잘못 눌렀을 때 마지막으로 되돌아볼 자리가 없다 — 되돌릴 수 없는
-                      작업이라 여기가 마지막 관문이다 (§5.4).
-                    */}
-                        {canSelect ? (
-                          <>
-                            <strong>{chosenNames}</strong>
-                          </>
-                        ) : (
-                          formatCount(rows.length, '명')
-                        )}
-                        의 한도·라이선스를 퇴사자 명부로 옮긴 뒤, 재직자 명부에서 그 행을 지웁니다.{' '}
-                        <strong>되돌릴 수 없습니다.</strong> 계속할까요?
-                      </p>
-                      <div className="roster__buttons">
-                        <button
-                          type="button"
-                          className="roster__button roster__button--danger"
-                          disabled={isApplying}
-                          onClick={() => void apply()}
-                        >
-                          {isApplying ? '옮기고 지우는 중…' : '옮기고 지운다'}
-                        </button>
-                        <button
-                          type="button"
-                          className="roster__button"
-                          disabled={isApplying}
-                          onClick={() => setIsConfirming(false)}
-                        >
-                          취소
-                        </button>
-                      </div>
-                    </div>
+                  {confirming === 'due' ? (
+                    <ConfirmBox
+                      label="명부 정리 확인"
+                      isApplying={isApplying}
+                      onConfirm={() => void apply(canSelect ? chosen : undefined)}
+                      onCancel={() => setConfirming('none')}
+                    >
+                      {/*
+                        확인 창에 **고른 사람의 이름을 적는다.** 숫자만 적으면 체크를
+                        잘못 눌렀을 때 마지막으로 되돌아볼 자리가 없다 — 되돌릴 수 없는
+                        작업이라 여기가 마지막 관문이다 (§5.4).
+                      */}
+                      {canSelect ? <strong>{chosenNames}</strong> : formatCount(rows.length, '명')}
+                      의 한도·라이선스를 퇴사자 명부로 옮긴 뒤, 재직자 명부에서 그 행을 지웁니다.{' '}
+                      <strong>되돌릴 수 없습니다.</strong> 계속할까요?
+                    </ConfirmBox>
                   ) : (
                     <button
                       type="button"
                       className="roster__button roster__button--danger"
                       disabled={chosen.length === 0}
-                      onClick={() => setIsConfirming(true)}
+                      onClick={() => setConfirming('due')}
                     >
                       {canSelect
                         ? `선택한 ${formatCount(chosen.length, '명')} 옮기고 지우기`
@@ -412,13 +508,35 @@ export function RosterCleanupPage() {
                     퇴사일이 아직 오지 않은 사람 {formatCount(futureRows.length, '명')}
                   </h2>
                   <p className="roster__note roster__section-note">
-                    양쪽 명부에 모두 있지만 <strong>아직 재직 중</strong>이라 지우지 않습니다. 좌석
-                    요금은 그동안 정상적으로 나갑니다. 퇴사일이 지나면 위 목록으로 들어옵니다.
+                    양쪽 명부에 모두 있지만 <strong>아직 재직 중</strong>이라 자동으로는 지우지
+                    않습니다. 좌석 요금은 그동안 정상적으로 나갑니다. 퇴사일이 지나면 위 목록으로
+                    들어옵니다.
                   </p>
                   <table role="table" className="data-table roster__table">
                     <caption className="visually-hidden">퇴사일이 아직 오지 않은 사람</caption>
-                    <thead role="rowgroup">
+                    <thead
+                      role="rowgroup"
+                      className={canSelectFuture ? 'data-table__head--select' : undefined}
+                    >
                       <tr role="row">
+                        {canSelectFuture && (
+                          <th
+                            role="columnheader"
+                            scope="col"
+                            className="roster__check data-table__keep"
+                          >
+                            <label className="roster__hit">
+                              <input
+                                type="checkbox"
+                                checked={isAllFutureSelected}
+                                onChange={toggleAllFuture}
+                                aria-label="퇴사 예정자 전체 선택"
+                                disabled={selectableFutureEmails.length === 0}
+                              />
+                              <span className="data-table__keep-text">전체 선택</span>
+                            </label>
+                          </th>
+                        )}
                         <th role="columnheader" scope="col">
                           성명
                         </th>
@@ -436,6 +554,19 @@ export function RosterCleanupPage() {
                     <tbody role="rowgroup">
                       {futureRows.map((row) => (
                         <tr role="row" key={row.email}>
+                          {canSelectFuture && (
+                            <td role="cell" data-label="선택" className="roster__check">
+                              <label className="roster__hit">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedFuture.has(row.email)}
+                                  onChange={() => toggleFuture(row.email)}
+                                  disabled={row.leftRowNumbers.length === 0}
+                                  aria-label={`${row.name} 선택`}
+                                />
+                              </label>
+                            </td>
+                          )}
                           <th role="rowheader" scope="row">
                             {row.name}
                           </th>
@@ -447,6 +578,13 @@ export function RosterCleanupPage() {
                               <span className="roster__muted">미상</span>
                             ) : (
                               row.leftDate
+                            )}
+                            {/*
+                              옮길 곳이 없으면 **지우지 않는다.** 위 표와 같은 규칙이라
+                              같은 표시를 단다 — 체크가 꺼져 있는 이유가 행에 보여야 한다.
+                            */}
+                            {canSelectFuture && row.leftRowNumbers.length === 0 && (
+                              <span className="roster__tag">옮길 곳 없음</span>
                             )}
                           </td>
                           <td role="cell" data-label="남은 좌석">
@@ -460,6 +598,66 @@ export function RosterCleanupPage() {
                       ))}
                     </tbody>
                   </table>
+
+                  {/*
+                    퇴사일 전에 앞당겨 지우는 경로 (Q-110). **버튼을 따로 두는 이유**:
+                    위 버튼과 한 자리에 두면 「지금 지울 사람」과 「아직 재직 중인 사람」이
+                    한 번에 지워지는 것으로 읽힌다 (Q-104가 두 표에 선을 그은 이유).
+                  */}
+                  {canSelectFuture && (
+                    <>
+                      {error !== null && (
+                        <p className="roster__error" role="alert">
+                          {error}
+                        </p>
+                      )}
+
+                      {confirming === 'future' ? (
+                        <ConfirmBox
+                          label="퇴사 예정자 정리 확인"
+                          isApplying={isApplying}
+                          onConfirm={() => void apply(chosenFuture)}
+                          onCancel={() => setConfirming('none')}
+                        >
+                          <strong>{chosenFutureNames}</strong>은{' '}
+                          <strong>퇴사일이 아직 오지 않았습니다.</strong> 그래도 지금
+                          한도·라이선스를 옮기고 재직자 명부에서 행을 지웁니다.{' '}
+                          <strong>되돌릴 수 없고</strong>, 그 사람의 좌석은{' '}
+                          <strong>이번 달 비용에서도 빠집니다.</strong> 계속할까요?
+                        </ConfirmBox>
+                      ) : (
+                        <button
+                          type="button"
+                          className="roster__button roster__button--danger"
+                          disabled={chosenFuture.length === 0}
+                          onClick={() => setConfirming('future')}
+                        >
+                          선택한 {formatCount(chosenFuture.length, '명')} 미리 옮기고 지우기
+                        </button>
+                      )}
+
+                      {/*
+                        **앞당겨 지우면 돈이 조용히 줄어든다.** 과거 달 좌석도 지금 명부에서
+                        세기 때문에(Q-98) 아직 쓰고 있는 좌석이 이번 달 집계에서 사라진다.
+                        누르기 전에 적는다 — 결과에서 알게 하면 이미 되돌릴 수 없다.
+                      */}
+                      <p className="roster__note roster__warn">
+                        퇴사일 전에 지우면 그 사람의 좌석이{' '}
+                        <strong>이번 달 비용 집계에서 빠집니다</strong> — 실제로는 그날까지 요금이
+                        나갑니다. 퇴사일이 지난 뒤에 지우면 금액이 맞습니다.
+                      </p>
+                    </>
+                  )}
+
+                  {/*
+                    못 고르는 백엔드라는 것을 적는다. 체크박스만 없으면 「원래 그런 화면」으로
+                    읽혀 재배포가 필요한 줄 모른다 (Q-87과 같은 판단).
+                  */}
+                  {!canSelectFuture && (
+                    <p className="roster__note">
+                      이 사람들을 <strong>퇴사일 전에 미리 정리하려면</strong> GAS를 재배포해주세요.
+                    </p>
+                  )}
                 </section>
               )}
             </>
@@ -473,6 +671,18 @@ export function RosterCleanupPage() {
                 남았습니다. <strong>사용량 분석에서 재집계해주세요</strong> — 과거 달 금액이
                 달라집니다.
               </p>
+
+              {/*
+                앞당겨 지운 사람이 있으면 **결과에도 적는다** (Q-110). 확인 창에서 한 번
+                말했더라도, 금액이 줄어든 뒤에 「왜 줄었나」를 되짚는 자리는 여기다.
+              */}
+              {(report.futureDeletedCount ?? 0) > 0 && (
+                <p className="roster__warn">
+                  그중 <strong>{formatCount(report.futureDeletedCount ?? 0, '명')}</strong>은
+                  퇴사일이 아직 오지 않은 사람입니다. 그 좌석은{' '}
+                  <strong>이번 달 비용에서도 빠집니다.</strong>
+                </p>
+              )}
 
               {/*
                 옮기지 못한 사람은 **지우지도 않았다.** 조용히 넘기면 안 지워진 것이

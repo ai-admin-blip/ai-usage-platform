@@ -170,12 +170,16 @@ describe('RosterCleanupPage', () => {
     expect(screen.getByText(/지금 지울 사람은 없습니다/)).toBeInTheDocument();
   });
 
-  it('퇴사 예정자는 고를 수 없다 — 서버도 지우지 않는다', async () => {
+  it('구버전 백엔드면 퇴사 예정자를 고를 수 없다', async () => {
     renderWithProviders(<RosterCleanupPage />);
 
     await screen.findByRole('rowheader', { name: '이예정' });
-    // 체크박스는 지울 목록에만 있다. 고르게 두면 눌러 놓고 아무 일도 안 일어난다 (Q-41).
+    /*
+      그 서버는 이메일을 받고도 후보에 없어 **조용히 버린다** (Q-110). 체크는 되는데
+      아무 일도 안 일어나는 것이 되돌릴 수 없는 작업 옆에서 가장 혼란스럽다.
+    */
     expect(screen.queryByRole('checkbox', { name: '이예정 선택' })).not.toBeInTheDocument();
+    expect(screen.getByText(/퇴사일 전에 미리 정리하려면/)).toBeInTheDocument();
   });
 
   it('아무도 못 찾았으면 이메일을 대조하라고 말한다', async () => {
@@ -316,5 +320,102 @@ describe('RosterCleanupPage — 선택 (Q-87)', () => {
     await waitFor(() => {
       expect(applyRosterCleanup).toHaveBeenCalledWith(undefined);
     });
+  });
+});
+
+describe('RosterCleanupPage — 퇴사 예정자 선택 (Q-110)', () => {
+  /** 퇴사 예정자도 골라 지울 수 있는 서버. */
+  const WITH_FUTURE: ResignedInActive = { ...TARGETS, supportsFutureSelection: true };
+
+  beforeEach(() => {
+    vi.mocked(fetchResignedInActive).mockResolvedValue(WITH_FUTURE);
+    vi.mocked(applyRosterCleanup).mockResolvedValue({
+      deletedRows: 1,
+      people: WITH_FUTURE.futureRows ?? [],
+      skipped: false,
+      movedCells: 8,
+      movedRows: 1,
+      selectedCount: 1,
+      futureDeletedCount: 1,
+    });
+  });
+
+  it('서버가 받아주면 퇴사 예정자도 고를 수 있다', async () => {
+    renderWithProviders(<RosterCleanupPage />);
+
+    expect(await screen.findByRole('checkbox', { name: '이예정 선택' })).toBeEnabled();
+  });
+
+  it('아무도 고르지 않으면 누를 수 없다', async () => {
+    renderWithProviders(<RosterCleanupPage />);
+
+    expect(await screen.findByRole('button', { name: /미리 옮기고 지우기/ })).toBeDisabled();
+  });
+
+  it('고른 사람만 서버로 보낸다', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<RosterCleanupPage />);
+
+    await user.click(await screen.findByRole('checkbox', { name: '이예정 선택' }));
+    await user.click(screen.getByRole('button', { name: /미리 옮기고 지우기/ }));
+    await user.click(screen.getByRole('button', { name: '옮기고 지운다' }));
+
+    // 위 목록의 사람이 섞여 들어가면 두 표 사이의 선이 무너진다 (Q-104).
+    await waitFor(() => {
+      expect(applyRosterCleanup).toHaveBeenCalledWith(['leaving@thesmc.co.kr']);
+    });
+  });
+
+  it('확인 창이 퇴사일이 안 왔다는 것과 비용이 빠진다는 것을 적는다', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<RosterCleanupPage />);
+
+    await user.click(await screen.findByRole('checkbox', { name: '이예정 선택' }));
+    await user.click(screen.getByRole('button', { name: /미리 옮기고 지우기/ }));
+
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent('이예정');
+    expect(dialog).toHaveTextContent(/퇴사일이 아직 오지\s*않았습니다/);
+    expect(dialog).toHaveTextContent(/이번 달 비용에서도 빠집니다/);
+  });
+
+  it('누르기 전에 비용이 빠진다는 것을 적는다', async () => {
+    // 결과에서 알게 하면 이미 되돌릴 수 없다.
+    renderWithProviders(<RosterCleanupPage />);
+
+    expect(await screen.findByText(/이번 달 비용 집계에서 빠집니다/)).toBeInTheDocument();
+  });
+
+  it('앞당겨 지운 인원을 결과에도 적는다', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<RosterCleanupPage />);
+
+    await user.click(await screen.findByRole('checkbox', { name: '이예정 선택' }));
+    await user.click(screen.getByRole('button', { name: /미리 옮기고 지우기/ }));
+    await user.click(screen.getByRole('button', { name: '옮기고 지운다' }));
+
+    // 금액이 줄어든 뒤 「왜 줄었나」를 되짚는 자리는 여기다.
+    expect(await screen.findByText(/퇴사일이 아직 오지 않은 사람입니다/)).toBeInTheDocument();
+  });
+
+  it('옮길 곳이 없는 퇴사 예정자는 고를 수 없다', async () => {
+    vi.mocked(fetchResignedInActive).mockResolvedValue({
+      ...WITH_FUTURE,
+      futureRows: [{ ...(WITH_FUTURE.futureRows ?? [])[0]!, leftRowNumbers: [] }],
+    });
+    renderWithProviders(<RosterCleanupPage />);
+
+    // 서버도 옮기지 못한 사람은 지우지 않는다 (Q-41과 같은 판단).
+    expect(await screen.findByRole('checkbox', { name: '이예정 선택' })).toBeDisabled();
+  });
+
+  it('두 표의 선택이 서로 섞이지 않는다', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<RosterCleanupPage />);
+
+    await user.click(await screen.findByRole('checkbox', { name: '홍길동 선택' }));
+
+    // 위를 골랐다고 아래 버튼이 살아나면, 어느 표가 지워지는지 화면이 말해주지 못한다.
+    expect(screen.getByRole('button', { name: /미리 옮기고 지우기/ })).toBeDisabled();
   });
 });
