@@ -421,3 +421,18 @@
   line-height: 1.5;
   color: var(--color-text-muted, #6b7280);
 }
+
+/*
+  집계 당시 명부에 없던 행 (Q-112). 「퇴사」와 색을 나눈다 — 퇴사는 상태이고
+  이쪽은 **할 일이 남았다**는 뜻이라, 같은 색이면 둘을 골라낼 수 없다.
+*/
+.usage-table__tag--stale {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.usage-analysis__note {
+  margin: 0 0 var(--space-3);
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}

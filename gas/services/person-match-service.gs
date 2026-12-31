@@ -161,3 +161,22 @@ function svc_isResignedEmail(lookup, activeByEmail, email) {
   var local = svc_emailLocalPart_(email);
   return local !== '' && lookup.byLocal[local] === true;
 }
+
+/**
+ * **이름·직급만** 담은 가벼운 해석기를 만든다 (Q-112).
+ *
+ * 쓰이는 곳: 집계 탭에 `(명부 없음)`으로 **굳은** 행을 조회 시점에 되살린다.
+ * 집계는 그때의 명부를 보고 이름을 박아 넣으므로, 뒤늦게 명부에 추가된 사람은
+ * 과거 달에서 영영 `(명부 없음)`으로 남는다.
+ *
+ * 찾는 순서를 여기서 다시 적지 않고 `svc_buildPersonMatcher`를 그대로 쓰는 이유:
+ * **한 가지를 두 군데서 가르면 한쪽을 반드시 빠뜨린다** (Q-67). 집계와 조회가
+ * 다른 순서로 찾으면 같은 사람이 화면마다 다른 이름으로 뜬다.
+ * @returns {Object} `svc_matchPerson_`에 넘길 해석기
+ */
+function svc_buildIdentityMatcher() {
+  var active = repo_listMemberIdentities(SHEET_NAMES.ACTIVE_MEMBERS);
+  var activeByEmail = {};
+  for (var i = 0; i < active.length; i++) activeByEmail[active[i].email] = active[i];
+  return svc_buildPersonMatcher(activeByEmail, repo_listMemberIdentities(SHEET_NAMES.LEFT_MEMBERS));
+}

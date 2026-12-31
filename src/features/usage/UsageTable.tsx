@@ -182,6 +182,19 @@ export function UsageTable({
                     {person.isResigned === true && (
                       <span className="usage-table__tag usage-table__tag--resigned">퇴사</span>
                     )}
+                    {/*
+                      집계 당시에는 명부에 없던 사람. 이름은 서버가 되살렸지만 본부·부서는
+                      집계 탭 값 그대로라 `미지정`으로 남는다 (Q-112). 표시하지 않으면
+                      명부를 채웠는데도 본부가 안 붙는다고 읽힌다.
+                    */}
+                    {person.needsRollup === true && (
+                      <span
+                        className="usage-table__tag usage-table__tag--stale"
+                        title="집계 당시 명부에 없던 사람입니다. 재집계하면 본부·부서가 채워집니다."
+                      >
+                        재집계 필요
+                      </span>
+                    )}
                   </span>
                   <span className="usage-table__email">{person.email}</span>
                 </td>

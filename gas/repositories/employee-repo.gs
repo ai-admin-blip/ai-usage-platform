@@ -378,6 +378,49 @@ function repo_indexMemberNames(sheetName) {
 }
 
 /**
+ * 명부의 **이메일 → 이름·직급** 목록을 만든다. 구독 열은 읽지 않는다.
+ *
+ * `repo_listActiveEmployees()`를 쓰지 않는 이유: 그것은 480행 각각에 대해 구독 8개의
+ * 좌석·한도·라이선스를 전부 조립한다. 여기서 필요한 것은 **이름 하나**뿐이라
+ * 조회마다 그 비용을 치를 이유가 없다 — 2026-12-09에 드릴다운에서 뺐던 바로 그 비용이다.
+ *
+ * `repo_indexMemberNames`와도 나눈다: 그쪽은 `이메일 → 이름` **문자열 맵**이라
+ * 아이디 색인(`svc_buildLocalPartIndex_`)을 만들 수 없고 직급도 없다. 반환 모양을
+ * 바꾸면 그걸 쓰는 명부 정리가 조용히 깨진다 (Q-83).
+ * @param {string} sheetName 명부 탭 이름
+ * @returns {Array<{email: string, name: string, position: string}>} 이메일이 있는 행만
+ * @throws {Error} 명부 기본 그룹을 찾지 못한 경우
+ */
+function repo_listMemberIdentities(sheetName) {
+  var values = io_readAll(sheetName);
+  if (values.length < 3) return [];
+
+  var grouped = io_buildGroupedHeaderIndex(values[0], values[1]);
+  var baseGroup = repo_findBaseGroup_(grouped);
+  if (!baseGroup) {
+    throw new Error(sheetName + ': 명부 기본 그룹(재직자명부/퇴사자명부)을 찾을 수 없습니다.');
+  }
+  var base = grouped[baseGroup];
+
+  var seen = {};
+  var rows = [];
+  for (var row = 2; row < values.length; row++) {
+    var email = lib_normalizeEmail(io_cell(values[row], base[MEMBER_ORG_HEADERS.EMAIL]));
+    if (email === '') continue;
+    // 같은 이메일이 여러 행이면 **먼저 나온 행**을 쓴다. 결정적이어야 화면이 흔들리지 않는다.
+    if (seen[email]) continue;
+    seen[email] = true;
+    rows.push({
+      email: email,
+      // 이름이 비면 이메일로 둔다 — `repo_buildMemberRecord_`와 같은 규칙이다.
+      name: lib_cleanText(io_cell(values[row], base[MEMBER_ORG_HEADERS.NAME]), email),
+      position: lib_cleanText(io_cell(values[row], base[MEMBER_ORG_HEADERS.POSITION]), '-'),
+    });
+  }
+  return rows;
+}
+
+/**
  * 재직자 명부에서 행들을 지운다. **되돌릴 수 없다.**
  *
  * 호출 전에 `svc_findResignedInActive()`로 무엇이 지워질지 확인하고, 감사 로그를 남긴다

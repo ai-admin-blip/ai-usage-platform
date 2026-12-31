@@ -532,6 +532,42 @@ function svc_getDrilldown(payload) {
       svc_reportsRequests_(people[p].subscriptionKey) && people[p].requests === 0;
   }
 
+  /*
+    집계 탭에 `(명부 없음)`으로 **굳은** 행을 조회 시점에 되살린다 (Q-112).
+
+    퇴사 여부는 조회할 때마다 명부를 다시 보는데(바로 위), **이름과 본부는 집계할 때
+    박아 넣은 값**을 그대로 읽는다. 그래서 퇴사자 명부에 뒤늦게 추가된 사람은 과거
+    달에서 영영 `(명부 없음)`으로 남고, 그 행은 **조건 없이 가려진다**(`isUnmatched`) —
+    「퇴사자 포함」을 켜도 안 나오고 이름으로 검색해도 안 걸린다. 사람이 그 달을
+    재집계해야만 풀리는데, 재집계가 필요하다는 것을 화면이 말해주지도 않았다.
+
+    **본부·부서는 건드리지 않는다.** 그 둘은 합계를 가르는 축이라 `_집계_월별`과
+    어긋나면 같은 본부 금액이 화면마다 달라진다 (Q-105 — 비율은 두 숫자가 같은
+    모집단에서 나올 때만 뜻이 있다). 이름은 합계를 가르지 않는 **식별 라벨**이라
+    조회 시점에 풀어도 어느 합계도 움직이지 않는다.
+
+    대신 `needsRollup`으로 **드러낸다.** 이름만 조용히 채우면 본부가 왜 `미지정`인지
+    알 수 없어, 명부를 채웠는데도 안 붙는다고 읽힌다.
+
+    명부를 **미매칭 행이 있을 때만** 읽는다. 없으면 두 탭을 파싱할 이유가 없다.
+    (탭 자체는 `io_readAll` 캐시가 한 실행 안에서 한 번만 읽는다 — §9.8)
+  */
+  var unmatched = [];
+  for (var u = 0; u < people.length; u++) {
+    if (people[u].isUnmatched) unmatched.push(people[u]);
+  }
+  if (unmatched.length > 0) {
+    var identity = svc_buildIdentityMatcher();
+    for (var m = 0; m < unmatched.length; m++) {
+      var found = svc_matchPerson_(identity, unmatched[m].email).employee;
+      if (!found) continue;
+      unmatched[m].name = found.name;
+      unmatched[m].position = found.position;
+      unmatched[m].isUnmatched = false;
+      unmatched[m].needsRollup = true;
+    }
+  }
+
   return {
     month: month,
     previousMonth: previousMonth,

@@ -550,3 +550,83 @@ describe('UsageAnalysisPage', () => {
     });
   });
 });
+
+describe('UsageAnalysisPage — 왜 안 나오는지 (Q-112)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const WITH_HIDDEN = {
+    ...RESULT,
+    people: [
+      ...PEOPLE,
+      person({ email: 'yya@thesmc.co.kr', name: '유연아', isResigned: true, spendUsd: 42 }),
+      person({
+        email: 'ghost@thesmc.co.kr',
+        name: '(명부 없음)',
+        isUnmatched: true,
+        spendUsd: 7,
+      }),
+    ],
+  };
+
+  it('검색 결과가 비면 퇴사자라 가려졌다고 말한다', async () => {
+    // 전에는 「조건에 맞는 사용자가 없습니다」라고만 해서, 기록 자체가 없는 것으로 읽혔다.
+    const user = userEvent.setup();
+    vi.mocked(fetchDrilldown).mockResolvedValue(WITH_HIDDEN);
+    renderWithProviders(<UsageAnalysisPage />);
+    await screen.findByText('소현진');
+
+    await user.type(screen.getByLabelText('이름 · 이메일 검색'), '유연아');
+
+    expect(screen.getByText(/퇴사자라 가려져 있습니다/)).toBeInTheDocument();
+    expect(screen.getByText(/퇴사자 포함/)).toBeInTheDocument();
+  });
+
+  it('미매칭은 켜 보라고 하지 않고 재집계를 가리킨다', async () => {
+    // 그 행에는 토글이 없다. 「퇴사자 포함」을 켜도 안 나온다.
+    const user = userEvent.setup();
+    vi.mocked(fetchDrilldown).mockResolvedValue(WITH_HIDDEN);
+    renderWithProviders(<UsageAnalysisPage />);
+    await screen.findByText('소현진');
+
+    await user.type(screen.getByLabelText('이름 · 이메일 검색'), '명부 없음');
+
+    expect(screen.getByText(/명부에서 찾히지 않아 가려져 있습니다/)).toBeInTheDocument();
+  });
+
+  it('정말 없을 때는 예전 문구 그대로다', async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchDrilldown).mockResolvedValue(WITH_HIDDEN);
+    renderWithProviders(<UsageAnalysisPage />);
+    await screen.findByText('소현진');
+
+    await user.type(screen.getByLabelText('이름 · 이메일 검색'), 'zzzz');
+
+    expect(screen.getByText(/조건에 맞는 사용자가 없습니다/)).toBeInTheDocument();
+  });
+
+  it('되살린 행에는 재집계 필요 표시와 이유를 적는다', async () => {
+    // 이름만 조용히 채우면 본부가 왜 `미지정`인지 알 수 없다.
+    vi.mocked(fetchDrilldown).mockResolvedValue({
+      ...RESULT,
+      people: [
+        ...PEOPLE,
+        person({ email: 'late@thesmc.co.kr', name: '늦은명부', needsRollup: true }),
+      ],
+    });
+    renderWithProviders(<UsageAnalysisPage />);
+    await screen.findByText('늦은명부');
+
+    expect(screen.getByText('재집계 필요')).toBeInTheDocument();
+    expect(screen.getByText(/본부·부서는 비어 있습니다/)).toBeInTheDocument();
+  });
+
+  it('되살린 행이 없으면 안내도 없다', async () => {
+    vi.mocked(fetchDrilldown).mockResolvedValue(RESULT);
+    renderWithProviders(<UsageAnalysisPage />);
+    await screen.findByText('소현진');
+
+    expect(screen.queryByText('재집계 필요')).not.toBeInTheDocument();
+  });
+});

@@ -98,18 +98,72 @@ export function filterPeople(people: readonly PersonUsage[], filter: PersonFilte
       명부를 채워야 한다는 신호가 사라지면 영영 안 채워진다.
     */
     if (person.isUnmatched === true) return false;
-    if (filter.division !== '' && person.division !== filter.division) return false;
-    if (filter.department !== '' && person.department !== filter.department) return false;
-    // `isUnused`는 서버가 판정한다. 없으면(옛 응답·요청수 미제공 구독) 숨기지 않는다 —
-    // 판정하지 못한 행을 숨기면 합계가 조용히 줄어든다.
-    if (filter.hideUnused && person.isUnused === true) return false;
-    // 한도를 알 수 없는 행(무제한·미배정)은 **검토 대상이 아니다.** 0으로 접어
-    // 비율을 만들면 무제한인 사람이 초과로 보인다 (CLAUDE.md §9.8).
-    if (filter.onlyReview && !isReviewTarget(person)) return false;
-    if (query === '') return true;
-
-    return toSearchKey(person.name).includes(query) || toSearchKey(person.email).includes(query);
+    return matchesConditions(person, filter, query);
   });
+}
+
+/**
+ * 가리는 두 조건(퇴사자·명부 미매칭)을 **뺀** 나머지 조건에 맞는지 본다.
+ *
+ * 따로 떼어 둔 이유: 「왜 안 나오는지」를 말해주려면 **가려진 행 중에 조건에 맞는 것**을
+ * 세야 하는데, 그 조건을 두 번 적으면 한쪽만 고치게 된다 (Q-67).
+ * @param person 개인 집계 행
+ * @param filter 필터 조건
+ * @param query 이미 정규화된 검색어
+ * @returns 나머지 조건을 모두 만족하면 true
+ */
+function matchesConditions(person: PersonUsage, filter: PersonFilter, query: string): boolean {
+  if (filter.division !== '' && person.division !== filter.division) return false;
+  if (filter.department !== '' && person.department !== filter.department) return false;
+  // `isUnused`는 서버가 판정한다. 없으면(옛 응답·요청수 미제공 구독) 숨기지 않는다 —
+  // 판정하지 못한 행을 숨기면 합계가 조용히 줄어든다.
+  if (filter.hideUnused && person.isUnused === true) return false;
+  // 한도를 알 수 없는 행(무제한·미배정)은 **검토 대상이 아니다.** 0으로 접어
+  // 비율을 만들면 무제한인 사람이 초과로 보인다 (CLAUDE.md §9.8).
+  if (filter.onlyReview && !isReviewTarget(person)) return false;
+  if (query === '') return true;
+
+  return toSearchKey(person.name).includes(query) || toSearchKey(person.email).includes(query);
+}
+
+/** 조건에는 맞지만 가려져 있는 행 수. */
+export type HiddenMatches = {
+  /** 퇴사자라 가려진 행 — 「퇴사자 포함」을 켜면 나온다 */
+  readonly resigned: number;
+  /** 명부에서 못 찾아 가려진 행 — 토글이 없다. 명부를 채우고 재집계해야 한다 */
+  readonly unmatched: number;
+};
+
+/**
+ * **조건에는 맞는데 가려진** 행을 센다 (Q-112).
+ *
+ * 왜 필요한가: 퇴사자·미매칭은 조용히 빠지므로, 이름으로 검색했는데 아무것도 안 나오면
+ * **기록 자체가 없는 것처럼** 보인다. 실제로 그렇게 신고됐다 — 7·8월 사용 기록이
+ * 분명히 있는 퇴사자를 찾을 방법이 화면에 없었다.
+ *
+ * 미매칭을 **먼저** 세는 이유: 그 행은 토글이 없어 「퇴사자 포함」을 켜도 안 나온다.
+ * 둘 다인 행을 퇴사자로 세면 **켜도 안 나오는 것을 켜 보라고** 하게 된다.
+ * @param people 개인 집계 행 (필터 전)
+ * @param filter 현재 필터 조건
+ * @returns 가려진 행 수
+ * @example
+ * countHiddenMatches(rows, { ...EMPTY_PERSON_FILTER, query: '유연' });
+ */
+export function countHiddenMatches(
+  people: readonly PersonUsage[],
+  filter: PersonFilter,
+): HiddenMatches {
+  const query = toSearchKey(filter.query);
+  let resigned = 0;
+  let unmatched = 0;
+
+  for (const person of people) {
+    if (!matchesConditions(person, filter, query)) continue;
+    if (person.isUnmatched === true) unmatched += 1;
+    else if (person.isResigned === true && !filter.includeResigned) resigned += 1;
+  }
+
+  return { resigned, unmatched };
 }
 
 /** 필터 결과 합계. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   calculateProductShares,
+  countHiddenMatches,
   countResigned,
   countUnmatched,
   resolveShareBasis,
@@ -380,5 +381,62 @@ describe('제품 비중의 기준', () => {
     // 옥 집계 행에는 제품별 요청수 칸이 없다. 없는 것을 0으로 읽어
     // 기준을 바꾸면 이전 화면과 숫자가 달라진다.
     expect(resolveShareBasis(ZERO_SPEND)).toBe('none');
+  });
+});
+
+describe('countHiddenMatches — 왜 안 나오는지 (Q-112)', () => {
+  const HIDDEN: PersonUsage[] = [
+    person({ email: 'yya@thesmc.co.kr', name: '유연아', isResigned: true }),
+    person({ email: 'ghost@thesmc.co.kr', name: '(명부 없음)', isUnmatched: true }),
+    person({ email: 'kim@thesmc.co.kr', name: '김하나' }),
+  ];
+
+  it('검색어에 맞지만 가려진 퇴사자를 센다', () => {
+    // 이 숫자가 없으면 빈 화면이 「기록이 없다」로 읽힌다 — 실제로 그렇게 신고됐다.
+    expect(countHiddenMatches(HIDDEN, { ...EMPTY_PERSON_FILTER, query: '유연' })).toEqual({
+      resigned: 1,
+      unmatched: 0,
+    });
+  });
+
+  it('「퇴사자 포함」을 켜면 더 이상 가려진 것이 아니다', () => {
+    expect(
+      countHiddenMatches(HIDDEN, {
+        ...EMPTY_PERSON_FILTER,
+        query: '유연',
+        includeResigned: true,
+      }).resigned,
+    ).toBe(0);
+  });
+
+  it('미매칭은 토글을 켜도 가려진 채로 센다', () => {
+    // 그 행에는 토글이 없다. 켜 보라고 안내하면 **켜도 안 나오는 것**을 켜게 한다.
+    expect(
+      countHiddenMatches(HIDDEN, {
+        ...EMPTY_PERSON_FILTER,
+        query: '명부',
+        includeResigned: true,
+      }),
+    ).toEqual({ resigned: 0, unmatched: 1 });
+  });
+
+  it('보이는 행은 세지 않는다', () => {
+    expect(countHiddenMatches(HIDDEN, { ...EMPTY_PERSON_FILTER, query: '김하나' })).toEqual({
+      resigned: 0,
+      unmatched: 0,
+    });
+  });
+
+  it('나머지 필터 조건도 그대로 건다', () => {
+    // 가려진 행이라도 **다른 본부**면 그 화면의 답이 아니다.
+    expect(
+      countHiddenMatches(HIDDEN, { ...EMPTY_PERSON_FILTER, division: '미래전략본부' }).resigned,
+    ).toBe(0);
+  });
+
+  it('둘 다인 행은 미매칭으로 센다', () => {
+    const both = [person({ name: '(명부 없음)', isResigned: true, isUnmatched: true })];
+
+    expect(countHiddenMatches(both, EMPTY_PERSON_FILTER)).toEqual({ resigned: 0, unmatched: 1 });
   });
 });

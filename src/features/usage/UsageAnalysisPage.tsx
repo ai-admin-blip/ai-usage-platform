@@ -9,6 +9,7 @@ import { formatCount, formatMonthLabel } from '../../lib/format';
 import { useCurrency } from '../currency/use-currency';
 import {
   EMPTY_PERSON_FILTER,
+  countHiddenMatches,
   countResigned,
   countUnmatched,
   filterPeople,
@@ -16,6 +17,7 @@ import {
   listDepartments,
   listDivisions,
   summarizePeople,
+  type HiddenMatches,
   type PersonFilter,
 } from '../../lib/person-filter';
 import {
@@ -32,6 +34,24 @@ import { resolveCurrentMonth } from '../../lib/usage-metrics';
 import { UsageFilters } from './UsageFilters';
 import { UsageTable } from './UsageTable';
 import './usage-analysis.css';
+
+/**
+ * 빈 표에 **왜 비었는지**를 적는다 (Q-112).
+ *
+ * 미매칭을 먼저 말하는 이유: 그 행은 토글이 없어 「퇴사자 포함」을 켜도 안 나온다.
+ * 둘 다인 행을 퇴사자로 안내하면 **켜도 안 나오는 것을 켜 보라고** 하게 된다.
+ * @param hidden 조건에는 맞지만 가려진 행 수
+ * @returns 화면에 적을 한 줄
+ */
+function describeEmpty(hidden: HiddenMatches): string {
+  if (hidden.unmatched > 0) {
+    return `검색 조건에 맞는 ${formatCount(hidden.unmatched, '행')}이 명부에서 찾히지 않아 가려져 있습니다. 명부에 추가한 뒤 위의 「재집계」를 눌러주세요.`;
+  }
+  if (hidden.resigned > 0) {
+    return `검색 조건에 맞는 ${formatCount(hidden.resigned, '행')}이 퇴사자라 가려져 있습니다. 필터의 「퇴사자 포함」을 켜보세요.`;
+  }
+  return '조건에 맞는 사용자가 없습니다. 필터를 조정해보세요.';
+}
 
 /**
  * 사용량 분석 — 구독 그룹 탭 + 본부·부서 필터 + 이름/이메일 검색 + 개인별 표.
@@ -99,6 +119,16 @@ export function UsageAnalysisPage() {
     어긋나는데 그 이유가 화면 어디에도 없다. 숫자가 안 맞는 것보다
     왜 안 맞는지 모르는 쪽이 나쁜다.
   */
+  /*
+    「조건에 맞는 사용자가 없습니다」가 **사실이 아닐 때**가 있다 (Q-112).
+    퇴사자·미매칭은 조용히 빠지므로 이름으로 검색해도 안 나오고, 그러면 기록 자체가
+    없는 것으로 읽힌다. 몇 행이 왜 가려졌는지는 빈 화면이 말해야 한다.
+  */
+  const hidden = useMemo(() => countHiddenMatches(people, filter), [people, filter]);
+  const staleCount = useMemo(
+    () => people.filter((person) => person.needsRollup === true).length,
+    [people],
+  );
   const resignedCount = useMemo(() => countResigned(people), [people]);
   const unmatchedCount = useMemo(() => countUnmatched(people), [people]);
 
@@ -223,6 +253,17 @@ export function UsageAnalysisPage() {
           onChange={setFilter}
         />
 
+        {/*
+          툴팁에만 두지 않는 이유: 마우스를 올린 사람만 알고 **인쇄하면 사라진다** (Q-63).
+        */}
+        {staleCount > 0 && (
+          <p className="usage-analysis__note">
+            {formatCount(staleCount, '행')}은 집계 당시 명부에 없던 사람입니다. 이름은 지금 명부에서
+            찾아 채웠지만 <strong>본부·부서는 비어 있습니다</strong> — 위의 「재집계」를 누르면
+            채워집니다.
+          </p>
+        )}
+
         <DataState
           isLoading={drilldown.isLoading}
           error={drilldown.error}
@@ -230,7 +271,7 @@ export function UsageAnalysisPage() {
           emptyMessage={
             people.length === 0
               ? `${formatMonthLabel(month)} 집계가 없습니다. 사전 집계를 먼저 생성해주세요.`
-              : '조건에 맞는 사용자가 없습니다. 필터를 조정해보세요.'
+              : describeEmpty(hidden)
           }
           onRetry={drilldown.reload}
         >
